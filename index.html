@@ -2,280 +2,300 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>מנתח מניות</title>
-<meta name="claude:search" content="כלי בעברית לניתוח פנדמנטלי של מניה, בשלושה שלבים: מכניסים נתונים על החברה, עונים על כמה שאלות, ומקבלים מסקנה של קנייה, מעקב, ניתוח מעמיק או פסילה, עם תשואה שנתית צפויה, שווי הוגן וכל הבדיקות. יש חברות הדגמה מומצאות, הסבר לכל שדה, וטבלת מכפילי סקטור. עיצוב בהיר עם פס עליון כחול, מותאם לטלפון.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap">
+<meta name="claude:search" content="כלי בעברית לניתוח פנדמנטלי של מניה: כותבים שם חברה או טיקר, והכלי אוסף את הנתונים, עונה על שאלות על העסק ומציג מסקנה של קנייה, מעקב, ניתוח מעמיק או פסילה, עם גרפים של מחיר מול שווי הוגן, תשואה צפויה מול נדרשת, הכנסות ורווח לאורך השנים ומצב הבדיקות. עיצוב נקי ומינימלי, מותאם לטלפון ולמצב כהה.">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0f1c,#e8ecf8);--mute:light-dark(#4a5168,#a3abc4);--zone:light-dark(#eef2ff,#131a30);--line:light-dark(#d5dcf0,#26304f);--blue:#1240e0;--blue2:light-dark(#1240e0,#7d9bff);--pass:light-dark(#0d7a3e,#4cd08a);--border:light-dark(#a35f00,#f2b44a);--fail:light-dark(#c4251b,#ff7a6e);--card:light-dark(#fff,#0e1426);--fix:light-dark(#6b2fb3,#c7a4ff)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light dark;
+--bg:light-dark(#f5f5f7,#000);--card:light-dark(#fff,#1c1c1e);--card2:light-dark(#f5f5f7,#2c2c2e);--zone:var(--card2);
+--ink:light-dark(#1d1d1f,#f5f5f7);--mute:light-dark(#6e6e73,#98989d);--line:light-dark(#e5e5ea,#38383a);
+--blue:light-dark(#0071e3,#0a84ff);--blue2:var(--blue);--pass:light-dark(#1e8e3e,#30d158);--border:light-dark(#b25000,#ff9f0a);--fail:light-dark(#d70015,#ff453a);--fix:light-dark(#8944ab,#bf5af2);
+--rev:light-dark(#c7d6ee,#3a4a66);--shadow:0 1px 2px light-dark(#0000000d,#0000),0 10px 30px light-dark(#0000000f,#0000);--r:20px}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Heebo,"Segoe UI",Arial,sans-serif;overflow-x:clip}
-.scroll{overflow-x:auto}
-h1,h2,h3{line-height:1.15;margin:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Noto Sans Hebrew",Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,h3{line-height:1.15;margin:0;letter-spacing:-.01em}
 p{margin:0}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
 .num{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
-header{background:var(--blue);color:#fff;padding:24px max(16px,calc((100% - 1200px)/2)) 22px}
-header h1{font-size:clamp(32px,6vw,48px);font-weight:800}
-header p{margin-top:6px;font-size:17px;opacity:.94;max-width:46em}
-main{max-width:1200px;margin:0 auto;padding:20px 16px 96px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
-@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);padding-bottom:110px}}
-.col{display:grid;gap:16px}
-.card{background:var(--zone);border-radius:12px;padding:18px}
-.res{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
-@media(min-width:901px){.res{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}}
-.stephead{display:flex;gap:10px;align-items:center;margin-bottom:12px}
-.stephead b{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--blue);color:#fff;font-weight:800}
-.stephead h2{font-size:20px}
-.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 14px;padding:0;list-style:none;counter-reset:s}
-.how li{background:var(--card);border-radius:8px;padding:10px 12px;font-size:15px;counter-increment:s}
-.how li::before{content:counter(s);display:block;font-weight:800;color:var(--blue2);font-size:20px}
-@media(max-width:560px){.how{grid-template-columns:minmax(0,1fr)}.how li{display:flex;gap:10px;align-items:baseline}}
 .small{font-size:14px;color:var(--mute)}
-label,.lab{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
-input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-height:44px}
-textarea{min-height:150px;direction:ltr;text-align:left;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+.scroll{overflow-x:auto}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:2px}
+/* מבנה */
+header{max-width:760px;margin:0 auto;padding:56px 20px 8px;text-align:center}
+header h1{font-size:clamp(34px,7vw,48px);font-weight:700;letter-spacing:-.025em}
+header p{margin:10px auto 0;color:var(--mute);font-size:18px;max-width:30em}
+main{max-width:760px;margin:0 auto;padding:24px 16px 40px;display:grid;gap:20px}
+.card{background:var(--card);border-radius:var(--r);padding:24px;box-shadow:var(--shadow)}
+/* חיפוש */
+.search{display:flex;gap:8px;align-items:center;background:var(--card2);border-radius:16px;padding:6px;transition:box-shadow .2s}
+.search:focus-within{box-shadow:0 0 0 4px color-mix(in srgb,var(--blue) 25%,transparent)}
+.search input{flex:1;border:0;background:transparent;font-size:19px;padding:10px 12px;min-height:48px;box-shadow:none}
+.search input:focus-visible{outline:0}
+.search button{flex:none;min-width:96px;min-height:48px;font-size:17px}
+#goIntro{margin-top:12px}
+.keybox{margin-top:16px;background:var(--card2);border-radius:14px;padding:16px}
+.keybox[hidden],#keySaved[hidden],#srcDet[hidden]{display:none}
+.or{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px}
+.or .small{margin-inline-end:4px}
+/* טפסים */
+label,.lab{display:block;font-size:14px;color:var(--mute);margin-bottom:6px}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;min-height:44px;transition:border-color .2s,box-shadow .2s}
+.keybox input,.keybox select{background:var(--card)}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 22%,transparent)}
+textarea{min-height:150px;direction:ltr;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px}
 input.n{direction:ltr;text-align:right}
-:focus-visible{outline:3px solid var(--blue2);outline-offset:2px}
-button{font:inherit;font-weight:500;min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--blue2);background:transparent;color:var(--blue2);cursor:pointer}
-button.main{background:var(--blue);color:#fff;border-color:var(--blue)}
-button.sm{min-height:36px;padding:4px 12px;font-size:14px}
-button.link{border:0;padding:0 4px;min-height:24px;min-width:24px;font-size:14px}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
-.row>div{flex:1 1 170px}
+button{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:8px 18px;border-radius:999px;border:0;background:var(--card2);color:var(--blue);cursor:pointer;transition:background .2s,transform .1s,opacity .2s}
+button:hover{background:color-mix(in srgb,var(--card2) 80%,var(--blue) 20%)}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.5;cursor:default;transform:none}
+button.main{background:var(--blue);color:#fff}
+button.main:hover{background:color-mix(in srgb,var(--blue) 88%,#000)}
+button.sm{min-height:36px;padding:4px 14px;font-size:14px}
+button.link{background:none;padding:0 4px;min-height:28px;min-width:28px;font-size:14px;font-weight:500}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.row>div{flex:1 1 180px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.demo-note{background:light-dark(#fff6e0,#2b2210);color:light-dark(#5a3d00,#f6dfa6);border-radius:8px;padding:8px 12px;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.chips button{min-height:36px;font-size:14px;font-weight:500}
+.demo-note{margin-top:14px;background:color-mix(in srgb,var(--border) 12%,transparent);color:var(--ink);border-radius:12px;padding:10px 14px;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .demo-note[hidden]{display:none}
-.tabs{display:flex;flex-wrap:wrap;gap:4px;margin:16px 0 12px;border-bottom:1px solid var(--line)}
-.tabs button{border:0;border-radius:8px 8px 0 0;color:var(--mute);min-height:40px}
-.tabs button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:inset 0 -3px 0 var(--blue2)}
+.msg{font-size:15px;margin-top:12px;min-height:1.2em}
+.msg:empty{margin-top:0;min-height:0}
+.msg.bad{color:var(--fail)}.msg.ok{color:var(--mute)}
+.msg.busy::before{content:"";display:inline-block;width:14px;height:14px;margin-inline-end:8px;vertical-align:-2px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--blue);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.srcs{margin:0;padding-inline-start:18px;color:var(--ink);font-size:14px}.srcs li{margin:6px 0}
+.srcs .w{display:block;color:var(--mute);font-size:13px}
+input.fetched,select.fetched{border-color:var(--border)}
+.q.est{box-shadow:inset -3px 0 0 var(--border);padding-inline-start:10px}
+/* קיפולים */
+details.grp,details.more{border-top:1px solid var(--line)}
+details.grp>summary,details.more>summary{cursor:pointer;font-weight:600;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:10px;list-style:none}
+details>summary::-webkit-details-marker{display:none}
+details.grp>summary::after,details.more>summary::after{content:"";flex:none;width:8px;height:8px;border-inline-end:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);margin-top:-4px;transition:transform .2s}
+details[open].grp>summary::after,details[open].more>summary::after{transform:rotate(-135deg);margin-top:4px}
+details.grp>summary .small{font-weight:400;margin-inline-start:auto}
+details.grp>.in,details.more>.in{padding:0 0 18px;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+#editDet{padding:4px 24px}
+#editDet>summary{font-size:17px;min-height:56px;border:0}
+#editDet{border-top:0}
+.sub{font-size:20px;font-weight:700;margin:22px 0 6px}
+/* לשוניות כמו בקרת מקטעים */
+.tabs{display:flex;gap:2px;background:var(--card2);padding:2px;border-radius:10px;margin:8px 0 14px}
+.tabs button{flex:1;border-radius:8px;background:transparent;color:var(--ink);font-weight:500;min-height:36px;padding:4px 10px;font-size:14px}
+.tabs button[aria-selected=true]{background:var(--card);box-shadow:0 1px 3px #0000001f;font-weight:600}
 .pane[hidden]{display:none}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:14px;align-items:end}
 .f .lab{display:flex;justify-content:space-between;align-items:center;gap:6px}
 .f .lab label{margin:0}
-.help{font-size:13px;color:var(--mute);margin-top:4px;background:var(--card);border-radius:6px;padding:6px 8px}
+.help{font-size:13px;color:var(--mute);margin-top:6px;background:var(--card2);border-radius:10px;padding:8px 10px}
 .help[hidden]{display:none}
-details.grp{background:var(--card);border-radius:10px;padding:0 14px;margin-top:10px;border:1px solid var(--line)}
-details.grp>summary{cursor:pointer;font-weight:700;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none}
-details.grp>summary::-webkit-details-marker{display:none}
-details.grp>summary::after{content:"+";font-size:22px;color:var(--blue2);font-weight:500}
-details.grp[open]>summary::after{content:"−"}
-details.grp>summary .small{font-weight:400}
-details.grp>.in{padding:2px 0 16px}
-details.grp .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr))}
-.msg{font-size:14px;margin-top:8px;min-height:1.2em}
-.msg.bad{color:var(--fail)}.msg.ok{color:var(--pass)}
-.srcs{margin:0;padding-inline-start:18px;color:var(--ink)}.srcs li{margin:3px 0}.srcs a{color:var(--blue2)}
-input.fetched,select.fetched{border-color:#e0a412;box-shadow:0 0 0 1px #e0a412}
-.q{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.inp-sign{display:flex;gap:6px}.inp-sign input{flex:1}
+button.sign{flex:none;min-width:44px;padding:0;font-size:20px;line-height:1;border-radius:12px}
+.q{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
 .q:last-child{border:0}
 .q[hidden]{display:none}
-.q small{display:block;color:var(--mute);font-size:12px}
-.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}
-.seg label{margin:0;padding:0 12px;min-height:40px;display:flex;align-items:center;cursor:pointer;font-size:14px;color:var(--ink);position:relative}
+.q small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+.seg{display:flex;background:var(--card2);border-radius:9px;padding:2px;gap:2px}
+.seg label{margin:0;padding:0 12px;min-height:34px;display:flex;align-items:center;cursor:pointer;font-size:14px;color:var(--ink);border-radius:7px;position:relative;transition:background .2s}
 .seg input{position:absolute;opacity:0;width:1px;min-height:0;height:1px}
-.seg label:has(input:checked){background:var(--blue);color:#fff;font-weight:700}
-.seg label:has(input:focus-visible){outline:3px solid var(--blue2);outline-offset:-3px}
-@media(max-width:520px){.q{grid-template-columns:minmax(0,1fr)}.seg label{flex:1;justify-content:center}}
-.fix{color:var(--fix);font-size:12px;font-weight:500;white-space:nowrap}
-.set{padding:12px 0;border-bottom:1px solid var(--line)}
-.set:last-child{border:0}
-.set p{font-size:13px;color:var(--mute);margin-top:4px}
+.seg label:has(input:checked){background:var(--card);box-shadow:0 1px 3px #0000001f;font-weight:600}
+.seg label:has(input:focus-visible){outline:2px solid var(--blue)}
+@media(max-width:560px){.q{grid-template-columns:minmax(0,1fr)}.seg label{flex:1;justify-content:center;min-height:40px}}
+.setg{font-size:15px;margin:16px 0 8px}
+.sect{min-width:420px}
 .sect td input{min-height:36px;padding:4px 8px}
 /* תוצאה */
-.empty{color:var(--mute)}
+.empty{color:var(--mute);text-align:center;padding:28px 8px}
+.empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
 .hero{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start}
-.hero h2{font-size:clamp(24px,4vw,32px)}
-.tick{color:var(--mute);font-size:15px;margin-top:4px}
-.verdict{font-size:24px;font-weight:800;padding:8px 20px;border-radius:10px;color:#fff;background:#4a5168}
-.v-buy{background:#0d7a3e}.v-deep{background:var(--blue)}.v-watch{background:#a35f00}.v-out{background:#c4251b}
-.lead{margin-top:12px;font-size:17px}
-.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0 10px}
-@media(max-width:560px){.kpis{grid-template-columns:minmax(0,1fr)}}
-.kpi{background:var(--zone);border-radius:10px;padding:12px 14px}
-.kpi b{display:block;font-size:30px;line-height:1.15;font-weight:800}
-.kpi span{font-size:13px;color:var(--mute);display:block}
-.meter{height:8px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}
-.meter i{display:block;height:100%;background:var(--blue2)}
-.cons{font-size:14px;color:var(--mute);border-inline-start:3px solid var(--line);padding-inline-start:10px}
-details.more{border-top:1px solid var(--line);margin-top:12px}
-details.more>summary{cursor:pointer;font-weight:700;min-height:48px;display:flex;align-items:center;justify-content:space-between;list-style:none}
-details.more>summary::-webkit-details-marker{display:none}
-details.more>summary::after{content:"+";font-size:22px;color:var(--blue2);font-weight:500}
-details.more[open]>summary::after{content:"−"}
-details.more>.in{padding-bottom:12px}
-.why{margin:0;padding-inline-start:20px}
+.hero h2{font-size:clamp(26px,5vw,34px);font-weight:700;letter-spacing:-.02em}
+.tick{color:var(--mute);font-size:15px;margin-top:6px}
+.verdict{display:inline-block;font-size:17px;font-weight:700;padding:8px 18px;border-radius:999px;color:var(--mute);background:var(--card2)}
+.v-buy{color:var(--pass);background:color-mix(in srgb,var(--pass) 14%,transparent)}
+.v-watch{color:var(--border);background:color-mix(in srgb,var(--border) 14%,transparent)}
+.v-deep{color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent)}
+.v-out{color:var(--fail);background:color-mix(in srgb,var(--fail) 12%,transparent)}
+.lead{margin-top:16px;font-size:19px;line-height:1.45}
+.why{margin:10px 0 0;padding-inline-start:20px;color:var(--mute);font-size:15px}
 .why li{margin:4px 0}
-.calc{background:var(--zone);border-radius:8px;padding:8px 14px;margin:0;list-style:none}
-.calc li{padding:5px 0;border-bottom:1px solid var(--line)}
+.note{margin-top:14px;font-size:14px;color:var(--mute);background:var(--card2);border-radius:12px;padding:10px 14px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:22px 0 4px}
+.kpi{background:var(--card2);border-radius:16px;padding:16px}
+.kpi b{display:block;font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.02em;margin:4px 0 2px}
+.kpi span{font-size:13px;color:var(--mute);display:block}
+.ring{display:flex;gap:12px;align-items:center}
+.ring svg{flex:none}
+.cons{font-size:14px;color:var(--mute);margin-top:12px}
+.charts{display:grid;gap:14px;margin-top:22px}
+.chart{background:var(--card2);border-radius:16px;padding:16px}
+.chart h3{font-size:16px;font-weight:600;margin-bottom:12px}
+.chart .cap{font-size:13px;color:var(--mute);margin-top:10px}
+.hb{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:8px 10px;align-items:center;font-size:14px;margin:8px 0}
+.hb .tr{height:12px;background:color-mix(in srgb,var(--mute) 16%,transparent);border-radius:999px;overflow:hidden}
+.hb .tr i{display:block;height:100%;border-radius:999px;background:var(--blue);transition:width .5s ease}
+.hb .v{font-weight:600;min-width:4.5em;text-align:end}
+.hb.alt .tr i{background:var(--mute)}.hb.ok .tr i{background:var(--pass)}.hb.bad .tr i{background:var(--fail)}.hb.mid .tr i{background:var(--border)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-bottom:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px;vertical-align:-1px}
+.cols svg{display:block;width:100%;height:auto;direction:ltr}
+.cols text{font-size:11px;fill:var(--mute);font-family:inherit}
+.stbar{display:flex;height:14px;border-radius:999px;overflow:hidden;gap:2px;background:transparent}
+.stbar i{display:block;height:100%}
+.ckl{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:2px}
+.ckl li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.ckl li:last-child{border:0}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;background:var(--mute)}
+.d-pass{background:var(--pass)}.d-border{background:var(--border)}.d-fail{background:var(--fail)}.d-na,.d-skip,.d-info{background:color-mix(in srgb,var(--mute) 45%,transparent)}
+.ckl .val{color:var(--mute);text-align:end}
+.calc{background:var(--card2);border-radius:14px;padding:6px 16px;margin:0;list-style:none}
+.calc li{padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
 .calc li:last-child{border:0}
-.lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-@media(max-width:560px){.lists{grid-template-columns:minmax(0,1fr)}}
-.lists h3{font-size:16px;margin-bottom:6px}
-.lists ul{margin:0;padding-inline-start:20px}
-.lists li{margin:3px 0}
-.red{color:var(--fail);font-weight:700}
-table{width:100%;border-collapse:collapse;font-size:15px}
-th,td{text-align:start;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:13px;color:var(--mute);font-weight:500}
-.st{font-weight:700;white-space:nowrap}
+.lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.lists h3{font-size:15px;margin-bottom:6px}
+.lists ul{margin:0;padding-inline-start:20px;font-size:15px}
+.lists li{margin:4px 0}
+.red{color:var(--fail);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:start;padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:500}
+.st{font-weight:600;white-space:nowrap}
 .s-pass{color:var(--pass)}.s-border{color:var(--border)}.s-fail{color:var(--fail)}.s-na,.s-info,.s-skip{color:var(--mute)}
 .ex{font-size:12px;color:var(--mute);margin-top:2px}
 .plan{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-@media(max-width:560px){.plan{grid-template-columns:minmax(0,1fr)}}
-.plan div{background:var(--zone);border-radius:8px;padding:10px 14px;font-size:15px}
-.plan b{display:block;font-size:13px;color:var(--mute);font-weight:500}
-.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.disc{font-size:13px;color:var(--mute);margin-top:14px}
+.plan div{background:var(--card2);border-radius:14px;padding:12px 16px;font-size:15px}
+.plan b{display:block;font-size:13px;color:var(--mute);font-weight:500;margin-bottom:2px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.disc{font-size:13px;color:var(--mute);margin-top:16px}
+.srcs,td,.calc li,.why li,.ckl li{overflow-wrap:anywhere}
+.res{scroll-margin-top:12px}
+.res.fresh{animation:fade .35s ease}
 /* פס תחתון בטלפון */
-.dock{position:fixed;inset-inline:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:none;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 -4px 16px light-dark(#0b0f1c1a,#0008);z-index:5}
-.dock .verdict{font-size:16px;padding:4px 12px}
+.dock{position:fixed;inset-inline:12px;bottom:calc(10px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-radius:18px;padding:8px 8px 8px 14px;display:none;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 8px 30px #0000002e;z-index:5}
+.dock .verdict{font-size:15px;padding:5px 12px}
 .dock span{font-size:14px}
 @media(max-width:900px){.dock.on{display:flex}}
-footer{max-width:1200px;margin:0 auto;padding:0 16px 24px;font-size:13px;color:var(--mute)}
-@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.stack td:first-child{padding-inline-start:0;font-weight:700}.stack td:first-child::before{display:none}}
-@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}.meter i{transition:width .3s}}
-.setg{font-size:15px;margin:14px 0 6px}
-.inp-sign{display:flex;gap:6px}.inp-sign input{flex:1}
-button.sign{flex:none;min-width:44px;padding:0;font-size:20px;line-height:1}
-.grid{align-items:end}
-.srcs,td,.calc li,.why li{overflow-wrap:anywhere}
-.sect{min-width:420px}
+footer{max-width:760px;margin:0 auto;padding:0 20px 40px;font-size:13px;color:var(--mute);text-align:center}
 /* טלפון */
 @media(max-width:600px){
-header{padding:14px 16px 14px}
-header h1{font-size:26px}
-header p{font-size:15px;margin-top:4px}
-main{padding:12px 12px 16px;gap:14px}
-.col{gap:12px}
-.card{padding:14px;border-radius:12px}
-.res{padding:16px 14px}
-.stephead{margin-bottom:8px}.stephead h2{font-size:19px}
-.how{margin:8px 0 12px;gap:6px}.how li{padding:8px 10px;font-size:15px}
-.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:12px -2px 10px}
-.tabs::-webkit-scrollbar{display:none}
-.tabs button{flex:1 0 auto;white-space:nowrap;min-height:44px;padding:8px 12px}
-details.grp{padding:0 12px}
-details.grp .grid,.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
-details.grp .grid .f:has(input:not(.n)),details.grp .grid .f:has(select){grid-column:1/-1}
-#settings .grid{grid-template-columns:minmax(0,1fr)}
-button.link{min-width:36px;min-height:36px;font-size:16px}
-.f .lab{min-height:2.6em;align-items:flex-end}
-.q small{font-size:13px}
-.seg label{min-height:44px}
-.ex{font-size:13px}
-.kpi{padding:10px 12px}.kpi b{font-size:26px}
-.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+body{font-size:16px}
+header{padding:32px 18px 0}
+header p{font-size:16px}
+main{padding:16px 12px 24px;gap:14px}
+.card{padding:18px 16px;border-radius:18px}
+#editDet{padding:2px 16px}
+.search input{font-size:17px}
+.search button{min-width:76px}
+.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .kpis .kpi:first-child{grid-column:1/-1}
-.verdict{font-size:20px;padding:6px 16px}
-.lead{font-size:16px}
+.kpi{padding:14px}.kpi b{font-size:26px}
+.lead{font-size:17px}
+.lists,.plan{grid-template-columns:minmax(0,1fr)}
+.hb{grid-template-columns:6.8em minmax(0,1fr) auto;font-size:13px}
+.chart{padding:14px 12px}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
+.grid .f:has(input:not(.n)),.grid .f:has(select){grid-column:1/-1}
+#settings .grid{grid-template-columns:minmax(0,1fr)}
+.f .lab{min-height:2.6em;align-items:flex-end}
+button.link{min-width:36px;min-height:36px}
 .actions button{flex:1 1 auto}
-.dock{padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
-footer{padding:0 12px 120px}
+table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.stack td:first-child{padding-inline-start:0;font-weight:600}.stack td:first-child::before{display:none}
+footer{padding-bottom:96px}
 }
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <header>
   <h1>מנתח מניות</h1>
-  <p>בודק מניה לפי עקרונות ניתוח פנדמנטלי, ונותן מסקנה: קנייה, מעקב, ניתוח מעמיק או פסילה. כלי עזר לניתוח, לא ייעוץ השקעות.</p>
+  <p>כותבים שם של חברה, ומקבלים את המספרים, הבדיקות והמסקנה.</p>
 </header>
 
 <main>
-  <div class="col">
-    <section class="card" aria-labelledby="s1">
-      <div class="stephead"><b>1</b><h2 id="s1">איזו חברה בודקים?</h2></div>
-      <ol class="how">
-        <li>מכניסים כמה נתונים על החברה. ליד כל שדה יש הסבר</li>
-        <li>עונים על כמה שאלות שהמספרים לא עונים עליהן</li>
-        <li>מקבלים מסקנה, תשואה צפויה ושווי הוגן, ואת כל הבדיקות</li>
-      </ol>
-      <p class="lab">רוצים לראות איך זה נראה? נסו חברה מומצאת:</p>
-      <div class="chips" id="demos"></div>
-      <div class="demo-note" id="demoNote" hidden style="margin-top:12px"><span id="demoTxt"></span><button type="button" class="sm" id="clearBtn">התחל חברה חדשה</button></div>
+  <section class="card" aria-label="חיפוש חברה">
+    <form class="search" id="goForm" role="search" autocomplete="off">
+      <label for="q" class="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">שם החברה או הטיקר</label>
+      <input id="q" type="search" enterkeyhint="search" spellcheck="false" autocapitalize="off" placeholder="שם חברה או טיקר, למשל Apple" maxlength="60">
+      <button type="submit" class="main" id="goBtn">נתח</button>
+    </form>
+    <p class="small" id="goIntro"></p>
+    <div class="keybox" id="keyBox" hidden>
+      <p class="small" style="color:var(--ink)">בפעם הראשונה צריך מפתח גישה חינמי מספק נתונים. נרשמים באתר הספק, מעתיקים את המפתח לכאן, והוא נשמר רק בדפדפן הזה.</p>
+      <div class="row" style="margin-top:12px">
+        <div><label for="prov">ספק</label><select id="prov"><option value="fmp">Financial Modeling Prep</option><option value="av">Alpha Vantage</option></select></div>
+        <div><label for="apiKey">מפתח גישה</label><input id="apiKey" class="n" type="password" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <p class="small" style="margin-top:10px"><a id="provLink" target="_blank" rel="noopener noreferrer">איפה מקבלים מפתח חינמי</a></p>
+    </div>
+    <p class="small" id="keySaved" hidden style="margin-top:8px">המפתח שמור בדפדפן הזה. <button type="button" class="link" id="keyEdit">החלפה</button> <button type="button" class="link" id="keyDel">מחיקה</button></p>
+    <div class="msg" id="goMsg" role="status" aria-live="polite"></div>
+    <details class="more" id="srcDet" hidden style="margin-top:12px"><summary>מקורות ופרטים <span class="small" id="srcCount"></span></summary><div class="in">
+      <p class="small" style="margin-bottom:8px">נתונים מהרשת יכולים להיות ישנים או שגויים, ולכן כדאי לבדוק את המספרים החשובים לפני החלטה.</p>
+      <ul id="srcList" class="srcs"></ul>
+    </div></details>
+    <div class="or"><span class="small">או נסו חברה מומצאת:</span><div class="chips" id="demos"></div></div>
+    <div class="demo-note" id="demoNote" hidden><span id="demoTxt"></span><button type="button" class="sm" id="clearBtn">ניקוי</button></div>
+    <input type="hidden" id="ticker">
+  </section>
 
+  <section class="card res" id="report" aria-live="polite" aria-label="התוצאה" tabindex="-1"></section>
+
+  <details class="card grp" id="editDet">
+    <summary>עריכת המספרים והתשובות <span class="small">לא חובה</span></summary>
+    <div class="in">
+      <p class="small">כל מה שנאסף מופיע כאן. אפשר לתקן כל מספר או תשובה, והתוצאה מתעדכנת מיד.</p>
       <div class="tabs" role="tablist" aria-label="איך מכניסים נתונים">
         <button type="button" role="tab" id="t-form" aria-controls="p-form" aria-selected="true">הקלדה</button>
         <button type="button" role="tab" id="t-paste" aria-controls="p-paste" aria-selected="false" tabindex="-1">הדבקה</button>
         <button type="button" role="tab" id="t-file" aria-controls="p-file" aria-selected="false" tabindex="-1">מקובץ</button>
-        <button type="button" role="tab" id="t-api" aria-controls="p-api" aria-selected="false" tabindex="-1" hidden>משיכה דרך Claude</button>
-        <button type="button" role="tab" id="t-prov" aria-controls="p-prov" aria-selected="false" tabindex="-1" hidden>משיכה מספק נתונים</button>
       </div>
-
       <div class="pane" id="p-form" role="tabpanel" aria-labelledby="t-form">
-        <p class="small">סכומים במיליוני דולרים, מחירים בדולרים, אחוזים כמספר (25 = 25%). הפסד כותבים כמספר שלילי, או בכפתור ± שליד השדה. התוצאה מתעדכנת תוך כדי הקלדה.</p>
+        <p class="small" style="margin-bottom:6px">סכומים במיליוני דולרים, מחירים בדולרים, אחוזים כמספר (25 = 25%). הפסד כותבים כמספר שלילי, או בכפתור ± שליד השדה.</p>
         <div id="fields"></div>
       </div>
       <div class="pane" id="p-paste" role="tabpanel" aria-labelledby="t-paste" hidden>
-        <p class="small">מדביקים שורות בצורה <span class="num">price=42</span>, או אובייקט JSON. הכי קל להתחיל מהתבנית ולמלא אותה.</p>
+        <p class="small" style="margin-bottom:8px">מדביקים שורות בצורה <span class="num">price=42</span>, או אובייקט JSON. הכי קל להתחיל מהתבנית ולמלא אותה.</p>
         <textarea id="pasteBox" spellcheck="false" aria-label="נתונים להדבקה"></textarea>
         <div class="actions"><button type="button" class="main" id="pasteLoad">טען נתונים</button><button type="button" id="tplFill">הכנס תבנית לתיבה</button><button type="button" id="tplCopy">העתק תבנית</button></div>
         <div class="msg" id="pasteMsg" role="status"></div>
       </div>
       <div class="pane" id="p-file" role="tabpanel" aria-labelledby="t-file" hidden>
-        <p class="small">קובץ JSON עם אותם מפתחות כמו בתבנית, או קובץ CSV: שורת כותרות ושורת ערכים, או שתי עמודות של מפתח וערך.</p>
+        <p class="small" style="margin-bottom:8px">קובץ JSON עם אותם מפתחות כמו בתבנית, או קובץ CSV: שורת כותרות ושורת ערכים, או שתי עמודות של מפתח וערך.</p>
         <label for="fileIn">בחרו קובץ</label>
         <input type="file" id="fileIn" accept=".json,.csv,.txt,application/json,text/csv">
         <div class="msg" id="fileMsg" role="status"></div>
       </div>
-      <div class="pane" id="p-api" role="tabpanel" aria-labelledby="t-api" hidden>
-        <p class="small" style="margin-bottom:10px">כותבים טיקר, ו־Claude מחפש ברשת את הנתונים העדכניים וממלא את הטופס. זה עובד רק למי שמחובר ל־Claude, משתמש במכסת השימוש שלו, ויכול לקחת עד דקה או שתיים. את השאלות על החברה עונים בעצמכם.</p>
-        <div class="row">
-          <div><label for="ticker">טיקר</label><input id="ticker" class="n" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" placeholder="AAPL"></div>
-        </div>
-        <div class="actions"><button type="button" class="main" id="fetchBtn">משוך נתונים</button></div>
-        <div class="msg" id="fetchMsg" role="status"></div>
-        <div id="fetchSrc" hidden>
-          <p class="small" style="margin:10px 0 6px"><b style="color:var(--ink)">לבדוק לפני שמסתמכים:</b> נתונים מחיפוש ברשת יכולים להיות ישנים או שגויים. השדות שמולאו מסומנים בטופס במסגרת צהובה, וליד כל מספר כאן יש קישור למקור.</p>
-          <ul id="srcList" class="small srcs"></ul>
-        </div>
-      </div>
-      <div class="pane" id="p-prov" role="tabpanel" aria-labelledby="t-prov" hidden>
-        <p class="small" style="margin-bottom:10px">משיכה מספק נתונים צריכה מפתח גישה אישי וחינמי מאחד הספקים. המפתח נשמר רק בדפדפן הזה, אם מסמנים. הספק ממלא דוחות, מחיר ותחזיות (תחזיות רק אצל חלק מהספקים ובחלק מהמסלולים), ואת השאר משלימים ידנית. במסלול החינמי יש מגבלה על מספר הבקשות ביום.</p>
-        <div class="row">
-          <div><label for="pTicker">טיקר</label><input id="pTicker" class="n" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="AAPL"></div>
-          <div><label for="prov">ספק</label><select id="prov"><option value="fmp">Financial Modeling Prep</option><option value="av">Alpha Vantage</option></select></div>
-          <div><label for="apiKey">מפתח גישה</label><input id="apiKey" class="n" type="password" autocomplete="off"></div>
-        </div>
-        <label style="display:flex;gap:8px;align-items:center;margin-top:10px;color:var(--ink)"><input type="checkbox" id="remember" style="width:20px;min-height:20px"> לזכור את המפתח בדפדפן הזה בלבד</label>
-        <div class="actions"><button type="button" class="main" id="provBtn">משוך נתונים</button></div>
-        <div class="msg" id="provMsg" role="status"></div>
-      </div>
-    </section>
 
-    <section class="card" aria-labelledby="s2">
-      <div class="stephead"><b>2</b><h2 id="s2">כמה שאלות על החברה</h2></div>
+      <h3 class="sub">שאלות על העסק</h3>
       <p class="small" id="typeLine"></p>
-      <div class="row" style="margin:8px 0 6px">
+      <div class="row" style="margin:10px 0 6px">
         <div><label for="typeSel">סוג החברה</label><select id="typeSel"><option value="auto">לפי הנתונים (מומלץ)</option><option value="value">חברה יציבה</option><option value="growth">חברת צמיחה</option><option value="startup">חברה בשלב מוקדם</option></select></div>
       </div>
-      <p class="small">מוצגות רק השאלות שמתאימות לסוג החברה. "לא ידוע" נחשב שאלה פתוחה שכדאי לבדוק.</p>
+      <p class="small">מוצגות רק השאלות שמתאימות לסוג החברה. תשובות שנאספו אוטומטית מסומנות בפס כתום.</p>
       <div id="quals"></div>
-      <div id="premBox"><h3 style="font-size:16px;margin:16px 0 4px">יתרונות שמעלים את המכפיל</h3><div id="premQs"></div></div>
-    </section>
+      <div id="premBox"><h3 class="setg">יתרונות שמעלים את המכפיל</h3><div id="premQs"></div></div>
 
-    <details class="card grp" id="setDet" style="padding:0 18px">
-      <summary>הגדרות מתקדמות <span class="small">לא חובה</span></summary>
-      <div class="in">
-        <p class="small">ברירות המחדל סבירות לרוב המקרים. כל שינוי מתעדכן בתוצאה מיד ונשמר רק בדפדפן שלכם.</p>
-        <div class="f"><label for="scen">תרחיש התוצאה הראשית</label><select id="scen"><option value="base">תחזיות האנליסטים כמו שהן</option><option value="cons">תרחיש שמרני, עם הורדה מהתחזיות</option></select></div>
-        <div id="settings"></div>
-        <div class="actions"><button type="button" class="sm" id="setReset">החזר לברירות המחדל</button></div>
-        <details class="grp" id="sectDet"><summary>טבלת מכפילי סקטור</summary><div class="in">
-          <p class="small">מכפיל רווח צפוי ל־12 חודשים. אפשר לעדכן מספרים ותאריכים, והשינוי נשמר רק בדפדפן שלכם.</p>
-          <div class="scroll"><table class="sect"><thead><tr><th>סקטור</th><th>מכפיל</th><th>מקור ותאריך</th></tr></thead><tbody id="sectBody"></tbody></table></div>
-          <div class="actions"><button type="button" class="sm" id="sectReset">החזר לערכים המקוריים</button></div>
-        </div></details>
-      </div>
-    </details>
-  </div>
-
-  <section class="res" id="report" aria-live="polite" aria-labelledby="s3" tabindex="-1"></section>
+      <details class="grp" id="setDet" style="margin-top:18px">
+        <summary>הגדרות מתקדמות</summary>
+        <div class="in">
+          <p class="small">ברירות המחדל סבירות לרוב המקרים. כל שינוי מתעדכן בתוצאה מיד ונשמר רק בדפדפן שלכם.</p>
+          <div style="margin-top:10px"><label for="scen">תרחיש התוצאה הראשית</label><select id="scen"><option value="base">תחזיות האנליסטים כמו שהן</option><option value="cons">תרחיש שמרני, עם הורדה מהתחזיות</option></select></div>
+          <div id="settings"></div>
+          <div class="actions"><button type="button" class="sm" id="setReset">החזר לברירות המחדל</button></div>
+          <details class="grp" id="sectDet" style="margin-top:14px"><summary>טבלת מכפילי סקטור</summary><div class="in">
+            <p class="small">מכפיל רווח צפוי ל־12 חודשים. אפשר לעדכן מספרים ותאריכים, והשינוי נשמר רק בדפדפן שלכם.</p>
+            <div class="scroll"><table class="sect"><thead><tr><th>סקטור</th><th>מכפיל</th><th>מקור ותאריך</th></tr></thead><tbody id="sectBody"></tbody></table></div>
+            <div class="actions"><button type="button" class="sm" id="sectReset">החזר לערכים המקוריים</button></div>
+          </div></details>
+        </div>
+      </details>
+    </div>
+  </details>
 </main>
 <div class="dock" id="dock"><div style="display:flex;gap:10px;align-items:center"><span class="verdict" id="dockV"></span><span id="dockT"></span></div><button type="button" class="sm main" id="dockBtn">לתוצאה</button></div>
-<footer><span id="ver"></span>. כלי עזר לניתוח, לא ייעוץ השקעות. מה שמקלידים נשאר במכשיר שלכם ולא נשמר בעמוד.</footer>
+<footer><span id="ver"></span>. כלי עזר לניתוח, לא ייעוץ השקעות.</footer>
 <script>{
 const Y = new Date().getFullYear();
 
@@ -319,7 +339,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.5.1', currency: '$' },
+  meta: { version: '0.6.0', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, 11.12.2026' },
     { n: 'פיננסים', m: 14.1, src: 'פקטסט, 11.12.2026' },
@@ -380,6 +400,11 @@ const CONFIG = {
 };
 
 /* חברות מומצאות להדגמה */
+const DEMO_HIST = {
+  'DEMO-V': [{ y: Y - 3, rev: 13200, ni: 1850 }, { y: Y - 2, rev: 13900, ni: 1980 }, { y: Y - 1, rev: 14300, ni: 2100 }, { y: Y, rev: 15000, ni: 2200 }],
+  'DEMO-G': [{ y: Y - 3, rev: 820, ni: -520 }, { y: Y - 2, rev: 1100, ni: -440 }, { y: Y - 1, rev: 1440, ni: -360 }, { y: Y, rev: 1900, ni: -300 }],
+  'DEMO-S': [{ y: Y - 2, rev: 0, ni: -70 }, { y: Y - 1, rev: 0, ni: -95 }, { y: Y, rev: 0, ni: -120 }]
+};
 const DEMOS = {
   'DEMO-V': { d: { name: 'הדגמה: חברת ערך', country: 'us', productRevenue: 'yes', biotech: 'no', price: 60, shares: 400, insiderPct: 8, revGrowth: 5, revGrowth3y: 6, profitYears: 12, revTTM: 15000, revPeak: 14800, niTTM: 2200, niPeak: 2250, ni1: 2400, ni2: 2600, ni3: 2750, rev2: 16500, cash: 1500, debt: 3500, sectorMult: 14.1 },
     q: { competence: 'yes', oneTime: 'yes', noDependence: 'yes', aiSafe: 'yes', founderStays: 'yes', cyclical: 'yes', fcNotWorse: 'yes', predictable: 'yes', noJump: 'yes', noDivTrap: 'yes', leader: 'yes', momentum: 'yes' } },
@@ -412,6 +437,8 @@ function num(s) {
   return isFinite(v) ? (neg ? -Math.abs(v) : v) : null;
 }
 function yn(v) { const s = String(v ?? '').trim(); return /^(yes|כן|true|1|y)$/i.test(s) ? 'yes' : /^(no|לא|false|0|n)$/i.test(s) ? 'no' : ''; }
+const AUTO = { on: false };
+let HIST = null;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
 
 /* ---------- הסברים לשדות ---------- */
@@ -500,12 +527,12 @@ function readData() {
 function readQual() { const a = {}; for (const q of CONFIG.questions) a[q.id] = (document.querySelector(`input[name="q-${q.id}"]:checked`) || {}).value || 'unk'; return a; }
 function readSet() {
   for (const k of Object.keys(DEF)) { const el = $('t-' + k); const n = el ? num(el.value) : null; T[k] = n == null ? DEF[k] : n; }
-  return { typeSel: $('typeSel').value, scen: $('scen').value };
+  return { typeSel: $('typeSel').value, scen: $('scen').value, ignoreUnk: AUTO.on };
 }
 const fieldByKey = {};
 for (const f of CONFIG.fields) { fieldByKey[f.k.toLowerCase()] = f; fieldByKey[f.l] = f; }
 function setData(obj, clear) {
-  if (clear) { for (const f of CONFIG.fields) { const el = $('f-' + f.k); el.value = f.t === 'sel' ? f.opts[0][0] : ''; el.classList.remove('fetched'); } const fs = $('fetchSrc'); if (fs) fs.hidden = true; }
+  if (clear) { for (const f of CONFIG.fields) { const el = $('f-' + f.k); el.value = f.t === 'sel' ? f.opts[0][0] : ''; el.classList.remove('fetched'); } }
   let n = 0;
   for (const [k0, v] of Object.entries(obj || {})) {
     const k = String(k0).trim();
@@ -573,7 +600,7 @@ async function fetchFMP(t, key) {
   const [prof, inc, bal] = await Promise.all([q('profile'), q('income-statement'), q('balance-sheet-statement')]);
   const p = prof[0] || {}, b = bal[0] || {};
   if (!p.price && !(inc[0] || {}).revenue) throw new Error('לא נמצאו נתונים לטיקר הזה');
-  const o = { name: p.companyName || t, price: num(p.price), marketCap: M(p.marketCap), country: ['US', 'CA'].includes(p.country) ? 'us' : 'other', cash: M(b.cashAndCashEquivalents), debt: M(b.totalDebt), ...fromAnnual(inc, 'revenue', 'netIncome') };
+  const o = { _sector: p.sector || '', biotech: /biotech/i.test(p.industry || '') ? 'yes' : 'no', _hist: inc.slice(0, 5).reverse().map(r => ({ y: parseInt(r.fiscalYear || String(r.date).slice(0, 4), 10), rev: M(r.revenue), ni: M(r.netIncome) })), name: p.companyName || t, price: num(p.price), marketCap: M(p.marketCap), country: ['US', 'CA'].includes(p.country) ? 'us' : 'other', cash: M(b.cashAndCashEquivalents), debt: M(b.totalDebt), ...fromAnnual(inc, 'revenue', 'netIncome') };
   if (pos(o.marketCap) && pos(o.price)) o.shares = o.marketCap / o.price;
   try {
     const est = await getJSON(`https://financialmodelingprep.com/stable/analyst-estimates?symbol=${encodeURIComponent(t)}&period=annual&apikey=${encodeURIComponent(key)}`);
@@ -588,7 +615,7 @@ async function fetchAV(t, key) {
   const i = (inc && inc.annualReports) || [], b = ((bal && bal.annualReports) || [])[0] || {};
   if (!price && !i.length) throw new Error('לא נמצאו נתונים לטיקר הזה');
   const debt = num(b.shortLongTermDebtTotal) != null ? M(b.shortLongTermDebtTotal) : M((num(b.longTermDebt) || 0) + (num(b.shortTermDebt) || 0));
-  return { name: ov.Name || t, price, shares: M(ov.SharesOutstanding), marketCap: M(ov.MarketCapitalization), country: /^(USA|Canada)$/i.test(ov.Country || '') ? 'us' : 'other', cash: M(b.cashAndCashEquivalentsAtCarryingValue), debt, ...fromAnnual(i, 'totalRevenue', 'netIncome') };
+  return { _sector: ov.Sector || '', biotech: /biotech/i.test(ov.Industry || '') ? 'yes' : 'no', _hist: i.slice(0, 5).reverse().map(r => ({ y: parseInt(String(r.fiscalDateEnding).slice(0, 4), 10), rev: M(r.totalRevenue), ni: M(r.netIncome) })), name: ov.Name || t, price, shares: M(ov.SharesOutstanding), marketCap: M(ov.MarketCapitalization), country: /^(USA|Canada)$/i.test(ov.Country || '') ? 'us' : 'other', cash: M(b.cashAndCashEquivalentsAtCarryingValue), debt, ...fromAnnual(i, 'totalRevenue', 'netIncome') };
 }
 
 /* ---------- מנוע הניתוח ---------- */
@@ -726,7 +753,8 @@ function analyze(d, q, S) {
   const why = [];
   const mustFail = all.filter(r => r.must && r.s === 'fail');
   const otherFail = all.filter(r => !r.must && r.s === 'fail');
-  const open = all.filter(r => (r.must || r.red) && r.s === 'na');
+  const open = all.filter(r => (r.must || r.red) && r.s === 'na' && !(S.ignoreUnk && res.qrows.includes(r)));
+  res.unasked = S.ignoreUnk ? res.qrows.filter(r => r.s === 'na' && !r.bonus).length : 0;
   const retRow = res.rows.find(r => r.id === 'ret');
   if (mustFail.length) {
     res.verdict = { v: 'פסילה', c: 'v-out' };
@@ -757,15 +785,89 @@ function conservative(d) {
   return c;
 }
 
+/* ---------- גרפים ---------- */
+const big = v => v == null || !isFinite(v) ? '—' : Math.abs(v) >= 1000 ? (v < 0 ? '-' : '') + '$' + (Math.abs(v) / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1) + 'B' : (v < 0 ? '-' : '') + '$' + Math.abs(v).toFixed(0) + 'M';
+function hbars(items, fmt) {
+  const ok = items.filter(i => has(i.v));
+  if (!ok.length) return '<p class="small">אין מספיק נתונים.</p>';
+  const mx = Math.max(...ok.map(i => Math.abs(i.v))) || 1;
+  return items.map(i => `<div class="hb ${i.c || ''}"><span>${esc(i.l)}</span><span class="tr"><i style="width:${has(i.v) ? Math.max(2, Math.abs(i.v) / mx * 100).toFixed(1) : 0}%"></i></span><span class="v num">${esc(has(i.v) ? fmt(i.v) : '—')}</span></div>`).join('');
+}
+function ringSVG(score) {
+  const r = 26, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, score || 0));
+  return `<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}" fill="none" stroke-width="7" style="stroke:color-mix(in srgb,var(--mute) 18%,transparent)"/><circle cx="32" cy="32" r="${r}" fill="none" stroke-width="7" stroke-linecap="round" transform="rotate(-90 32 32)" stroke-dasharray="${(c * p / 100).toFixed(1)} ${c.toFixed(1)}" style="stroke:var(--blue)"/></svg>`;
+}
+function trendData(d) {
+  const rows = [];
+  if (HIST && HIST.length) for (const h of HIST) rows.push({ y: String(h.y), rev: h.rev, ni: h.ni });
+  else if (has(d.revTTM) || has(d.niTTM)) rows.push({ y: 'שנה אחרונה', rev: d.revTTM, ni: d.niTTM });
+  const lastY = HIST && HIST.length ? HIST[HIST.length - 1].y : Y;
+  for (let i = 1; i <= 5; i++) {
+    const yy = Y + i; if (yy <= lastY) continue;
+    const ni = d['ni' + i], rev = i === 2 ? d.rev2 : null;
+    if (has(ni) || has(rev)) rows.push({ y: String(yy), rev, ni, f: true });
+  }
+  return rows;
+}
+function colsSVG(rows) {
+  const W = 340, H = 190, top = 18, bot = 26, n = rows.length;
+  const vals = rows.flatMap(r => [r.rev, r.ni]).filter(has);
+  if (!n || !vals.length) return '';
+  const mx = Math.max(0, ...vals), mn = Math.min(0, ...vals), span = (mx - mn) || 1;
+  const y0 = top + (mx / span) * (H - top - bot), sc = (H - top - bot) / span;
+  const gw = W / n, bw = Math.min(22, gw / 3);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="הכנסות ורווח לפי שנים"><line x1="0" x2="${W}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" style="stroke:var(--line)"/>`;
+  rows.forEach((r, i) => {
+    const cx = gw * i + gw / 2;
+    [['rev', -bw / 2 - 2, 'var(--blue)'], ['ni', bw / 2 + 2, 'var(--pass)']].forEach(([k, dx, col]) => {
+      const v = r[k]; if (!has(v)) return;
+      const h = Math.max(1, Math.abs(v) * sc), x = cx + dx - bw / 2, y = v >= 0 ? y0 - h : y0;
+      const fill = k === 'ni' && v < 0 ? 'var(--fail)' : col;
+      s += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" style="fill:${fill};opacity:${r.f ? .45 : 1}"><title>${esc(r.y)} ${k === 'rev' ? 'הכנסות' : 'רווח'}: ${esc(big(v))}</title></rect>`;
+      if (n <= 6) s += `<text x="${(cx + dx).toFixed(1)}" y="${(v >= 0 ? y - 4 : y + h + 11).toFixed(1)}" text-anchor="middle">${esc(big(v))}</text>`;
+    });
+    s += `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(r.y)}${r.f ? '*' : ''}</text>`;
+  });
+  return s + '</svg>';
+}
+function chartsHTML(res, other) {
+  const d = res.d, v = res.val, ov = other.val;
+  const priceC = hbars([
+    { l: 'מחיר היום', v: d.price, c: 'alt' },
+    { l: 'שווי הוגן היום', v: v.fair, c: has(v.fair) && has(d.price) ? (v.fair >= d.price ? 'ok' : 'bad') : '' },
+    { l: `מחיר יעד ל־${Y + (v.yrs || 2)}`, v: v.target }
+  ], x => money(x));
+  const retC = hbars([
+    { l: 'תשואה צפויה', v: has(v.annual) ? v.annual * 100 : null, c: v.pass == null ? '' : v.pass ? 'ok' : 'bad' },
+    { l: `תחזית חלשה ב־${T.haircut}%`, v: has(ov.annual) ? ov.annual * 100 : null, c: ov.pass == null ? 'mid' : ov.pass ? 'ok' : 'bad' },
+    { l: 'תשואה נדרשת', v: has(v.h) ? v.h * 100 : null, c: 'alt' }
+  ], x => x.toFixed(1) + '%');
+  const tr = trendData(d), svg = colsSVG(tr);
+  const all = res.rows.concat(res.qrows).filter(r => !r.info && r.s !== 'skip');
+  const cnt = { pass: 0, border: 0, fail: 0, na: 0 };
+  for (const r of all) cnt[r.s in cnt ? r.s : 'na']++;
+  const tot = all.length || 1;
+  const seg = (k, col) => cnt[k] ? `<i style="width:${(cnt[k] / tot * 100).toFixed(1)}%;background:${col}"></i>` : '';
+  const ck = res.rows.filter(r => !r.info && r.s !== 'skip').map(r => `<li><span class="dot d-${r.s}"></span><span>${esc(r.name)}</span><span class="val num">${esc(String(r.v ?? '—'))}${r.thr ? ` · ${esc(r.thr)}` : ''}</span></li>`).join('');
+  return `<div class="charts">
+    <div class="chart"><h3>מחיר מול שווי</h3>${priceC}<p class="cap">אם השווי ההוגן גבוה מהמחיר, המניה מניבה את התשואה הנדרשת.</p></div>
+    <div class="chart"><h3>תשואה שנתית</h3>${retC}</div>
+    ${svg ? `<div class="chart cols"><h3>הכנסות ורווח לאורך השנים</h3><div class="legend"><span><i style="background:var(--blue)"></i>הכנסות</span><span><i style="background:var(--pass)"></i>רווח נקי</span><span><i style="background:var(--fail)"></i>הפסד</span></div>${svg}<p class="cap">בדולרים. עמודות בהירות עם כוכבית הן תחזית אנליסטים.</p></div>` : ''}
+    <div class="chart"><h3>מצב הבדיקות</h3><div class="stbar" role="img" aria-label="${cnt.pass} עברו, ${cnt.border} גבוליות, ${cnt.fail} נכשלו, ${cnt.na} לא נבדקו">${seg('pass', 'var(--pass)')}${seg('border', 'var(--border)')}${seg('fail', 'var(--fail)')}${seg('na', 'color-mix(in srgb,var(--mute) 35%,transparent)')}</div>
+      <div class="legend" style="margin-top:8px"><span><i style="background:var(--pass)"></i>עברו ${cnt.pass}</span><span><i style="background:var(--border)"></i>גבולי ${cnt.border}</span><span><i style="background:var(--fail)"></i>נכשלו ${cnt.fail}</span><span><i style="background:color-mix(in srgb,var(--mute) 35%,transparent)"></i>לא נבדק ${cnt.na}</span></div>
+      <ul class="ckl">${ck}</ul></div>
+  </div>`;
+}
+
 /* ---------- תצוגה ---------- */
 function render(res, other) {
   const d = res.d, v = res.val;
   $('typeLine').textContent = res.auto ? `לפי הנתונים זו ${TYPES[res.auto]}.` : 'כדי לזהות את סוג החברה צריך צמיחת הכנסות, או לסמן שאין לה הכנסות ממוצר משלה.';
   if (!res.type) {
-    $('report').innerHTML = `<div class="stephead"><b>3</b><h2 id="s3">התוצאה</h2></div><p class="empty">התוצאה תופיע כאן ברגע שיהיו מספיק נתונים. מתחילים ממחיר, מספר מניות, צמיחת הכנסות, תחזית רווח ומכפיל סקטור.</p>`;
+    $('report').innerHTML = `<p class="empty">${AUTO.on ? 'לא נמצאו מספיק נתונים כדי לנתח. אפשר להשלים אותם בעריכה, למטה.' : 'כתבו למעלה שם של חברה, והניתוח יופיע כאן.'}</p>`;
     $('dock').classList.remove('on'); return;
   }
-  const title = d.name || d.ticker || 'החברה שלכם';
+  const title = d.name || d.ticker || 'החברה';
   const li = r => `<li${r.s === 'fail' ? ' class="red"' : ''}>${esc(r.name)}: ${N(r.v)}</li>`;
   const ov = other.val, consName = res.S.scen === 'cons' ? 'בתחזיות האנליסטים כמו שהן' : `אם התחזיות יתבדו ב־${T.haircut}%`;
   const calc = [
@@ -779,10 +881,12 @@ function render(res, other) {
     v.fair != null ? `שווי הוגן היום: <b>${money(v.fair)}</b>. זה המחיר הגבוה ביותר שבו המניה עדיין מניבה את התשואה הנדרשת` : null
   ].filter(Boolean);
   const row = r => `<tr><td>${esc(r.name)}<div class="ex">${esc(r.why || '')}${r.must ? ' · חובה' : r.red ? ' · כישלון הוא סימן אזהרה' : ''}</div></td><td>${N(r.v)}</td><td>${esc(r.thr || '')}</td><td class="st s-${r.s}">${r.bonus && r.s === 'na' ? 'זכות' : ST[r.s]}</td></tr>`;
+  const notes = [];
+  if (AUTO.on) notes.push('הנתונים נאספו אוטומטית ועלולים לכלול טעויות. המקורות מופיעים למעלה, ואפשר לתקן כל מספר בעריכה.');
+  if (res.unasked) notes.push(`${res.unasked} שאלות על העסק לא נענו, והמסקנה מתעלמת מהן. אפשר לענות עליהן בעריכה.`);
   $('report').innerHTML = `
-    <div class="stephead"><b>3</b><h2 id="s3">התוצאה</h2></div>
     <div class="hero">
-      <div><h2>${esc(title)}</h2><div class="tick">${TYPES[res.type]} · סיכון ${res.risk} · מחיר ${N(money(d.price))}</div></div>
+      <div><h2>${esc(title)}</h2><div class="tick">${d.ticker ? esc(d.ticker) + ' · ' : ''}${TYPES[res.type]} · סיכון ${res.risk} · מחיר ${N(money(d.price))}</div></div>
       <div class="verdict ${res.verdict.c}">${esc(res.verdict.v)}</div>
     </div>
     <p class="lead">${esc(res.lead)}</p>
@@ -790,9 +894,11 @@ function render(res, other) {
     <div class="kpis">
       <div class="kpi"><span>תשואה צפויה לשנה</span><b class="${v.pass == null ? '' : v.pass ? 's-pass' : 's-fail'}">${N(pct(v.annual))}</b><span>נדרש: ${N(pct(v.h, 0))} לשנה</span></div>
       <div class="kpi"><span>שווי הוגן היום</span><b>${N(money(v.fair))}</b><span>מול מחיר ${N(money(d.price))}</span></div>
-      <div class="kpi"><span>ציון</span><b>${N(res.score ?? '—')}</b><div class="meter"><i style="width:${res.score || 0}%"></i></div><span>מתוך 100. המסקנה לא נקבעת לפי הציון</span></div>
+      <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div><span>מתוך 100. המסקנה לא נקבעת לפי הציון</span></div>
     </div>
     <p class="cons">${consName}: תשואה של ${N(pct(ov.annual))} לשנה, ${ov.pass == null ? 'אין מספיק נתונים' : ov.pass ? 'עדיין מעל הנדרש' : 'מתחת לנדרש'}.</p>
+    ${notes.map(t => `<p class="note">${esc(t)}</p>`).join('')}
+    ${chartsHTML(res, other)}
     <details class="more" open><summary>מה עושים עכשיו</summary><div class="in"><div class="plan">
       <div><b>מחיר כניסה</b>עד ${N(money(v.fair))}. מעל זה התשואה הצפויה נמוכה מהנדרש</div>
       <div><b>גודל פוזיציה</b>רמת סיכון ${res.risk}: עד ${CONFIG.caps[res.risk]}% מהתיק</div>
@@ -803,25 +909,27 @@ function render(res, other) {
       <div><h3>חוזקות</h3>${res.strengths.length ? `<ul>${res.strengths.map(li).join('')}</ul>` : '<p class="small">אין עדיין.</p>'}</div>
       <div><h3>סיכונים וסימני אזהרה</h3>${res.reds.length || res.risks.length ? `<ul>${res.reds.map(li).join('')}${res.risks.map(r => `<li>${esc(r.name)}: ${N(r.v)}${r.s === 'border' ? ' (גבולי)' : ''}</li>`).join('')}</ul>` : '<p class="small">לא נמצאו.</p>'}</div>
     </div></div></details>
-    <details class="more"><summary>איך חישבנו את השווי</summary><div class="in"><ul class="calc">${calc.map(x => `<li>${x}</li>`).join('')}</ul></div></details>
-    <details class="more"><summary>כל הבדיקות (${res.rows.length + res.qrows.length})</summary><div class="in">
+    <details class="more"><summary>איך חושב השווי</summary><div class="in"><ul class="calc">${calc.map(x => `<li>${x}</li>`).join('')}</ul></div></details>
+    <details class="more"><summary>כל הבדיקות בטבלה (${res.rows.length + res.qrows.length})</summary><div class="in">
       <div class="scroll"><table class="stack"><thead><tr><th>בדיקה</th><th>ערך</th><th>סף</th><th>מצב</th></tr></thead><tbody>${res.rows.map(row).join('')}</tbody></table></div>
-      <h3 style="font-size:16px;margin:16px 0 4px">שאלות</h3>
+      <h3 style="font-size:16px;margin:16px 0 4px">שאלות על העסק</h3>
       <div class="scroll"><table class="stack"><thead><tr><th>שאלה</th><th>תשובה</th><th>סף</th><th>מצב</th></tr></thead><tbody>${res.qrows.map(row).join('')}</tbody></table></div>
     </div></details>
-    <div class="actions"><button type="button" id="copyRep">העתק את הדוח כטקסט</button></div>
+    <div class="actions"><button type="button" id="copyRep">העתקת הדוח כטקסט</button></div>
     <div class="msg" id="copyMsg" role="status"></div>
-    <p class="disc">כלי עזר לניתוח, לא ייעוץ השקעות. התוצאה טובה רק כמו הנתונים שהוכנסו.</p>`;
+    <p class="disc">כלי עזר לניתוח, לא ייעוץ השקעות. התוצאה טובה רק כמו הנתונים.</p>`;
   $('copyRep').addEventListener('click', () => copy(reportText(res, other), $('copyMsg')));
   $('dockV').className = 'verdict ' + res.verdict.c; $('dockV').textContent = res.verdict.v;
-  $('dockT').innerHTML = `תשואה ${N(pct(v.annual))} לשנה`;
+  $('dockT').innerHTML = `${esc(title)} · תשואה ${N(pct(v.annual))} לשנה`;
   $('dock').classList.add('on');
 }
 function reportText(res, other) {
   const d = res.d, v = res.val, L = [];
-  L.push(`${d.name || d.ticker || 'חברה'}: ${res.verdict.v}`);
+  L.push(`${d.name || d.ticker || 'חברה'}${d.ticker && d.name ? ` (${d.ticker})` : ''}: ${res.verdict.v}`);
   L.push(`${TYPES[res.type]} | סיכון ${res.risk}`, res.lead);
   res.why.forEach(w => L.push(`- ${w}`));
+  if (res.unasked) L.push(`${res.unasked} שאלות על העסק לא נענו, והמסקנה מתעלמת מהן.`);
+  if (AUTO.on) L.push('הנתונים נאספו אוטומטית ועלולים לכלול טעויות.');
   L.push('', `מחיר: ${money(d.price)} | מחיר יעד ל־${Y + (v.yrs || 2)}: ${money(v.target)} | שווי הוגן היום: ${money(v.fair)}`);
   L.push(`תשואה צפויה לשנה: ${pct(v.annual)}, מול ${pct(v.h, 0)} נדרש`);
   L.push(`אם התחזיות יתבדו ב־${T.haircut}%: ${pct(other.val.annual)} לשנה`);
@@ -855,14 +963,16 @@ function demoNote(text) { $('demoNote').hidden = !text; $('demoTxt').textContent
 function loadDemo(k) {
   const x = DEMOS[k];
   setData(x.d, true); $('ticker').value = ''; setQual(x.q, true); $('typeSel').value = 'auto';
+  AUTO.on = false; HIST = DEMO_HIST[k] || null; clearSources(); $('goMsg').textContent = ''; $('goMsg').className = 'msg';
+  for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   syncSectSel();
-  demoNote(`מוצגת חברה מומצאת: ${x.d.name.replace('הדגמה: ', '')}. אפשר לשנות כל מספר ולראות איך התוצאה משתנה.`);
+  demoNote(`מוצגת חברה מומצאת: ${x.d.name.replace('הדגמה: ', '')}. אפשר לשנות כל מספר בעריכה ולראות איך התוצאה משתנה.`);
   run();
 }
-$('clearBtn').addEventListener('click', () => { setData({}, true); setQual({}, true); $('ticker').value = ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote(''); selectTab($('t-form')); run(); $('f-name').focus(); });
+$('clearBtn').addEventListener('click', () => { setData({}, true); setQual({}, true); $('ticker').value = ''; $('q').value = ''; $('typeSel').value = 'auto'; AUTO.on = false; HIST = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est'); $('goMsg').textContent = ''; $('goMsg').className = 'msg'; syncSectSel(); demoNote(''); run(); $('q').focus(); });
 try { const s = JSON.parse(store.get('sa4.set') || 'null'); if (s) { for (const k of Object.keys(DEF)) if (typeof s[k] === 'number' && $('t-' + k)) $('t-' + k).value = s[k]; if (s.scen === 'cons') $('scen').value = 'cons'; } } catch (e) {}
 $('setReset').addEventListener('click', () => { for (const k of Object.keys(DEF)) if ($('t-' + k)) $('t-' + k).value = DEF[k]; $('scen').value = 'base'; run(); });
-document.addEventListener('input', e => { const t = e.target; t.classList && t.classList.remove('fetched'); if (!t.closest('main') || ['pasteBox', 'ticker', 'pTicker', 'apiKey'].includes(t.id) || t.dataset.si != null || t.type === 'file') return; if (t.id === 'f-sectorMult') syncSectSel(); run(); });
+document.addEventListener('input', e => { const t = e.target; t.classList && t.classList.remove('fetched'); if (!t.closest('main') || ['pasteBox', 'ticker', 'q', 'apiKey'].includes(t.id) || t.dataset.si != null || t.type === 'file') return; if (t.id === 'f-sectorMult') syncSectSel(); run(); });
 document.addEventListener('change', e => { const t = e.target; if (t.closest('main') && (t.type === 'radio' || (t.tagName === 'SELECT' && !['sectSel', 'prov'].includes(t.id)))) run(); });
 $('demos').addEventListener('click', e => { const b = e.target.closest('[data-demo]'); if (b) loadDemo(b.dataset.demo); });
 $('dockBtn').addEventListener('click', () => { $('report').scrollIntoView(); $('report').focus({ preventScroll: true }); });
@@ -878,130 +988,261 @@ $('tplFill').addEventListener('click', () => { $('pasteBox').value = template();
 $('tplCopy').addEventListener('click', () => copy(template(), $('pasteMsg')));
 function loadParsed(p, msgEl, where) {
   const n = setData(p.data, true); setQual(p.qual, true); syncSectSel(); demoNote('');
-  say(msgEl, n ? `נטענו ${n} שדות${where}. אפשר לראות ולתקן אותם בלשונית הקלדה.` : 'לא זוהה אף שדה. בדקו שהמפתחות כתובים כמו בתבנית.', n > 0);
+  AUTO.on = false; HIST = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
+  say(msgEl, n ? `נטענו ${n} שדות${where}. אפשר לראות ולתקן אותם בלשונית ההקלדה.` : 'לא זוהה אף שדה. בדקו שהמפתחות כתובים כמו בתבנית.', n > 0);
   run();
 }
 $('pasteLoad').addEventListener('click', () => { try { loadParsed(parseText($('pasteBox').value), $('pasteMsg'), ''); } catch (e) { say($('pasteMsg'), 'לא הצלחתי לקרוא את הטקסט: ' + e.message, false); } });
 $('fileIn').addEventListener('change', async () => { const f = $('fileIn').files[0]; if (!f) return; try { loadParsed(parseText(await f.text()), $('fileMsg'), ' מהקובץ'); } catch (e) { say($('fileMsg'), 'לא הצלחתי לקרוא את הקובץ: ' + e.message, false); } });
 
-/* ---------- משיכת נתונים דרך Claude, עם חיפוש ברשת ---------- */
+/* ---------- ניתוח אוטומטי לפי שם החברה ---------- */
 const SECTOR_CODES = { financials: 'פיננסים', energy: 'אנרגיה', staples: 'צרכנות בסיסית', discretionary: 'צרכנות מחזורית', industrials: 'תעשייה' };
-const FETCH_KEYS = ['name', 'country', 'productRevenue', 'price', 'shares', 'insiderPct', 'revGrowth', 'revGrowth3y', 'profitYears', 'revTTM', 'revPeak', 'niTTM', 'niPeak', 'ni1', 'ni2', 'ni3', 'ni4', 'ni5', 'eps1', 'eps2', 'eps3', 'rev2', 'dilution', 'cash', 'debt'];
+function secCode(s) {
+  s = String(s || '').toLowerCase();
+  if (SECTOR_CODES[s]) return s;
+  if (/financ|bank|insurance/.test(s)) return 'financials';
+  if (/energy|oil/.test(s)) return 'energy';
+  if (/defensive|staples/.test(s)) return 'staples';
+  if (/cyclical|discretionary/.test(s)) return 'discretionary';
+  if (/industrial|manufactur/.test(s)) return 'industrials';
+  return null;
+}
+// מכפיל סקטור: מהטבלה, אחרת מכפיל שנמצא עם מקור, אחרת הממוצע של המדד
+function pickSector(code, rawName, pe) {
+  const sec = code && SECTOR_CODES[code], si = sec ? SECT.findIndex(x => x.n === sec) : -1;
+  if (si >= 0 && pos(SECT[si].m)) return { m: SECT[si].m, txt: `${sec}, מכפיל ${SECT[si].m} מהטבלה` };
+  const nm = rawName ? String(rawName).slice(0, 40) : 'הסקטור';
+  if (pe && pos(num(pe.value)) && num(pe.value) < 80) return { m: r1(num(pe.value)), txt: `${nm}, מכפיל ${r1(num(pe.value))} שנמצא ברשת`, source: pe.source, period: pe.period, est: true };
+  return { m: SECT[0].m, txt: `לא מצאתי מכפיל ל${nm === 'הסקטור' ? 'סקטור' : `סקטור ${nm}`}, אז השתמשתי בממוצע השוק (${SECT[0].m}). כדאי לתקן בעריכה`, est: true };
+}
+function parseHist(arr) {
+  if (!Array.isArray(arr)) return null;
+  const rows = arr.map(h => ({ y: parseInt(h && (h.year ?? h.y), 10), rev: num(h && (h.revenue ?? h.rev)), ni: num(h && (h.netIncome ?? h.ni)) }))
+    .filter(h => h.y > 1990 && h.y <= Y + 1 && (has(h.rev) || has(h.ni)));
+  const seen = new Set(), out = [];
+  for (const h of rows.sort((a, b) => a.y - b.y)) if (!seen.has(h.y)) { seen.add(h.y); out.push(h); }
+  return out.length ? out.slice(-5) : null;
+}
+
+// מצב: claude = חיפוש ברשת דרך Claude, prov = ספק נתונים עם מפתח, none = רק עריכה ידנית
+let MODE = window.claude ? 'wait' : 'prov', sampleApi = null, busy = false;
+function setMode(m) {
+  MODE = m;
+  const intro = $('goIntro');
+  if (m === 'claude') intro.textContent = 'Claude מחפש ברשת את הנתונים העדכניים ועונה על השאלות על העסק, עם מקור לכל דבר. לוקח דקה או שתיים, ועובד למי שמחובר ל־Claude, במכסת השימוש שלו.';
+  else if (m === 'prov') intro.textContent = 'כותבים שם באנגלית או טיקר של מניה שנסחרת בארה״ב. הנתונים מגיעים מספק נתונים, עם מפתח גישה חינמי ששומרים פעם אחת.';
+  else if (m === 'none') intro.textContent = 'בדיקה אוטומטית לא זמינה כאן. אפשר להכניס את הנתונים בעריכה, למטה.';
+  else intro.textContent = '';
+  if (m === 'none') $('editDet').open = true;
+  $('goBtn').disabled = m === 'none' || m === 'wait';
+  if (m === 'prov') { const k = store.get('sa.key'); $('keySaved').hidden = !k; $('keyBox').hidden = !!k; }
+  else { $('keySaved').hidden = true; $('keyBox').hidden = true; }
+}
+setMode(MODE);
+if (MODE === 'wait') (async () => {
+  try {
+    const sm = typeof window.claude.use === 'function' ? await window.claude.use('sample') : null;
+    const lim = sm ? await sm.limits() : null;
+    if (sm && lim && lim.webSearch) { sampleApi = sm; setMode('claude'); return; }
+  } catch (e) { /* נשארים בלי חיפוש */ }
+  setMode('none');
+})();
+
+function clearSources() { $('srcList').textContent = ''; $('srcDet').hidden = true; }
+function addSource(r) {
+  const li = document.createElement('li');
+  li.append(`${r.label}: ${r.shown}${r.period ? ` (${r.period})` : ''}`);
+  if (/^https:\/\//i.test(r.source || '')) {
+    li.append(' · ');
+    const a = document.createElement('a'); a.href = r.source; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    let host = r.source; try { host = new URL(r.source).hostname.replace(/^www\./, ''); } catch (e) {}
+    a.textContent = host; li.append(a);
+  }
+  if (r.why) { const w = document.createElement('span'); w.className = 'w'; w.textContent = r.why; li.append(w); }
+  $('srcList').append(li);
+  $('srcDet').hidden = false;
+  $('srcCount').textContent = String($('srcList').children.length);
+}
+function busyMsg(t) { const m = $('goMsg'); m.className = 'msg busy'; m.textContent = t; }
+function cleanQuery(s) { return String(s || '').replace(/[\u0000-\u001f<>{}`]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60); }
+function applyData(data, opts) {
+  for (const k of Object.keys(data)) if (!FMAP[k] || data[k] == null || data[k] === '' || (typeof data[k] === 'number' && !isFinite(data[k]))) delete data[k];
+  const n = setData(data, true); setQual({}, true);
+  for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
+  $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
+  for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
+  AUTO.on = true; HIST = opts.hist || null;
+  return n;
+}
+function showResult() { run(); const r = $('report'); r.classList.remove('fresh'); void r.offsetWidth; r.classList.add('fresh'); r.scrollIntoView({ block: 'start' }); }
+
+/* --- Claude: שתי בקשות במקביל, מספרים ותשובות --- */
+const FETCH_KEYS = ['name', 'country', 'productRevenue', 'biotech', 'price', 'shares', 'insiderPct', 'revGrowth', 'revGrowth3y', 'profitYears', 'revTTM', 'revPeak', 'niTTM', 'niPeak', 'niRest', 'ni1', 'ni2', 'ni3', 'ni4', 'ni5', 'eps1', 'eps2', 'eps3', 'rev2', 'dilution', 'cash', 'debt'];
 const FETCH_DESC = {
-  name: 'company name (text)', country: '"us" if headquartered in the US or Canada, otherwise "other"', productRevenue: '"yes" if it already has revenue from its own product, else "no"',
+  name: 'company name in English (text)', country: '"us" if headquartered in the US or Canada, otherwise "other"', productRevenue: '"yes" if it already has revenue from its own product, else "no"', biotech: '"yes" if it is a biotech or drug developer, else "no"',
   price: 'latest share price, USD', shares: 'diluted shares outstanding, millions', insiderPct: 'percent of shares held by insiders (e.g. 8 for 8%)',
   revGrowth: 'revenue growth over the last 12 months vs the 12 months before, percent', revGrowth3y: 'analyst consensus average annual revenue growth for the next 3 years, percent',
   profitYears: 'number of consecutive most recent fiscal years with positive net income', revTTM: 'revenue, trailing 12 months, USD millions', revPeak: 'highest annual revenue ever, USD millions',
-  niTTM: 'net income (GAAP), trailing 12 months, USD millions, negative if loss', niPeak: 'highest annual net income ever, USD millions',
+  niTTM: 'net income (GAAP), trailing 12 months, USD millions, negative if loss', niPeak: 'highest annual net income ever, USD millions', niRest: `expected net loss for the rest of fiscal year ${Y}, USD millions, only if it is losing money now`,
   ni1: `analyst consensus net income for fiscal year ${Y + 1}, USD millions`, ni2: `same for fiscal year ${Y + 2}`, ni3: `same for fiscal year ${Y + 3}`, ni4: `same for fiscal year ${Y + 4}, only if available`, ni5: `same for fiscal year ${Y + 5}, only if available`,
   eps1: `analyst consensus EPS for fiscal year ${Y + 1}, USD`, eps2: `same for fiscal year ${Y + 2}`, eps3: `same for fiscal year ${Y + 3}`,
   rev2: `analyst consensus revenue for fiscal year ${Y + 2}, USD millions`, dilution: 'average yearly change in share count over the last 3 years, percent (negative if buybacks shrink it)',
   cash: 'cash, equivalents and short-term investments, latest quarter, USD millions', debt: 'total debt, latest quarter, USD millions'
 };
-function fetchPrompt(t) {
-  return `You are filling a stock-analysis form for the US-listed ticker "${t}". Search the web for current figures from reliable financial sources (company filings, exchange or major financial data sites). Today is ${new Date().toISOString().slice(0, 10)}.
-Return ONLY a JSON object, no prose, in this shape:
-{"ticker":"${t}","sector":"<one of: financials, energy, staples, discretionary, industrials, other>","fields":{"<key>":{"value":<number, or text where stated>,"period":"<date or fiscal period the figure refers to>","source":"<https URL of the page it came from>"}},"notes":"<one short sentence in Hebrew on anything uncertain, or empty>"}
-Sector uses GICS: financials, energy, consumer staples, consumer discretionary, industrials; anything else is "other".
-Fields (use exactly these keys; leave a key out if you did not find a reliable figure; never guess or estimate):
+const QEN = {
+  oneTime: 'Recent and forecast net income are free of large one-time items (asset sales, big write-downs, legal settlements)',
+  noDependence: 'No single customer or contract makes up a large share (over about 20%) of revenue',
+  aiSafe: 'No new technology, including AI, credibly threatens to replace the main product',
+  founderStays: 'No recent or announced departure of a key CEO or founder who led the success',
+  cyclical: 'The business is not cyclical, or current earnings are not at a cyclical peak',
+  fcNotWorse: 'Consensus estimates for the next two years were not cut over the last three months',
+  predictable: 'Revenue and earnings have been steady and predictable, without large surprises',
+  noJump: 'Earnings growth does not come mainly from acquisitions',
+  noDivTrap: 'Dividends paid do not exceed earnings (payout ratio under 100%), or it pays no dividend',
+  leader: 'It has a clear competitive advantage (brand, technology, cost, network)',
+  momentum: 'Revenue growth has not stalled in the last few quarters',
+  noInsiderSale: 'No large insider selling in the last six months beyond routine planned sales',
+  insiderBuy: 'Insiders bought shares on the open market in the last six months',
+  product: 'Its product is expected to reach the market and earn revenue within two years',
+  noDilution: 'It has enough funding to reach profit without a large share issuance',
+  mgmt: 'Management has a proven track record in this field',
+  pStrongBS: 'Very strong balance sheet: much cash and little debt',
+  pHighMargin: 'Profit margins well above direct competitors'
+};
+const today = () => new Date().toISOString().slice(0, 10);
+function numbersPrompt(q) {
+  return `The user typed ${JSON.stringify(q)} to name a publicly traded company (a company name in any language, or a ticker). Identify the company and its main listing; if several match, pick the largest listed one. Search the web for current figures from reliable financial sources (company filings, exchanges, major financial data sites). Today is ${today()}.
+Return ONLY a JSON object, no prose:
+{"ticker":"<main ticker>","name":"<company name in English>","sector":"<one of: financials, energy, staples, discretionary, industrials, other>","sectorName":"<its GICS sector in English>","sectorPE":{"value":<forward 12-month P/E of that sector in the S&P 500>,"source":"<https URL>","period":"<date>"},"history":[{"year":<fiscal year>,"revenue":<USD millions>,"netIncome":<USD millions>}],"fields":{"<key>":{"value":<number, or text where stated>,"period":"<date or fiscal period>","source":"<https URL of the page it came from>"}},"notes":"<one short sentence in Hebrew on anything uncertain, or empty>"}
+history: the last 4 completed fiscal years, oldest first.
+All money in US dollars. If the company reports in another currency, convert at the current exchange rate and say so in notes.
+Fields (use exactly these keys; leave a key out if you did not find a reliable figure; never invent numbers):
 ${FETCH_KEYS.map(k => `- ${k}: ${FETCH_DESC[k]}`).join('\n')}
-If the ticker is not found, return {"ticker":"${t}","error":"not_found"}.`;
+If no listed company matches, return {"error":"not_found"}.`;
 }
-let sampleApi = null;
-(async () => {
-  try {
-    if (!window.claude || typeof window.claude.use !== 'function') return;
-    const sm = await window.claude.use('sample');
-    if (!sm) return;
-    const lim = await sm.limits();
-    if (!lim || !lim.webSearch) return;
-    sampleApi = sm;
-    $('t-api').hidden = false;
-  } catch (e) { /* בלי משיכה: נשארים עם הקלדה והדבקה */ }
-})();
-function showSources(rows, notes) {
-  const ul = $('srcList'); ul.textContent = '';
-  for (const r of rows) {
-    const li = document.createElement('li');
-    li.append(`${r.label}: ${r.shown}${r.period ? ` (${r.period})` : ''}`);
-    if (/^https:\/\//i.test(r.source)) {
-      li.append(' · ');
-      const a = document.createElement('a'); a.href = r.source; a.target = '_blank'; a.rel = 'noopener noreferrer';
-      let host = r.source; try { host = new URL(r.source).hostname.replace(/^www\./, ''); } catch (e) {}
-      a.textContent = host; li.append(a);
-    } else if (r.label !== 'סקטור') li.append(' · בלי מקור');
-    ul.append(li);
+function answersPrompt(q) {
+  return `The user typed ${JSON.stringify(q)} to name a publicly traded company (a company name in any language, or a ticker). Identify it; if several match, pick the largest listed one. Today is ${today()}.
+Search the web (recent news, filings, analyst coverage, insider-trading records) and judge each statement below about this company: "yes" if true, "no" if false, "unknown" if you found no reliable evidence. Do not guess; prefer "unknown".
+Return ONLY a JSON object, no prose:
+{"ticker":"<main ticker>","answers":{"<id>":{"a":"yes|no|unknown","why":"<one short sentence in Hebrew>","source":"<https URL>"}}}
+Statements:
+${Object.entries(QEN).map(([k, t]) => `- ${k}: ${t}`).join('\n')}
+If no listed company matches, return {"error":"not_found"}.`;
+}
+const sameT = (a, b) => String(a || '').toUpperCase().replace(/^[A-Z]+:/, '').split('.')[0] === String(b || '').toUpperCase().replace(/^[A-Z]+:/, '').split('.')[0];
+async function goClaude(q) {
+  const msg = $('goMsg');
+  busyMsg(`מחפש נתונים על ${q}. זה לוקח דקה או שתיים…`);
+  const pNum = sampleApi.json(numbersPrompt(q), { webSearch: true, modelTier: 'default' });
+  const pAns = sampleApi.json(answersPrompt(q), { webSearch: true, modelTier: 'default' });
+  pAns.catch(() => {});
+  let out;
+  try { out = await pNum; } catch (e) { return claudeErr(e); }
+  if (!out || typeof out !== 'object' || out.error || !out.fields || typeof out.fields !== 'object') return say(msg, `לא מצאתי חברה בשם "${q}". נסו שם אחר או טיקר.`, false);
+  const data = {}; clearSources();
+  for (const k of FETCH_KEYS) {
+    const it = out.fields[k]; if (!it || typeof it !== 'object') continue;
+    const f = FMAP[k]; let v = it.value, shown;
+    if (f.t === 'text') { if (typeof v !== 'string' || !v.trim()) continue; v = v.trim().slice(0, 80); shown = v; }
+    else if (f.t === 'yn') { v = yn(v); if (!v) continue; shown = v === 'yes' ? 'כן' : 'לא'; }
+    else if (f.t === 'sel') { v = String(v).toLowerCase() === 'us' ? 'us' : String(v).toLowerCase() === 'other' ? 'other' : ''; if (!v) continue; shown = v === 'us' ? 'ארה״ב או קנדה' : 'אחרת'; }
+    else { v = num(v); if (v == null) continue; shown = String(r1(v)) + (f.u ? ' ' + f.u : ''); }
+    data[k] = v;
+    addSource({ label: f.l, shown, period: typeof it.period === 'string' ? it.period.slice(0, 40) : '', source: typeof it.source === 'string' ? it.source.trim() : '' });
   }
-  if (notes) { const li = document.createElement('li'); li.textContent = 'הערה: ' + notes; ul.append(li); }
-  $('fetchSrc').hidden = !rows.length;
+  if (!data.name && typeof out.name === 'string') data.name = out.name.slice(0, 80);
+  const sc = pickSector(secCode(out.sector), typeof out.sectorName === 'string' ? out.sectorName : '', out.sectorPE && typeof out.sectorPE === 'object' ? out.sectorPE : null);
+  data.sectorMult = sc.m;
+  addSource({ label: 'סקטור', shown: sc.txt, period: sc.period ? String(sc.period).slice(0, 40) : '', source: typeof sc.source === 'string' ? sc.source : '' });
+  const ticker = typeof out.ticker === 'string' ? out.ticker.trim().toUpperCase().slice(0, 15) : '';
+  const n = applyData(data, { ticker, hist: parseHist(out.history) });
+  const note = typeof out.notes === 'string' && out.notes.trim() ? out.notes.trim().slice(0, 200) : '';
+  if (note) addSource({ label: 'הערה', shown: note });
+  if (!n) return say(msg, 'לא נמצאו נתונים אמינים. אפשר להכניס אותם בעריכה, למטה.', false);
+  showResult();
+  busyMsg(`נאספו ${n} נתונים${ticker ? ` על ${ticker}` : ''}. עכשיו בודק את השאלות על העסק…`);
+  let ans;
+  try { ans = await pAns; } catch (e) { ans = null; }
+  if (!ans || typeof ans !== 'object' || !ans.answers || typeof ans.answers !== 'object' || (ticker && ans.ticker && !sameT(ans.ticker, ticker))) {
+    say(msg, `נאספו ${n} נתונים. את השאלות על העסק לא הצלחתי לבדוק, אז המסקנה מבוססת על המספרים.`, true); run(); return;
+  }
+  const qa = {}; let k = 0;
+  for (const [id, it] of Object.entries(ans.answers)) {
+    if (!QEN[id] || !it || typeof it !== 'object') continue;
+    const a = yn(it.a) || 'unk'; if (a === 'unk') continue;
+    qa[id] = a; k++;
+    const qq = CONFIG.questions.find(x => x.id === id);
+    document.querySelector(`[data-q="${id}"]`)?.classList.add('est');
+    addSource({ label: 'שאלה', shown: `${qq.text}: ${a === 'yes' ? 'כן' : 'לא'}`, source: typeof it.source === 'string' ? it.source.trim() : '', why: typeof it.why === 'string' ? it.why.trim().slice(0, 160) : '' });
+  }
+  setQual(qa, false);
+  say(msg, `נאספו ${n} נתונים ו־${k} תשובות על העסק. התשובות הן הערכה של Claude לפי מה שמצא, והמקורות מופיעים למטה.`, true);
+  run();
 }
-let fetching = false;
-$('ticker').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('fetchBtn').click(); } });
-$('fetchBtn').addEventListener('click', async () => {
-  const t = $('ticker').value.trim().toUpperCase(), msg = $('fetchMsg');
-  if (fetching) return;
-  if (!/^[A-Z0-9.\-]{1,10}$/.test(t)) return say(msg, 'כתבו טיקר באותיות לועזיות, למשל AAPL.', false);
-  if (!sampleApi) return say(msg, 'משיכה דרך Claude לא זמינה כאן. אפשר להקליד או להדביק נתונים.', false);
-  fetching = true; $('fetchBtn').disabled = true;
-  say(msg, `מחפש נתונים על ${t}. זה יכול לקחת דקה או שתיים…`, true);
+function claudeErr(e) {
+  const c = e && e.code, msg = $('goMsg');
+  if (c === 'not_granted') { sampleApi = null; setMode('none'); say(msg, 'בלי אישור לחיפוש אי אפשר לאסוף נתונים אוטומטית. אפשר להכניס אותם בעריכה, למטה.', false); }
+  else say(msg, c === 'rate_limited' ? 'הגעתם למגבלת השימוש ב־Claude כרגע. נסו שוב מאוחר יותר.' : 'החיפוש נכשל. אפשר לנסות שוב.', false);
+}
+
+/* --- ספק נתונים עם מפתח: מחוץ ל־Claude --- */
+const PROV_URL = { fmp: 'https://site.financialmodelingprep.com/developer/docs', av: 'https://www.alphavantage.co/support/#api-key' };
+const US_EX = /^(NASDAQ|NYSE|AMEX|NYSE ?AMERICAN|NYSE ?ARCA|BATS|NMS|NGM|NCM|NYQ)/i;
+function pickMatch(q, list) {
+  const Q = q.toUpperCase().trim();
+  const L = list.filter(r => r && r.s);
+  return L.find(r => r.s.toUpperCase() === Q) || L.find(r => r.us && r.n && r.n.toUpperCase().startsWith(Q)) || L.find(r => r.us) || null;
+}
+async function resolveTicker(q, prov, key) {
+  if (prov === 'av') {
+    const j = await getJSON(`https://www.alphavantage.co/query?function=SYMBOL_SEARCH&keywords=${encodeURIComponent(q)}&apikey=${encodeURIComponent(key)}`);
+    return pickMatch(q, ((j && j.bestMatches) || []).map(r => ({ s: r['1. symbol'], n: r['2. name'], us: r['4. region'] === 'United States' && !/\./.test(r['1. symbol'] || '') })));
+  }
+  const u = (ep) => `https://financialmodelingprep.com/stable/${ep}?query=${encodeURIComponent(q)}&apikey=${encodeURIComponent(key)}`;
+  const rs = await Promise.allSettled([getJSON(u('search-symbol')), getJSON(u('search-name'))]);
+  if (rs.every(r => r.status === 'rejected')) throw rs[0].reason;
+  const all = rs.flatMap(r => r.status === 'fulfilled' && Array.isArray(r.value) ? r.value : []);
+  return pickMatch(q, all.map(r => ({ s: r.symbol, n: r.name, us: US_EX.test(r.exchange || r.exchangeShortName || '') || r.currency === 'USD' })));
+}
+async function goProv(q) {
+  const msg = $('goMsg'), prov = $('prov').value;
+  const key = ($('apiKey').value.trim() || store.get('sa.key') || '').trim();
+  if (!key) { $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').focus(); return say(msg, 'הדביקו מפתח גישה חינמי מהספק, ואז לחצו שוב על נתח.', false); }
+  busyMsg('מחפש את החברה…');
   try {
-    const out = await sampleApi.json(fetchPrompt(t), { webSearch: true, modelTier: 'default' });
-    if (!out || typeof out !== 'object' || out.error || !out.fields || typeof out.fields !== 'object') { say(msg, `לא נמצאו נתונים לטיקר ${t}. בדקו את הכתיב, או הקלידו את הנתונים.`, false); return; }
-    const data = {}, rows = [];
-    for (const k of FETCH_KEYS) {
-      const it = out.fields[k]; if (!it || typeof it !== 'object') continue;
-      const f = FMAP[k]; let v = it.value, shown;
-      if (f.t === 'text') { if (typeof v !== 'string' || !v.trim()) continue; v = v.trim().slice(0, 80); shown = v; }
-      else if (f.t === 'yn') { v = yn(v); if (!v) continue; shown = v === 'yes' ? 'כן' : 'לא'; }
-      else if (f.t === 'sel') { v = String(v).toLowerCase() === 'us' ? 'us' : String(v).toLowerCase() === 'other' ? 'other' : ''; if (!v) continue; shown = v === 'us' ? 'ארה״ב או קנדה' : 'אחרת'; }
-      else { v = num(v); if (v == null) continue; shown = String(r1(v)) + (f.u ? ' ' + f.u : ''); }
-      data[k] = v;
-      rows.push({ label: f.l, shown, period: typeof it.period === 'string' ? it.period.slice(0, 40) : '', source: typeof it.source === 'string' ? it.source.trim() : '' });
-    }
-    const sec = SECTOR_CODES[out.sector], si = sec ? SECT.findIndex(x => x.n === sec) : -1;
-    if (si >= 0 && SECT[si].m != null) { data.sectorMult = SECT[si].m; rows.push({ label: 'סקטור', shown: `${sec}, מכפיל ${SECT[si].m} מהטבלה`, period: '', source: '' }); }
-    const n = setData(data, true); setQual({}, true); $('ticker').value = t; syncSectSel(); demoNote('');
-    for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-    showSources(rows, typeof out.notes === 'string' ? out.notes.slice(0, 200) : '');
-    say(msg, n ? `מולאו ${n} שדות.${si < 0 ? ' לא מצאתי את הסקטור בטבלה, אז בחרו סקטור או כתבו מכפיל בעצמכם.' : ''} עכשיו עונים על השאלות בשלב 2.` : 'לא נמצאו נתונים אמינים. אפשר להקליד אותם.', n > 0);
-    run();
-  } catch (e) {
-    const c = e && e.code;
-    if (c === 'not_granted') { $('t-api').hidden = true; sampleApi = null; selectTab($('t-form')); say($('fetchMsg'), '', true); }
-    else say(msg, c === 'rate_limited' ? 'הגעתם למגבלת השימוש ב־Claude כרגע. נסו שוב מאוחר יותר, או הקלידו את הנתונים.' : 'משיכת הנתונים נכשלה. אפשר לנסות שוב, או להקליד את הנתונים.', false);
-  } finally { fetching = false; $('fetchBtn').disabled = false; }
+    const m = await resolveTicker(q, prov, key);
+    if (!m) return say(msg, `לא מצאתי מניה אמריקאית בשם "${q}". נסו את השם באנגלית או את הטיקר.`, false);
+    busyMsg(`מושך נתונים על ${m.s}…`);
+    const data = prov === 'av' ? await fetchAV(m.s, key) : await fetchFMP(m.s, key);
+    store.set('sa.key', key); store.set('sa.prov', prov); $('apiKey').value = ''; $('keyBox').hidden = true; $('keySaved').hidden = false;
+    const hist = data._hist, rawSec = data._sector; delete data._hist; delete data._sector;
+    const sc = pickSector(secCode(rawSec), rawSec, null); data.sectorMult = sc.m;
+    if (!data.productRevenue && has(data.revTTM)) data.productRevenue = data.revTTM > 0 ? 'yes' : 'no';
+    clearSources();
+    const n = applyData(data, { ticker: m.s, hist });
+    addSource({ label: 'מקור הנתונים', shown: prov === 'av' ? 'Alpha Vantage' : 'Financial Modeling Prep', source: prov === 'av' ? 'https://www.alphavantage.co' : 'https://site.financialmodelingprep.com' });
+    addSource({ label: 'סקטור', shown: sc.txt });
+    say(msg, `נאספו ${n} נתונים על ${data.name || m.s} (${m.s}). השאלות על העסק לא נבדקות כאן, אז המסקנה מבוססת על המספרים. אפשר לענות עליהן בעריכה.`, true);
+    showResult();
+  } catch (e) { say(msg, e && e.name === 'TypeError' ? 'החיבור לספק נכשל. בדקו את החיבור לרשת ונסו שוב.' : 'משיכת הנתונים נכשלה: ' + String(e && e.message || e).slice(0, 160), false); }
+}
+$('prov').value = store.get('sa.prov') || 'fmp';
+const provLink = () => { $('provLink').href = PROV_URL[$('prov').value]; };
+provLink(); $('prov').addEventListener('change', provLink);
+$('keyEdit').addEventListener('click', () => { $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').focus(); });
+$('keyDel').addEventListener('click', () => { store.set('sa.key', null); $('keySaved').hidden = true; $('keyBox').hidden = false; say($('goMsg'), 'המפתח נמחק מהדפדפן הזה.', true); });
+
+$('goForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (busy || MODE === 'none' || MODE === 'wait') return;
+  const q = cleanQuery($('q').value);
+  if (!q) { $('q').focus(); return say($('goMsg'), 'כתבו שם של חברה או טיקר.', false); }
+  busy = true; $('goBtn').disabled = true;
+  try { if (MODE === 'claude') await goClaude(q); else await goProv(q); }
+  finally { busy = false; $('goBtn').disabled = MODE === 'none'; }
 });
 
-
-/* ---------- משיכה מספק נתונים: רק מחוץ ל־Claude, למשל באתר עצמאי ---------- */
-if (!window.claude) {
-  $('t-prov').hidden = false;
-  const savedKey = store.get('sa.key'), savedProv = store.get('sa.prov');
-  if (savedKey) { $('apiKey').value = savedKey; $('remember').checked = true; }
-  if (savedProv) $('prov').value = savedProv;
-  const saveKey = () => { store.set('sa.key', $('remember').checked ? $('apiKey').value : null); store.set('sa.prov', $('prov').value); };
-  $('remember').addEventListener('change', saveKey); $('apiKey').addEventListener('change', saveKey); $('prov').addEventListener('change', saveKey);
-  let busy = false;
-  $('pTicker').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('provBtn').click(); } });
-  $('provBtn').addEventListener('click', async () => {
-    const t = $('pTicker').value.trim().toUpperCase(), key = $('apiKey').value.trim(), msg = $('provMsg');
-    if (busy) return;
-    if (!/^[A-Z0-9.\-]{1,10}$/.test(t)) return say(msg, 'כתבו טיקר באותיות לועזיות, למשל AAPL.', false);
-    if (!key) return say(msg, 'צריך מפתח גישה מהספק. בלי מפתח אפשר להקליד או להדביק נתונים.', false);
-    busy = true; $('provBtn').disabled = true; say(msg, 'מושך נתונים…', true);
-    try {
-      const data = $('prov').value === 'av' ? await fetchAV(t, key) : await fetchFMP(t, key);
-      for (const k of Object.keys(data)) if (!FMAP[k] || data[k] == null || (typeof data[k] === 'number' && !isFinite(data[k]))) delete data[k];
-      const n = setData(data, true); setQual({}, true); $('ticker').value = t; syncSectSel(); demoNote('');
-      for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-      say(msg, `מולאו ${n} שדות, מסומנים במסגרת צהובה. עכשיו בוחרים סקטור, משלימים מה שחסר ועונים על השאלות בשלב 2.`, n > 0);
-      run();
-    } catch (e) { say(msg, e && e.name === 'TypeError' ? 'החיבור לספק נכשל. בדקו את החיבור לרשת ונסו שוב.' : 'משיכת הנתונים נכשלה: ' + e.message, false); }
-    finally { busy = false; $('provBtn').disabled = false; }
-  });
-}
-
-loadDemo('DEMO-V');
+run();
 }</script>
 </body>
 </html>
