@@ -208,6 +208,17 @@ footer{padding-bottom:96px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
 .picks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pick{font:inherit;font-size:15px;padding:9px 14px;border-radius:12px;border:1px solid var(--line,#d2d2d7);background:var(--card,#fff);color:inherit;cursor:pointer}.pick b{font-weight:600;margin-inline-start:6px;opacity:.7}
+.analysts{margin-top:18px;padding:16px 18px;border-radius:18px;background:var(--card2,var(--card));border:1px solid var(--line)}
+.an-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.an-head h3{font-size:17px;margin:0}
+.an-head .verdict{font-size:15px;padding:5px 12px}
+.an-bar{display:flex;height:10px;border-radius:6px;overflow:hidden;margin-top:14px;gap:2px}
+.an-bar i{display:block;min-width:4px}
+.an-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:8px}
+.an-t{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-top:14px}
+.an-t span{display:block;font-size:13px;color:var(--mute)}
+.an-t b{font-size:18px;font-weight:600}
+.analysts .small{margin-top:12px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -239,7 +250,7 @@ footer{padding-bottom:96px}
       <p class="small" style="margin-bottom:8px">נתונים מהרשת יכולים להיות ישנים או שגויים, ולכן כדאי לבדוק את המספרים החשובים לפני החלטה.</p>
       <ul id="srcList" class="srcs"></ul>
     </div></details>
-    <div class="or"><span class="small">או נסו חברה מומצאת:</span><div class="chips" id="demos"></div></div>
+    <div id="demos" hidden></div>
     <div class="demo-note" id="demoNote" hidden><span id="demoTxt"></span><button type="button" class="sm" id="clearBtn">ניקוי</button></div>
     <input type="hidden" id="ticker">
   </section>
@@ -345,7 +356,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.6.4', currency: '$' },
+  meta: { version: '0.6.5', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -450,7 +461,7 @@ function num(s) {
 }
 function yn(v) { const s = String(v ?? '').trim(); return /^(yes|כן|true|1|y)$/i.test(s) ? 'yes' : /^(no|לא|false|0|n)$/i.test(s) ? 'no' : ''; }
 const AUTO = { on: false };
-let HIST = null;
+let HIST = null, ANALYST = null;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
 
 /* ---------- הסברים לשדות ---------- */
@@ -625,6 +636,21 @@ function ttmFrom(q, revKey, niKey, o) {
   if (q.length >= 8) { const p4 = sum(q.slice(4, 8), revKey); if (isFinite(r4) && pos(p4)) o.revGrowth = r1((r4 / p4 - 1) * 100); }
   o._ttm = true;
 }
+// המלצות אנליסטים במבנה אחיד
+const AN_CODES = ['sbuy', 'buy', 'hold', 'sell', 'ssell'];
+function normAnalyst(a) {
+  if (!a) return null;
+  const c = [a.sb, a.b, a.h, a.s, a.ss].map(v => { const n = num(v); return n != null && n >= 0 ? Math.round(n) : 0; });
+  const n = c.reduce((t, v) => t + v, 0);
+  let cons = null;
+  const k = String(a.cons || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (k) cons = { strongbuy: 'sbuy', buy: 'buy', outperform: 'buy', overweight: 'buy', hold: 'hold', neutral: 'hold', sell: 'sell', underperform: 'sell', underweight: 'sell', strongsell: 'ssell' }[k] || null;
+  if (!cons && n) { const sc = (5 * c[0] + 4 * c[1] + 3 * c[2] + 2 * c[3] + c[4]) / n; cons = sc >= 4.5 ? 'sbuy' : sc >= 3.5 ? 'buy' : sc >= 2.5 ? 'hold' : sc >= 1.5 ? 'sell' : 'ssell'; }
+  const t = num(a.target), lo = num(a.low), hi = num(a.high);
+  const out = { counts: c, n: n || (num(a.n) > 0 ? Math.round(num(a.n)) : null), cons, target: pos(t) ? t : null, low: pos(lo) ? lo : null, high: pos(hi) ? hi : null,
+    src: typeof a.src === 'string' ? a.src : '', srcName: typeof a.srcName === 'string' ? a.srcName : '', date: typeof a.date === 'string' ? a.date.slice(0, 40) : '' };
+  return out.cons || out.target ? out : null;
+}
 // צמיחה שנתית ממוצעת בין שני ערכים
 const cagrPct = (a, b, n) => pos(a) && pos(b) && n > 0 ? r1((Math.pow(b / a, 1 / n) - 1) * 100) : null;
 // הערכות: שדה שחושב ולא נמסר ישירות, עם הבסיס שלו
@@ -679,7 +705,10 @@ async function fetchFMP(t, key) {
   };
   const dil = dilutionFrom(rows.map(r => ({ r, sh: num(r.weightedAverageShsOutDil) })));
   if (dil != null) { o.dilution = dil; noteEst(o, 'dilution', 'לפי מספר המניות בדוחות השנתיים'); }
-  const [est, flt, qi] = await Promise.all([soft('analyst-estimates', '&period=annual'), soft('shares-float'), soft('income-statement', '&period=quarter&limit=8')]);
+  const [est, flt, qi, gc, pt] = await Promise.all([soft('analyst-estimates', '&period=annual'), soft('shares-float'), soft('income-statement', '&period=quarter&limit=8'), soft('grades-consensus'), soft('price-target-consensus')]);
+  const g = Array.isArray(gc) ? gc[0] : gc, p2 = Array.isArray(pt) ? pt[0] : pt;
+  o._analyst = normAnalyst({ sb: g && g.strongBuy, b: g && g.buy, h: g && g.hold, s: g && g.sell, ss: g && g.strongSell, cons: g && g.consensus,
+    target: p2 && (p2.targetConsensus ?? p2.targetMedian), low: p2 && p2.targetLow, high: p2 && p2.targetHigh, srcName: 'Financial Modeling Prep' });
   ttmFrom(qi, 'revenue', 'netIncome', o);
   if (Array.isArray(qi)) o._facts.qRev = qi.slice(0, 8).map(r => M(r.revenue));
   if (Array.isArray(est)) applyEstimates(o, est.map(e => ({ year: effY(e.date, null), rev: M(e.revenueAvg), ni: M(e.netIncomeAvg), eps: num(e.epsAvg) })), o.revTTM, rows[0] ? fy(rows[0]) : Y);
@@ -709,6 +738,7 @@ async function fetchAV(t, key) {
     ...fromAnnual(i, 'totalRevenue', 'netIncome')
   };
   ttmFrom(qi, 'totalRevenue', 'netIncome', o);
+  o._analyst = normAnalyst({ sb: ov.AnalystRatingStrongBuy, b: ov.AnalystRatingBuy, h: ov.AnalystRatingHold, s: ov.AnalystRatingSell, ss: ov.AnalystRatingStrongSell, target: ov.AnalystTargetPrice, srcName: 'Alpha Vantage' });
   o._facts = {
     opInc: M((i[0] || {}).operatingIncome), niA: M((i[0] || {}).netIncome),
     revs: i.slice(0, 5).map(r => M(r.totalRevenue)), nis: i.slice(0, 5).map(r => M(r.netIncome)),
@@ -1015,6 +1045,30 @@ function chartsHTML(res, other) {
 }
 
 /* ---------- תצוגה ---------- */
+const AN_HE = { sbuy: 'קנייה חזקה', buy: 'קנייה', hold: 'החזקה', sell: 'מכירה', ssell: 'מכירה חזקה' };
+const AN_CLS = { sbuy: 'v-buy', buy: 'v-buy', hold: 'v-watch', sell: 'v-out', ssell: 'v-out' };
+function anSummary(a) {
+  const p = [];
+  if (a.cons) p.push(AN_HE[a.cons]);
+  if (a.n) p.push(`${a.n} אנליסטים`);
+  if (a.target) p.push(`מחיר יעד ממוצע ${money(a.target)}`);
+  return p.join(', ');
+}
+function analystHTML(d) {
+  const a = ANALYST; if (!a) return '';
+  const up = a.target && pos(d.price) ? a.target / d.price - 1 : null;
+  const segs = [['sbuy', 'var(--pass)'], ['buy', 'color-mix(in srgb,var(--pass) 60%,transparent)'], ['hold', 'color-mix(in srgb,var(--mute) 45%,transparent)'], ['sell', 'color-mix(in srgb,var(--fail) 60%,transparent)'], ['ssell', 'var(--fail)']];
+  const tot = a.counts.reduce((t, v) => t + v, 0);
+  const bar = tot ? `<div class="an-bar" role="img" aria-label="${esc(segs.map(([k], i) => `${AN_HE[k]} ${a.counts[i]}`).join(', '))}">${segs.map(([k, c], i) => a.counts[i] ? `<i style="flex:${a.counts[i]};background:${c}"></i>` : '').join('')}</div>
+    <div class="an-leg">${segs.map(([k], i) => a.counts[i] ? `<span>${AN_HE[k]} ${a.counts[i]}</span>` : '').join('')}</div>` : '';
+  const tgt = a.target ? `<div class="an-t"><div><span>מחיר יעד ממוצע</span><b>${money(a.target)}</b></div>${up != null ? `<div><span>מול המחיר היום</span><b class="${up >= 0 ? 's-pass' : 's-fail'}">${up >= 0 ? '+' : ''}${pct(up)}</b></div>` : ''}${a.low && a.high ? `<div><span>טווח היעדים</span><b>${money(a.low)} עד ${money(a.high)}</b></div>` : ''}</div>` : '';
+  const who = a.srcName || (a.src ? (() => { try { return new URL(a.src).hostname.replace(/^www\./, ''); } catch (e) { return ''; } })() : '');
+  return `<section class="analysts">
+    <div class="an-head"><h3>המלצות אנליסטים</h3>${a.cons ? `<span class="verdict ${AN_CLS[a.cons]}">${AN_HE[a.cons]}</span>` : ''}</div>
+    ${bar}${tgt}
+    <p class="small">${a.n ? `לפי ${a.n} אנליסטים. ` : ''}זו דעת האנליסטים בוול סטריט, והיא לא חלק מהמסקנה של האתר.${who ? ` מקור: ${esc(who)}${a.date ? `, ${esc(a.date)}` : ''}.` : ''}</p>
+  </section>`;
+}
 function render(res, other) {
   const d = res.d, v = res.val;
   $('typeLine').textContent = res.auto ? `לפי הנתונים זו ${TYPES[res.auto]}${res.x.typeWhy ? `: ${res.x.typeWhy}` : ''}.` : 'כדי לזהות את סוג החברה צריך צמיחת הכנסות, או לסמן שאין לה הכנסות ממוצר משלה.';
@@ -1053,6 +1107,7 @@ function render(res, other) {
       <div class="kpi"><span>שווי הוגן היום</span><b>${N(money(v.fair))}</b><span>מול מחיר ${N(money(d.price))}</span></div>
       <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div><span>מתוך 100. המסקנה לא נקבעת לפי הציון</span></div>
     </div>
+    ${analystHTML(d)}
     <p class="cons">${consName}: תשואה של ${N(pct(ov.annual))} לשנה, ${ov.pass == null ? 'אין מספיק נתונים' : ov.pass ? 'עדיין מעל הנדרש' : 'מתחת לנדרש'}.</p>
     ${notes.map(t => `<p class="note">${esc(t)}</p>`).join('')}
     ${chartsHTML(res, other)}
@@ -1092,6 +1147,7 @@ function reportText(res, other) {
   L.push(`תשואה צפויה לשנה: ${pct(v.annual)}, מול ${pct(v.h, 0)} נדרש`);
   L.push(`אם התחזיות יתבדו ב־${T.haircut}%: ${pct(other.val.annual)} לשנה`);
   L.push(`ציון: ${res.score ?? '—'} מתוך 100`);
+  if (ANALYST) L.push(`אנליסטים: ${anSummary(ANALYST)}. זו דעתם, לא חלק מהמסקנה.`);
   L.push('', 'חישוב:', ...v.steps.map(s => `- ${s}`), `- מכפיל סופי: ${v.mult ?? '—'}`);
   L.push('', 'בדיקות:', ...res.rows.map(r => `- ${r.name}: ${r.v} (${ST[r.s]})`));
   L.push('', 'שאלות:', ...res.qrows.map(r => `- ${r.name}: ${r.v}`));
@@ -1121,13 +1177,13 @@ function demoNote(text) { $('demoNote').hidden = !text; $('demoTxt').textContent
 function loadDemo(k) {
   const x = DEMOS[k];
   setData(x.d, true); $('ticker').value = ''; setQual(x.q, true); $('typeSel').value = 'auto';
-  AUTO.on = false; HIST = DEMO_HIST[k] || null; clearSources(); $('goMsg').textContent = ''; $('goMsg').className = 'msg';
+  AUTO.on = false; HIST = DEMO_HIST[k] || null; ANALYST = null; clearSources(); $('goMsg').textContent = ''; $('goMsg').className = 'msg';
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   syncSectSel();
   demoNote(`מוצגת חברה מומצאת: ${x.d.name.replace('הדגמה: ', '')}. אפשר לשנות כל מספר בעריכה ולראות איך התוצאה משתנה.`);
   run();
 }
-$('clearBtn').addEventListener('click', () => { setData({}, true); setQual({}, true); $('ticker').value = ''; $('q').value = ''; $('typeSel').value = 'auto'; AUTO.on = false; HIST = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est'); $('goMsg').textContent = ''; $('goMsg').className = 'msg'; syncSectSel(); demoNote(''); run(); $('q').focus(); });
+$('clearBtn').addEventListener('click', () => { setData({}, true); setQual({}, true); $('ticker').value = ''; $('q').value = ''; $('typeSel').value = 'auto'; AUTO.on = false; HIST = null; ANALYST = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est'); $('goMsg').textContent = ''; $('goMsg').className = 'msg'; syncSectSel(); demoNote(''); run(); $('q').focus(); });
 try { const s = JSON.parse(store.get('sa4.set') || 'null'); if (s) { for (const k of Object.keys(DEF)) if (typeof s[k] === 'number' && $('t-' + k)) $('t-' + k).value = s[k]; if (s.scen === 'cons') $('scen').value = 'cons'; } } catch (e) {}
 $('setReset').addEventListener('click', () => { for (const k of Object.keys(DEF)) if ($('t-' + k)) $('t-' + k).value = DEF[k]; $('scen').value = 'base'; run(); });
 document.addEventListener('input', e => { const t = e.target; t.classList && t.classList.remove('fetched'); if (!t.closest('main') || ['pasteBox', 'ticker', 'q', 'apiKey'].includes(t.id) || t.dataset.si != null || t.type === 'file') return; if (t.id === 'f-sectorMult') syncSectSel(); run(); });
@@ -1146,7 +1202,7 @@ $('tplFill').addEventListener('click', () => { $('pasteBox').value = template();
 $('tplCopy').addEventListener('click', () => copy(template(), $('pasteMsg')));
 function loadParsed(p, msgEl, where) {
   const n = setData(p.data, true); setQual(p.qual, true); syncSectSel(); demoNote('');
-  AUTO.on = false; HIST = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
+  AUTO.on = false; HIST = null; ANALYST = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   say(msgEl, n ? `נטענו ${n} שדות${where}. אפשר לראות ולתקן אותם בלשונית ההקלדה.` : 'לא זוהה אף שדה. בדקו שהמפתחות כתובים כמו בתבנית.', n > 0);
   run();
 }
@@ -1442,7 +1498,7 @@ function applyData(data, opts) {
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
   for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-  AUTO.on = true; HIST = opts.hist || null; AUTO.light = []; AUTO.qwhy = {};
+  AUTO.on = true; HIST = opts.hist || null; ANALYST = opts.analyst || null; AUTO.light = []; AUTO.qwhy = {};
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   return n;
 }
@@ -1487,6 +1543,7 @@ function numbersPrompt(q) {
 Return ONLY a JSON object, no prose:
 {"ticker":"<main ticker>","name":"<company name in English>","sector":"<its GICS sector as one of: it, comm, health, financials, discretionary, staples, industrials, energy, utilities, realestate, materials>","sectorName":"<its GICS sector in English>","sectorPE":{"value":<forward 12-month P/E of that sector in the S&P 500>,"source":"<https URL>","period":"<date>"},"history":[{"year":<fiscal year>,"revenue":<USD millions>,"netIncome":<USD millions>}],"fields":{"<key>":{"value":<number, or text where stated>,"period":"<date or fiscal period>","source":"<https URL of the page it came from>"}},"notes":"<one short sentence in Hebrew on anything uncertain, or empty>"}
 history: the last 4 completed fiscal years, oldest first.
+analysts: the current Wall Street analyst consensus for the stock, from one reliable source (for example a major financial data site): "analysts":{"rating":"<strong buy|buy|hold|sell|strong sell>","count":<number of analysts>,"strongBuy":<n>,"buy":<n>,"hold":<n>,"sell":<n>,"strongSell":<n>,"target":<average 12-month price target in USD>,"targetLow":<lowest>,"targetHigh":<highest>,"date":"<date>","source":"<https URL>"}. Leave out any part you did not find.
 All money in US dollars. If the company reports in another currency, convert at the current exchange rate and say so in notes.
 Fields (use exactly these keys; leave a key out if you did not find a reliable figure; never invent numbers):
 ${FETCH_KEYS.map(k => `- ${k}: ${FETCH_DESC[k]}`).join('\n')}
@@ -1530,7 +1587,9 @@ async function goClaude(q0) {
   data.sectorMult = sc.m;
   addSource({ label: 'סקטור', shown: sc.txt, period: sc.period ? String(sc.period).slice(0, 40) : '', source: typeof sc.source === 'string' ? sc.source : '' });
   const ticker = typeof out.ticker === 'string' ? out.ticker.trim().toUpperCase().slice(0, 15) : '';
-  const n = applyData(data, { ticker, hist: parseHist(out.history) });
+  const an = parseAnalyst(out.analysts);
+  const n = applyData(data, { ticker, hist: parseHist(out.history), analyst: an });
+  if (an) addSource({ label: 'המלצות אנליסטים', shown: anSummary(an), period: an.date, source: an.src });
   const note = typeof out.notes === 'string' && out.notes.trim() ? out.notes.trim().slice(0, 200) : '';
   if (note) addSource({ label: 'הערה', shown: note });
   if (!n) return say(msg, 'לא נמצאו נתונים אמינים. אפשר להכניס אותם בעריכה, למטה.', false);
@@ -1604,6 +1663,12 @@ async function resolveTicker(q, prov, key) {
   if (rs.every(r => r.status === 'rejected')) throw rs[0].reason;
   const all = rs.flatMap(r => r.status === 'fulfilled' && Array.isArray(r.value) ? r.value : []);
   return pickMatch(q, all.map(r => ({ s: r.symbol, n: r.name, us: US_EX.test(r.exchange || r.exchangeShortName || '') || r.currency === 'USD' })));
+}
+function parseAnalyst(a) {
+  if (!a || typeof a !== 'object') return null;
+  const src = typeof a.source === 'string' && /^https:\/\//.test(a.source.trim()) ? a.source.trim() : '';
+  const r = normAnalyst({ sb: a.strongBuy, b: a.buy, h: a.hold, s: a.sell, ss: a.strongSell, cons: a.rating, n: a.count, target: a.target, low: a.targetLow, high: a.targetHigh, src, date: typeof a.date === 'string' ? a.date : '' });
+  return r;
 }
 /* --- תשובות אוטומטיות לשאלות העסק, לפי נתוני הספק --- */
 // שאלות שאין נתונים שעונים עליהן במסלול הזה: נשארות פתוחות ונחשבות פחות
@@ -1708,12 +1773,14 @@ async function goProv(q) {
     busyMsg(`מושך נתונים על ${m.s}…`);
     const data = prov === 'av' ? await fetchAV(m.s, key) : await fetchFMP(m.s, key);
     store.set('sa.key', key); store.set('sa.prov', prov); $('apiKey').value = ''; $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved();
+    const analyst = data._analyst; delete data._analyst;
     const hist = data._hist, rawSec = data._sector, rawInd = data._industry, ests = data._est || [], ttm = data._ttm, facts = data._facts; delete data._facts; delete data._hist; delete data._sector; delete data._industry; delete data._est; delete data._ttm;
     const scode = secCode(rawSec, rawInd, prov === 'av');
     const sc = pickSector(scode, rawSec || rawInd, null); data.sectorMult = sc.m;
     if (!data.productRevenue && has(data.revTTM)) data.productRevenue = data.revTTM > 0 ? 'yes' : 'no';
     clearSources();
-    const n = applyData(data, { ticker: m.s, hist });
+    const n = applyData(data, { ticker: m.s, hist, analyst });
+    if (analyst) addSource({ label: 'המלצות אנליסטים', shown: anSummary(analyst) });
     addSource({ label: 'מקור הנתונים', shown: prov === 'av' ? 'Alpha Vantage' : 'Financial Modeling Prep', source: prov === 'av' ? 'https://www.alphavantage.co' : 'https://site.financialmodelingprep.com' });
     addSource({ label: 'סקטור', shown: sc.txt });
     addSource({ label: 'הכנסות ורווח היום', shown: ttm ? 'ארבעת הרבעונים האחרונים' : 'הדוח השנתי האחרון (דוחות רבעוניים לא זמינים בתוכנית הזו)' });
