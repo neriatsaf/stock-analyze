@@ -207,6 +207,7 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 footer{padding-bottom:96px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+.picks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pick{font:inherit;font-size:15px;padding:9px 14px;border-radius:12px;border:1px solid var(--line,#d2d2d7);background:var(--card,#fff);color:inherit;cursor:pointer}.pick b{font-weight:600;margin-inline-start:6px;opacity:.7}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -220,7 +221,7 @@ footer{padding-bottom:96px}
   <section class="card" aria-label="חיפוש חברה">
     <form class="search" id="goForm" role="search" autocomplete="off">
       <label for="q" class="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">שם החברה או הטיקר</label>
-      <input id="q" type="search" enterkeyhint="search" spellcheck="false" autocapitalize="off" placeholder="שם חברה או טיקר, למשל Apple" maxlength="60">
+      <input id="q" type="search" enterkeyhint="search" spellcheck="false" autocapitalize="off" placeholder="שם חברה בעברית או באנגלית, או טיקר" maxlength="60">
       <button type="submit" class="main" id="goBtn">נתח</button>
     </form>
     <p class="small" id="goIntro"></p>
@@ -310,7 +311,7 @@ const DEF = {
   watch: 15, haircut: 20,
   prem: 15, capX: 1.4, country: 20, earlyMult: 20,
   minMcap: 300, priceMin: 5, insiderHigh: 75,
-  growthClass: 15, growthPass: 20,
+  growthClass: 15, growthPass: 20, growthHist: 10, reboundGap: 15,
   stableTol: 5, pyPass: 8, pyBorder: 3,
   levPass: 2, levBorder: 4,
   runPass: 1.5, fpPass: 2, fpBorder: 3,
@@ -333,6 +334,8 @@ const SETS = [
     ['priceMin', 'מחיר מניה מינימלי, $', 'מניות במחיר נמוך מאוד הן לרוב חברות קטנות או במצוקה.'],
     ['growthClass', 'צמיחה שמגדירה חברת צמיחה, %', 'מתחת לזה החברה נבחנת כחברה יציבה.'],
     ['growthPass', 'צמיחה מלאה לחברת צמיחה, %', 'בין הסף הקודם לזה הצמיחה נחשבת גבולית.'],
+    ['growthHist', 'צמיחה בשלוש השנים האחרונות לחברת צמיחה, %', 'גם העבר צריך להראות צמיחה, לא רק התחזית.'],
+    ['reboundGap', 'מרחק מהשיא שנחשב התאוששות, %', 'אם ההכנסות עדיין נמוכות כך מהשיא, צמיחה צפויה היא חזרה לשיא ולא צמיחה.'],
     ['levPass', 'חוב נטו תקין, פי כמה מהרווח השנתי', 'כמה שנים של רווח צריך כדי להחזיר את החוב.'],
     ['levBorder', 'חוב נטו גבולי, פי כמה מהרווח', 'מעל זה החוב מסוכן.'],
     ['pyPass', 'שנים רווחיות ברציפות', 'רווחיות לאורך זמן מראה שהעסק עמיד גם בשנים קשות.'],
@@ -342,7 +345,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.6.3', currency: '$' },
+  meta: { version: '0.6.4', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -748,10 +751,38 @@ function derive(d) {
   for (let i = 1; i < until; i++) { if (!has(f[i])) { needKnown = false; continue; } if (f[i] < 0) need -= f[i]; }
   return { mcap, shares, g, f, e, first, last, need, needKnown };
 }
+// בסיס הצמיחה: תחזית קדימה, מגמת שלוש השנים האחרונות, ומרחק ההכנסות מהשיא
+function growthBasis(d) {
+  const fwd = has(d.revGrowth3y) ? d.revGrowth3y : has(d.revGrowth) ? d.revGrowth : null;
+  const h = (HIST || []).filter(r => pos(r.rev) && isFinite(+r.y)).sort((a, b) => a.y - b.y);
+  let hist = null, gap = null, peakY = null, from = null, to = null;
+  if (h.length >= 2) {
+    const b = h[h.length - 1], a = h[Math.max(0, h.length - 4)], n = b.y - a.y;
+    if (n > 0) { hist = Math.round((Math.pow(b.rev / a.rev, 1 / n) - 1) * 1000) / 10; from = a.y; to = b.y; }
+    const pk = h.reduce((m, r) => r.rev > m.rev ? r : m, h[0]);
+    gap = Math.round((1 - b.rev / pk.rev) * 1000) / 10; peakY = pk.y;
+  }
+  return { fwd, hist, gap, peakY, from, to };
+}
+// חברת צמיחה רק כשהצמיחה נמשכת: גם בעבר וגם בתחזית, ולא חזרה מנקודת שפל
+function growthType(d) {
+  const G = growthBasis(d), T1 = T.growthClass, T2 = T.growthHist;
+  if (G.fwd == null && G.hist == null) return { t: null, G };
+  const f = v => Math.round(Math.abs(v)) + '%', fw = v => v < 0 ? `ירידה צפויה של ${f(v)} בשנה` : `צמיחה צפויה של ${f(v)} בשנה`;
+  if (G.gap != null && G.gap > T.reboundGap && (G.fwd == null || G.fwd >= T1))
+    return { t: 'value', G, why: `ההכנסות עדיין ${f(G.gap)} מתחת לשיא של ${G.peakY}, אז הצמיחה הצפויה היא התאוששות ולא צמיחה` };
+  if (G.fwd != null && G.hist != null) {
+    if (G.fwd >= T1 && G.hist >= T2) return { t: 'growth', G, why: `צמיחה צפויה של ${f(G.fwd)} בשנה, ו־${f(G.hist)} בשנה מ־${G.from} עד ${G.to}` };
+    if (G.fwd >= T1) return { t: 'value', G, why: `התחזית היא ${f(G.fwd)} בשנה, אבל מ־${G.from} עד ${G.to} ההכנסות ${G.hist < 0 ? `ירדו ${f(G.hist)}` : `צמחו רק ${f(G.hist)}`} בשנה` };
+    return { t: 'value', G, why: `${fw(G.fwd)}, מתחת ל־${T1}%` };
+  }
+  const v = G.fwd ?? G.hist;
+  return { t: v >= T1 ? 'growth' : 'value', G, why: (v < 0 ? `ירידה בהכנסות של ${f(v)} בשנה` : `צמיחת הכנסות של ${f(v)} בשנה`) + (G.fwd == null ? ' בשנים האחרונות' : ', בלי היסטוריה לבדוק אם היא נמשכת') };
+}
 function classify(d, x) {
-  if (d.productRevenue === 'no') return 'startup';
-  if (x.g == null) return null;
-  return x.g >= T.growthClass ? 'growth' : 'value';
+  if (d.productRevenue === 'no') { x.typeWhy = 'אין לה עדיין הכנסות ממוצר משלה'; return 'startup'; }
+  const r = growthType(d); x.typeWhy = r.why || ''; x.gb = r.G;
+  return r.t;
 }
 function riskLevel(type, q) {
   const L = ['נמוך', 'בינוני', 'גבוה'];
@@ -986,7 +1017,7 @@ function chartsHTML(res, other) {
 /* ---------- תצוגה ---------- */
 function render(res, other) {
   const d = res.d, v = res.val;
-  $('typeLine').textContent = res.auto ? `לפי הנתונים זו ${TYPES[res.auto]}.` : 'כדי לזהות את סוג החברה צריך צמיחת הכנסות, או לסמן שאין לה הכנסות ממוצר משלה.';
+  $('typeLine').textContent = res.auto ? `לפי הנתונים זו ${TYPES[res.auto]}${res.x.typeWhy ? `: ${res.x.typeWhy}` : ''}.` : 'כדי לזהות את סוג החברה צריך צמיחת הכנסות, או לסמן שאין לה הכנסות ממוצר משלה.';
   if (!res.type) {
     $('report').innerHTML = `<p class="empty">${AUTO.on ? 'לא נמצאו מספיק נתונים כדי לנתח. אפשר להשלים אותם בעריכה, למטה.' : 'כתבו למעלה שם של חברה, והניתוח יופיע כאן.'}</p>`;
     $('dock').classList.remove('on'); return;
@@ -1121,6 +1152,203 @@ function loadParsed(p, msgEl, where) {
 }
 $('pasteLoad').addEventListener('click', () => { try { loadParsed(parseText($('pasteBox').value), $('pasteMsg'), ''); } catch (e) { say($('pasteMsg'), 'לא הצלחתי לקרוא את הטקסט: ' + e.message, false); } });
 $('fileIn').addEventListener('change', async () => { const f = $('fileIn').files[0]; if (!f) return; try { loadParsed(parseText(await f.text()), $('fileMsg'), ' מהקובץ'); } catch (e) { say($('fileMsg'), 'לא הצלחתי לקרוא את הקובץ: ' + e.message, false); } });
+
+/* ---------- שמות חברות בעברית ובאנגלית ---------- */
+// טיקר; שם באנגלית; כינויים (עברית ואנגלית), מופרדים בפסיק
+const NAME_TABLE = `
+AAPL;Apple Inc.;אפל,אפפל,אייפל
+MSFT;Microsoft Corporation;מיקרוסופט,מייקרוסופט,מיקרוסופוט
+NVDA;NVIDIA Corporation;אנבידיה,אנוידיה,נבידיה,נוידיה,אינבידיה,אנווידיה,אנבדיה
+GOOGL;Alphabet Inc.;גוגל,גוגל אלפבית,אלפבית,אלפאבית,אלפביט,google,alphabet
+AMZN;Amazon.com, Inc.;אמזון,אמאזון,amazon
+META;Meta Platforms, Inc.;מטא,מטה,פייסבוק,facebook,meta
+TSLA;Tesla, Inc.;טסלה,טסלא
+AVGO;Broadcom Inc.;ברודקום,ברודקאם,ברודקום
+BRK-B;Berkshire Hathaway Inc.;ברקשייר,ברקשיר,ברקשייר האתאווי,ברקשייר הת'אוויי,berkshire
+JPM;JPMorgan Chase & Co.;ג'יי פי מורגן,ג'יפי מורגן,ג'י פי מורגן,גייפי מורגן,מורגן צ'ייס,jp morgan,jpmorgan
+LLY;Eli Lilly and Company;אלי לילי,איליי לילי,אלי ליליי,לילי
+V;Visa Inc.;ויזה,visa
+MA;Mastercard Incorporated;מאסטרקארד,מסטרקארד,מאסטר קארד,mastercard
+UNH;UnitedHealth Group Incorporated;יונייטד הלת',יונייטדהלת',יונייטד הלת
+XOM;Exxon Mobil Corporation;אקסון,אקסון מוביל,אקסוןמוביל,exxon
+WMT;Walmart Inc.;וולמארט,וולמרט,וול מארט,walmart
+JNJ;Johnson & Johnson;ג'ונסון אנד ג'ונסון,ג'ונסון & ג'ונסון,ג'ונסון,johnson and johnson
+PG;The Procter & Gamble Company;פרוקטר אנד גמבל,פרוקטר,פי אנד ג'י,procter and gamble
+HD;The Home Depot, Inc.;הום דיפו,הום דפו,home depot
+COST;Costco Wholesale Corporation;קוסטקו,costco
+ORCL;Oracle Corporation;אורקל,oracle
+ABBV;AbbVie Inc.;אבווי,אבבי,אב ויי
+BAC;Bank of America Corporation;בנק אוף אמריקה,בנק אמריקה,bank of america
+KO;The Coca-Cola Company;קוקה קולה,קוקהקולה,קוקה-קולה,קולה,coca cola,coke
+PEP;PepsiCo, Inc.;פפסי,פפסיקו,pepsi
+MRK;Merck & Co., Inc.;מרק,merck
+CVX;Chevron Corporation;שברון,שיברון,chevron
+AMD;Advanced Micro Devices, Inc.;איי אם די,אי אם די,איי.אם.די,amd
+NFLX;Netflix, Inc.;נטפליקס,netflix
+CRM;Salesforce, Inc.;סיילספורס,סיילס פורס,salesforce
+ADBE;Adobe Inc.;אדובי,adobe
+TMO;Thermo Fisher Scientific Inc.;תרמו פישר,תרמו פישר סיינטיפיק
+CSCO;Cisco Systems, Inc.;סיסקו,cisco
+ACN;Accenture plc;אקסנצ'ר,אקסנצר
+MCD;McDonald's Corporation;מקדונלדס,מקדונלד'ס,מק דונלדס,mcdonalds
+ABT;Abbott Laboratories;אבוט,אבוט לבורטוריז
+LIN;Linde plc;לינדה,לינדע
+DIS;The Walt Disney Company;דיסני,וולט דיסני,disney
+WFC;Wells Fargo & Company;וולס פארגו,וולס פרגו,wells fargo
+IBM;International Business Machines Corporation;איי בי אם,יבמ,ibm
+INTC;Intel Corporation;אינטל,intel
+QCOM;QUALCOMM Incorporated;קוואלקום,קואלקום,קוולקום,qualcomm
+TXN;Texas Instruments Incorporated;טקסס אינסטרומנטס,טקסס אינסטרומנט
+INTU;Intuit Inc.;אינטואיט,intuit
+AMAT;Applied Materials, Inc.;אפלייד מטיריאלס,אפלייד מטריאלס,אפלייד
+GE;GE Aerospace;ג'נרל אלקטריק,ג'נרל אלקטריק,גנרל אלקטריק,ג'י אי,general electric
+CAT;Caterpillar Inc.;קטרפילר,קטרפילאר,קאטרפילר,caterpillar
+VZ;Verizon Communications Inc.;ורייזון,וריזון,verizon
+T;AT&T Inc.;איי טי אנד טי,אי טי אנד טי,at&t,att
+PFE;Pfizer Inc.;פייזר,פפייזר,פייצר,פיזר,pfizer
+NKE;NIKE, Inc.;נייקי,נייק,nike
+SBUX;Starbucks Corporation;סטארבקס,סטארבאקס,starbucks
+BA;The Boeing Company;בואינג,boeing
+GS;The Goldman Sachs Group, Inc.;גולדמן זאקס,גולדמן סאקס,גולדמן,goldman sachs
+MS;Morgan Stanley;מורגן סטנלי,morgan stanley
+C;Citigroup Inc.;סיטי,סיטיגרופ,סיטי גרופ,סיטיבנק,citigroup,citi
+BLK;BlackRock, Inc.;בלקרוק,בלאקרוק,blackrock
+SCHW;The Charles Schwab Corporation;שוואב,צ'ארלס שוואב,schwab
+AXP;American Express Company;אמריקן אקספרס,אמריקן אקספרס,amex
+SPGI;S&P Global Inc.;אס אנד פי גלובל
+UBER;Uber Technologies, Inc.;אובר,uber
+ABNB;Airbnb, Inc.;איירביאנבי,איירבנב,אייר בי אנד בי,airbnb
+PYPL;PayPal Holdings, Inc.;פייפאל,פייפל,paypal
+SHOP;Shopify Inc.;שופיפיי,שופיפי,shopify
+PLTR;Palantir Technologies Inc.;פלנטיר,פלאנטיר,פאלאנטיר,palantir
+MU;Micron Technology, Inc.;מיקרון,micron
+ASML;ASML Holding N.V.;אי אס אם אל,איי אס אם אל
+TSM;Taiwan Semiconductor Manufacturing Company Limited;טי אס אם סי,טייוואן סמיקונדקטור,טאיוואן סמיקונדקטור,tsmc
+ARM;Arm Holdings plc;ארם,ארם הולדינגס
+SNOW;Snowflake Inc.;סנופלייק,snowflake
+CRWD;CrowdStrike Holdings, Inc.;קראודסטרייק,קראוד סטרייק,crowdstrike
+PANW;Palo Alto Networks, Inc.;פאלו אלטו,פאלו אלטו נטוורקס,palo alto
+NOW;ServiceNow, Inc.;סרוויס נאו,סרוויסנאו,servicenow
+SPOT;Spotify Technology S.A.;ספוטיפיי,ספוטיפי,spotify
+COIN;Coinbase Global, Inc.;קוינבייס,קוין בייס,coinbase
+HON;Honeywell International Inc.;האניוול,הניוול,honeywell
+UPS;United Parcel Service, Inc.;יו פי אס
+FDX;FedEx Corporation;פדקס,פד אקס,fedex
+LMT;Lockheed Martin Corporation;לוקהיד מרטין,לוקהיד,lockheed
+RTX;RTX Corporation;ריית'און,רייתאון,raytheon
+GD;General Dynamics Corporation;ג'נרל דיינמיקס,גנרל דיינמיקס
+MMM;3M Company;תריאם,3אם,3m
+AMGN;Amgen Inc.;אמג'ן,אמגן,amgen
+GILD;Gilead Sciences, Inc.;גיליאד,גלעד,gilead
+BMY;Bristol-Myers Squibb Company;בריסטול מאיירס,בריסטול מאיירס סקוויב
+CVS;CVS Health Corporation;סי וי אס
+MDT;Medtronic plc;מדטרוניק,medtronic
+DHR;Danaher Corporation;דנהר,danaher
+ISRG;Intuitive Surgical, Inc.;אינטואיטיב סרג'יקל
+NEE;NextEra Energy, Inc.;נקסטרה,נקסטרה אנרג'י,nextera
+DUK;Duke Energy Corporation;דיוק אנרג'י,דיוק
+SO;The Southern Company;סאות'רן,סאותרן קומפני
+F;Ford Motor Company;פורד,ford
+GM;General Motors Company;ג'נרל מוטורס,גנרל מוטורס,general motors
+TMUS;T-Mobile US, Inc.;טי מובייל,t-mobile
+CMCSA;Comcast Corporation;קומקאסט,קומקסט,comcast
+CHTR;Charter Communications, Inc.;צ'רטר,צ'ארטר
+LOW;Lowe's Companies, Inc.;לואוס,לואו'ס,lowes
+TGT;Target Corporation;טרגט,טארגט
+BKNG;Booking Holdings Inc.;בוקינג,booking
+MO;Altria Group, Inc.;אלטריה,altria
+PM;Philip Morris International Inc.;פיליפ מוריס,פיליפ מוריס אינטרנשיונל,philip morris
+MDLZ;Mondelez International, Inc.;מונדליז,מונדלז,mondelez
+CL;Colgate-Palmolive Company;קולגייט,קולגייט פלמוליב,colgate
+KHC;The Kraft Heinz Company;קראפט הייניץ,קראפט היינץ,קראפט
+COP;ConocoPhillips;קונוקופיליפס,קונוקו פיליפס
+DE;Deere & Company;ג'ון דיר,דיר,john deere
+EMR;Emerson Electric Co.;אמרסון
+USB;U.S. Bancorp;יו אס בנקורפ
+MET;MetLife, Inc.;מטלייף,metlife
+AIG;American International Group, Inc.;איי איי ג'י
+BK;The Bank of New York Mellon Corporation;בנק אוף ניו יורק מלון,בי אן ווי מלון
+COF;Capital One Financial Corporation;קפיטל וואן
+AMT;American Tower Corporation;אמריקן טאואר
+PLD;Prologis, Inc.;פרולוג'יס,פרולוגיס
+SPG;Simon Property Group, Inc.;סיימון פרופרטי
+CMG;Chipotle Mexican Grill, Inc.;צ'יפוטלה,צ'יפוטלי
+DELL;Dell Technologies Inc.;דל,dell
+HPQ;HP Inc.;אייץ' פי,hp
+NOC;Northrop Grumman Corporation;נורת'רופ גראמן,נורתרופ
+PANW;Palo Alto Networks, Inc.;פאלו אלטו נטוורקס
+TEVA;Teva Pharmaceutical Industries Limited;טבע,טבע תעשיות פרמצבטיות,teva
+CHKP;Check Point Software Technologies Ltd.;צ'ק פוינט,צק פוינט,צ'קפוינט,צ'ק פוינט תוכנה,check point,checkpoint
+NICE;NICE Ltd.;נייס,nice
+WIX;Wix.com Ltd.;וויקס,ויקס,wix
+MNDY;monday.com Ltd.;מאנדיי,מנדיי,מאנדי,מאנדיי דוט קום,monday,monday.com
+CYBR;CyberArk Software Ltd.;סייברארק,סייבר ארק,cyberark
+ESLT;Elbit Systems Ltd.;אלביט,אלביט מערכות,elbit
+MBLY;Mobileye Global Inc.;מובילאיי,מובילאי,מובילאיי גלובל,mobileye
+NVMI;Nova Ltd.;נובה,nova
+TSEM;Tower Semiconductor Ltd.;טאואר,טאואר סמיקונדקטור,tower semiconductor
+CAMT;Camtek Ltd.;קמטק,camtek
+ORA;Ormat Technologies, Inc.;אורמת,ormat
+SEDG;SolarEdge Technologies, Inc.;סולאראדג',סולאר אדג',סולארדג',solaredge
+ENLT;Enlight Renewable Energy Ltd.;אנלייט,enlight
+FVRR;Fiverr International Ltd.;פייבר,fiverr
+GLBE;Global-E Online Ltd.;גלובל אי,גלובלי,global-e
+ICL;ICL Group Ltd.;כיל,איי סי אל,icl
+INMD;InMode Ltd.;אינמוד,inmode
+KRNT;Kornit Digital Ltd.;קורנית,kornit
+LMND;Lemonade, Inc.;למונייד,lemonade
+RDWR;Radware Ltd.;רדוור,radware
+SPNS;Sapiens International Corporation N.V.;סאפיינס,ספיינס,sapiens
+CEVA;CEVA, Inc.;סיווה,ceva
+CGNT;Cognyte Software Ltd.;קוגנייט,cognyte
+ZIM;ZIM Integrated Shipping Services Ltd.;צים,zim
+CLBT;Cellebrite DI Ltd.;סלברייט,cellebrite
+FROG;JFrog Ltd.;ג'יפרוג,ג'י פרוג,jfrog
+S;SentinelOne, Inc.;סנטינל וואן,סנטינלוואן,sentinelone
+PAYO;Payoneer Global Inc.;פיוניר,פאיוניר,payoneer
+TBLA;Taboola.com Ltd.;טאבולה,טבולה,taboola
+OB;Outbrain Inc.;אאוטבריין,אווטבריין,outbrain
+RSKD;Riskified Ltd.;ריסקיפייד,riskified
+ITRN;Ituran Location and Control Ltd.;איתוראן,ituran
+GILT;Gilat Satellite Networks Ltd.;גילת,גילת לווינים,gilat
+ODD;Oddity Tech Ltd.;אודיטי,oddity
+NYAX;Nayax Ltd.;נאייקס,nayax
+`;
+// אחידות לצורך השוואה: בלי רווחים, גרשיים, נקודות ומקפים, ובלי אותיות סופיות
+const FINALS = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
+function normName(s) {
+  return String(s || '').toLowerCase().normalize('NFKD').replace(/[֑-ׇ]/g, '')
+    .replace(/[ךםןףץ]/g, c => FINALS[c]).replace(/^(מניית|מניה של|מניה|חברת|החברה)\s+/, '')
+    .replace(/^the\s+/, '').replace(/[\s'"`׳״.,\-_&/()]+/g, '');
+}
+const NAMES = (() => {
+  const m = new Map(), rows = [];
+  for (const line of NAME_TABLE.split('\n')) {
+    const [t, en, al] = line.split(';'); if (!t || !en) continue;
+    const row = { s: t.trim(), n: en.trim() }; rows.push(row);
+    for (const a of [t, en.replace(/,?\s*(inc|corporation|corp|ltd|plc|co|company|incorporated|limited|n\.v|s\.a|holdings?)\.?$/i, ''), ...(al || '').split(',')]) {
+      const k = normName(a); if (k && !m.has(k)) m.set(k, row);
+    }
+  }
+  return { m, rows };
+})();
+const hasHeb = s => /[א-ת]/.test(s);
+// חיפוש בטבלה: התאמה מלאה, ואם אין, שמות שמתחילים במה שנכתב
+function lookupName(q) {
+  const k = normName(q); if (!k) return { hit: null, alts: [] };
+  const raw = k.length > 4 ? k.replace(/^ה/, '') : k;
+  for (const key of [k, raw]) if (NAMES.m.has(key)) return { hit: NAMES.m.get(key), alts: [] };
+  if (k.length < 3 || !hasHeb(k)) return { hit: null, alts: [] };
+  const seen = new Set(), alts = [];
+  for (const [a, row] of NAMES.m) if (hasHeb(a) === hasHeb(k) && a.startsWith(k) && !seen.has(row.s)) { seen.add(row.s); alts.push(row); }
+  return alts.length === 1 ? { hit: alts[0], alts: [] } : { hit: null, alts: alts.slice(0, 5) };
+}
+// רשימת בחירה כשיותר מחברה אחת מתאימה
+function showPicks(list, lead) {
+  const m = $('goMsg'); m.className = 'msg';
+  m.innerHTML = `<span>${esc(lead)}</span><span class="picks">${list.map(r => `<button type="button" class="pick" data-sym="${esc(r.s)}">${esc(r.n)} <b dir="ltr">${esc(r.s)}</b></button>`).join('')}</span>`;
+  for (const b of m.querySelectorAll('.pick')) b.addEventListener('click', () => { $('q').value = b.dataset.sym; $('goForm').requestSubmit ? $('goForm').requestSubmit() : $('goBtn').click(); });
+}
 
 /* ---------- ניתוח אוטומטי לפי שם החברה ---------- */
 const SECTOR_CODES = { it: 'טכנולוגיית מידע', comm: 'שירותי תקשורת', health: 'בריאות', financials: 'פיננסים', discretionary: 'צרכנות מחזורית', staples: 'צרכנות בסיסית', industrials: 'תעשייה', energy: 'אנרגיה', utilities: 'תשתיות', realestate: 'נדל״ן', materials: 'חומרי גלם' };
@@ -1274,15 +1502,18 @@ ${Object.entries(QEN).map(([k, t]) => `- ${k}: ${t}`).join('\n')}
 If no listed company matches, return {"error":"not_found"}.`;
 }
 const sameT = (a, b) => String(a || '').toUpperCase().replace(/^[A-Z]+:/, '').split('.')[0] === String(b || '').toUpperCase().replace(/^[A-Z]+:/, '').split('.')[0];
-async function goClaude(q) {
+async function goClaude(q0) {
   const msg = $('goMsg');
+  const nm = lookupName(q0);
+  if (!nm.hit && nm.alts.length) return showPicks(nm.alts, 'כמה חברות מתאימות לשם הזה. בחרו אחת:');
+  const q = nm.hit ? `${nm.hit.n} (${nm.hit.s})` : q0;
   busyMsg(`מחפש נתונים על ${q}. זה לוקח דקה או שתיים…`);
   const pNum = sampleApi.json(numbersPrompt(q), { webSearch: true, modelTier: 'default' });
   const pAns = sampleApi.json(answersPrompt(q), { webSearch: true, modelTier: 'default' });
   pAns.catch(() => {});
   let out;
   try { out = await pNum; } catch (e) { return claudeErr(e); }
-  if (!out || typeof out !== 'object' || out.error || !out.fields || typeof out.fields !== 'object') return say(msg, `לא מצאתי חברה בשם "${q}". נסו שם אחר או טיקר.`, false);
+  if (!out || typeof out !== 'object' || out.error || !out.fields || typeof out.fields !== 'object') return say(msg, hasHeb(q0) ? `לא מצאתי חברה בשם "${q0}". נסו לכתוב את השם באנגלית, או את הטיקר.` : `לא מצאתי חברה בשם "${q0}". נסו שם אחר או טיקר.`, false);
   const data = {}; clearSources();
   for (const k of FETCH_KEYS) {
     const it = out.fields[k]; if (!it || typeof it !== 'object') continue;
@@ -1345,10 +1576,23 @@ function guessProv(raw) { return /alphavantage/i.test(raw) ? 'av' : /financialmo
 function showKeySaved() { const k = cleanKey(store.get('sa.key')); $('keyTail').textContent = k ? ` (מסתיים ב־${keyTail(k)})` : ''; }
 const PROV_URL = { fmp: 'https://site.financialmodelingprep.com/developer/docs', av: 'https://www.alphavantage.co/support/#api-key' };
 const US_EX = /^(NASDAQ|NYSE|AMEX|NYSE ?AMERICAN|NYSE ?ARCA|BATS|NMS|NGM|NCM|NYQ)/i;
+// שם החברה בלי סיומות כמו Inc או Corporation
+const baseName = n => normName(String(n || '').replace(/[,.]?\s*\b(inc|incorporated|corporation|corp|company|co|ltd|limited|plc|holdings?|group|n\.?v|s\.?a|class [abc]|platforms|technologies)\b\.?/gi, ' '));
+// מחזיר {m} כשיש התאמה אחת ברורה, או {alts} כשכמה חברות מתאימות
 function pickMatch(q, list) {
-  const Q = q.toUpperCase().trim();
+  const Q = q.toUpperCase().trim(), K = normName(q);
   const L = list.filter(r => r && r.s);
-  return L.find(r => r.s.toUpperCase() === Q) || L.find(r => r.us && r.n && r.n.toUpperCase().startsWith(Q)) || L.find(r => r.us) || null;
+  const sym = L.find(r => r.s.toUpperCase() === Q);
+  if (sym) return { m: sym };
+  const seen = new Set(), U = [];
+  for (const r of L) { if (!r.us) continue; const b = baseName(r.n) || r.s; if (seen.has(b)) continue; seen.add(b); U.push(r); }
+  if (!U.length) return { m: null };
+  const exact = U.filter(r => baseName(r.n) === K);
+  if (exact.length === 1) return { m: exact[0] };
+  const pre = U.filter(r => baseName(r.n).startsWith(K));
+  if (pre.length === 1) return { m: pre[0] };
+  const pool = exact.length ? exact : pre.length ? pre : U;
+  return pool.length === 1 ? { m: pool[0] } : { m: null, alts: pool.slice(0, 5).map(r => ({ s: r.s, n: r.n || r.s })) };
 }
 async function resolveTicker(q, prov, key) {
   if (prov === 'av') {
@@ -1451,7 +1695,15 @@ async function goProv(q) {
   if (!key) { $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').focus(); return say(msg, 'הדביקו מפתח גישה חינמי מהספק, ואז לחצו שוב על נתח.', false); }
   busyMsg('מחפש את החברה…');
   try {
-    const m = await resolveTicker(q, prov, key);
+    const nm = lookupName(q);
+    let m = nm.hit;
+    if (!m && nm.alts.length) return showPicks(nm.alts, 'כמה חברות מתאימות לשם הזה. בחרו אחת:');
+    if (!m && hasHeb(q)) return say(msg, `השם "${q}" לא נמצא ברשימת השמות בעברית. נסו לכתוב אותו באנגלית, או את הטיקר.`, false);
+    if (!m) {
+      const r = await resolveTicker(q, prov, key);
+      if (r.alts) return showPicks(r.alts, `כמה חברות מתאימות ל־"${q}". בחרו אחת:`);
+      m = r.m;
+    }
     if (!m) return say(msg, `לא מצאתי מניה אמריקאית בשם "${q}". נסו את השם באנגלית או את הטיקר.`, false);
     busyMsg(`מושך נתונים על ${m.s}…`);
     const data = prov === 'av' ? await fetchAV(m.s, key) : await fetchFMP(m.s, key);
@@ -1467,8 +1719,7 @@ async function goProv(q) {
     addSource({ label: 'הכנסות ורווח היום', shown: ttm ? 'ארבעת הרבעונים האחרונים' : 'הדוח השנתי האחרון (דוחות רבעוניים לא זמינים בתוכנית הזו)' });
     for (const [k, basis] of ests) if (FMAP[k] && $('f-' + k).value !== '') addSource({ label: 'הערכה', shown: `${FMAP[k].l}: ${basis}` });
     const aa = autoAnswers(facts, data, scode), qa = {};
-    const g0 = has(data.revGrowth3y) ? data.revGrowth3y : data.revGrowth;
-    const tl = data.productRevenue === 'no' ? 's' : has(g0) && g0 >= T.growthClass ? 'g' : 'v';
+    const tl = data.productRevenue === 'no' ? 's' : growthType(data).t === 'growth' ? 'g' : 'v';
     for (const [id, it] of Object.entries(aa)) { const qq = CONFIG.questions.find(x => x.id === id); if (!qq.types.includes(tl)) continue; qa[id] = it.a; AUTO.qwhy[id] = it.why; markAuto(id, it.why); addSource({ label: 'מוערך אוטומטית', shown: `${qq.text}: ${it.a === 'yes' ? 'כן' : 'לא'}. ${it.why}` }); }
     setQual(qa, false);
     AUTO.light = LIGHT_PROV.slice();
