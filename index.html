@@ -238,13 +238,14 @@ footer{padding-bottom:96px}
     <p class="small" id="goIntro"></p>
     <div class="keybox" id="keyBox" hidden>
       <p class="small" style="color:var(--ink)">בפעם הראשונה צריך מפתח גישה חינמי מספק נתונים. נרשמים באתר הספק, מעתיקים את המפתח לכאן (אפשר גם את כל הכתובת או הטקסט, המפתח יזוהה לבד), והוא נשמר רק בדפדפן הזה.</p>
+      <p class="small" style="margin-top:8px">אפשר לשמור מפתח לכל אחד משני הספקים. ב־Financial Modeling Prep יש 250 בקשות ביום, אבל התוכנית החינמית פתוחה רק לכמה עשרות מניות גדולות. Alpha Vantage פתוח לכל המניות האמריקאיות, עד 25 בקשות ביום. כששני המפתחות שמורים, האתר עובר לבד לספק השני כשצריך.</p>
       <div class="row" style="margin-top:12px">
         <div><label for="prov">ספק</label><select id="prov"><option value="fmp">Financial Modeling Prep</option><option value="av">Alpha Vantage</option></select></div>
         <div><label for="apiKey">מפתח גישה</label><input id="apiKey" class="n" type="password" autocomplete="off" spellcheck="false"></div>
       </div>
       <p class="small" style="margin-top:10px"><a id="provLink" target="_blank" rel="noopener noreferrer">איפה מקבלים מפתח חינמי</a></p>
     </div>
-    <p class="small" id="keySaved" hidden style="margin-top:8px">המפתח שמור בדפדפן הזה<span id="keyTail"></span>. <button type="button" class="link" id="keyEdit">החלפה</button> <button type="button" class="link" id="keyDel">מחיקה</button></p>
+    <p class="small" id="keySaved" hidden style="margin-top:8px">מפתחות שמורים בדפדפן הזה<span id="keyTail"></span>. <button type="button" class="link" id="keyEdit">הוספה או החלפה</button> <button type="button" class="link" id="keyDel">מחיקה</button></p>
     <div class="msg" id="goMsg" role="status" aria-live="polite"></div>
     <details class="more" id="srcDet" hidden style="margin-top:12px"><summary>מקורות ופרטים <span class="small" id="srcCount"></span></summary><div class="in">
       <p class="small" style="margin-bottom:8px">נתונים מהרשת יכולים להיות ישנים או שגויים, ולכן כדאי לבדוק את המספרים החשובים לפני החלטה.</p>
@@ -356,7 +357,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.6.5', currency: '$' },
+  meta: { version: '0.6.6', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -603,9 +604,15 @@ const template = () => ['ticker=', ...CONFIG.fields.map(f => `${f.k}=`), ...CONF
 const M = v => { const x = num(v); return x == null ? null : x / 1e6; };
 async function getJSON(url) {
   const r = await fetch(url);
-  if (!r.ok) throw new Error('הספק החזיר שגיאה ' + r.status);
+  if (!r.ok) { const e = new Error('הספק החזיר שגיאה ' + r.status); e.status = r.status; throw e; }
   const j = await r.json();
-  if (j && !Array.isArray(j) && (j['Error Message'] || j.Note || j.Information)) throw new Error(String(j['Error Message'] || j.Note || j.Information));
+  if (j && !Array.isArray(j) && (j['Error Message'] || j.Note || j.Information)) {
+    const t = String(j['Error Message'] || j.Note || j.Information), e = new Error(t);
+    // מכסה יומית או בקשות מהירות מדי, ואחר כך נתון שזמין רק בתשלום
+    if (/rate limit|requests per day|per second|per minute|burst|call frequency|limit reach/i.test(t)) e.status = 429;
+    else if (/premium|subscription|not available under your current/i.test(t)) e.status = 402;
+    throw e;
+  }
   return j;
 }
 function fromAnnual(rows, revKey, niKey) {
@@ -1462,7 +1469,7 @@ function setMode(m) {
   else intro.textContent = '';
   if (m === 'none') $('editDet').open = true;
   $('goBtn').disabled = m === 'none' || m === 'wait';
-  if (m === 'prov') { const k = store.get('sa.key'); $('keySaved').hidden = !k; $('keyBox').hidden = !!k; }
+  if (m === 'prov') { const k = store.get('sa.key.fmp') || store.get('sa.key.av') || store.get('sa.key'); $('keySaved').hidden = !k; $('keyBox').hidden = !!k; }
   else { $('keySaved').hidden = true; $('keyBox').hidden = true; }
 }
 setMode(MODE);
@@ -1632,7 +1639,57 @@ function cleanKey(raw) {
 }
 const keyTail = k => '…' + String(k).slice(-4);
 function guessProv(raw) { return /alphavantage/i.test(raw) ? 'av' : /financialmodelingprep/i.test(raw) ? 'fmp' : null; }
-function showKeySaved() { const k = cleanKey(store.get('sa.key')); $('keyTail').textContent = k ? ` (מסתיים ב־${keyTail(k)})` : ''; }
+const PROVS = ['fmp', 'av'], PROV_NAME = { fmp: 'Financial Modeling Prep', av: 'Alpha Vantage' };
+// מפתח נפרד לכל ספק. גרסאות קודמות שמרו מפתח אחד בשם sa.key
+(function migrateKey() {
+  const k = cleanKey(store.get('sa.key'));
+  if (k) { const p = store.get('sa.prov') === 'av' ? 'av' : 'fmp'; if (!store.get('sa.key.' + p)) store.set('sa.key.' + p, k); }
+  store.set('sa.key', null);
+})();
+const keyOf = p => cleanKey(store.get('sa.key.' + p));
+function showKeySaved() {
+  const ps = PROVS.filter(keyOf);
+  $('keyTail').textContent = ps.length ? ': ' + ps.map(p => `${PROV_NAME[p]} (מסתיים ב־${keyTail(keyOf(p))})`).join(', ') : '';
+}
+// סוג התקלה: מפתח לא תקין, מניה שלא כלולה בתוכנית החינמית, מכסה יומית, רשת, או אחר
+function errKind(e) {
+  const st = e && e.status, t = String(e && e.message || e);
+  if (st === 402) return 'premium';
+  if (st === 429) return 'limit';
+  if (st === 401 || st === 403 || /invalid api ?key|apikey is invalid/i.test(t)) return 'auth';
+  if (e && e.name === 'TypeError') return 'net';
+  return 'other';
+}
+function openKeyBox(p) { $('prov').value = p; provLink(); $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').value = ''; $('apiKey').focus(); }
+function sayKeyBtn(text, p) {
+  const el = $('goMsg'); say(el, text, false);
+  const w = document.createElement('span'); w.className = 'picks';
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'pick'; b.textContent = `הוספת מפתח חינמי של ${PROV_NAME[p]}`;
+  b.addEventListener('click', () => openKeyBox(p));
+  w.append(b); el.append(w);
+}
+// הסבר בעברית כשאף ספק לא החזיר נתונים
+function explainFail(sym, fails, keys, err, tp) {
+  const msg = $('goMsg');
+  if (tp && fails[tp] === 'auth') { openKeyBox(tp); return say(msg, `${PROV_NAME[tp]} לא קיבל את המפתח שהודבק (${keyTail(keys[tp])}). בדקו שהעתקתם את המפתח הנכון ושבחרתם את הספק הנכון.`, false); }
+  if (fails.fmp === 'premium') {
+    const head = `המניה ${sym} לא כלולה בתוכנית החינמית של Financial Modeling Prep, שפתוחה רק לכמה עשרות מניות גדולות.`;
+    if (!keys.av) return sayKeyBtn(`${head} Alpha Vantage נותן מפתח חינמי שפתוח לכל המניות האמריקאיות, עד 25 בקשות ביום (בערך 5 ניתוחים). אחרי שמוסיפים אותו, האתר עובר אליו לבד כשצריך.`, 'av');
+    if (fails.av === 'limit') return say(msg, `${head} גם המכסה היומית של Alpha Vantage (25 בקשות) נגמרה, ולכן אפשר לנסות שוב מחר.`, false);
+    if (fails.av === 'auth') return sayKeyBtn(`${head} מפתח Alpha Vantage השמור לא התקבל, ולכן כדאי להדביק אותו מחדש.`, 'av');
+    return say(msg, `המניה ${sym} לא זמינה בתוכניות החינמיות של שני הספקים, ולכן אי אפשר לנתח אותה כאן אוטומטית. אפשר להכניס את הנתונים בעריכה, למטה.`, false);
+  }
+  const tried = PROVS.filter(p => fails[p]);
+  if (tried.length && tried.every(p => fails[p] === 'limit')) {
+    const other = PROVS.find(p => !keys[p]);
+    const t = `נגמרה המכסה היומית של ${tried.map(p => PROV_NAME[p]).join(' ושל ')}. אפשר לנסות שוב מחר`;
+    return other ? sayKeyBtn(`${t}, או להוסיף מפתח חינמי של הספק השני.`, other) : say(msg, t + '.', false);
+  }
+  const auth = tried.find(p => fails[p] === 'auth');
+  if (auth && tried.every(p => fails[p] === 'auth')) { openKeyBox(auth); return say(msg, `${PROV_NAME[auth]} לא קיבל את המפתח השמור (${keyTail(keys[auth])}). הדביקו אותו מחדש, ואז לחצו שוב על נתח.`, false); }
+  if (fails.av === 'premium' && !keys.fmp) return say(msg, `המניה ${sym} לא זמינה בתוכנית החינמית של Alpha Vantage.`, false);
+  say(msg, 'משיכת הנתונים נכשלה: ' + String(err && err.message || err).slice(0, 160), false);
+}
 const PROV_URL = { fmp: 'https://site.financialmodelingprep.com/developer/docs', av: 'https://www.alphavantage.co/support/#api-key' };
 const US_EX = /^(NASDAQ|NYSE|AMEX|NYSE ?AMERICAN|NYSE ?ARCA|BATS|NMS|NGM|NCM|NYQ)/i;
 // שם החברה בלי סיומות כמו Inc או Corporation
@@ -1754,10 +1811,13 @@ $('premQs').addEventListener('change', e => { const el = e.target.closest('[data
 async function goProv(q) {
   const msg = $('goMsg'), raw = $('apiKey').value;
   if (raw.trim()) { const g = guessProv(raw); if (g) { $('prov').value = g; provLink(); } }
-  const prov = $('prov').value;
-  const key = cleanKey(raw) || (raw.trim() ? '' : cleanKey(store.get('sa.key')));
-  if (raw.trim() && !key) { $('apiKey').focus(); return say(msg, 'לא מצאתי מפתח בטקסט שהודבק. המפתח הוא רצף ארוך של אותיות ומספרים באנגלית.', false); }
-  if (!key) { $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').focus(); return say(msg, 'הדביקו מפתח גישה חינמי מהספק, ואז לחצו שוב על נתח.', false); }
+  const tp = $('prov').value, typed = cleanKey(raw);
+  if (raw.trim() && !typed) { $('apiKey').focus(); return say(msg, 'לא מצאתי מפתח בטקסט שהודבק. המפתח הוא רצף ארוך של אותיות ומספרים באנגלית.', false); }
+  const keys = {}; for (const p of PROVS) keys[p] = keyOf(p);
+  if (typed) keys[tp] = typed;
+  // קודם Financial Modeling Prep (250 בקשות ביום), ו־Alpha Vantage כגיבוי למניות שלא בתוכנית החינמית. מפתח שהודבק עכשיו נוסה ראשון
+  const avail = (typed ? [tp, ...PROVS.filter(p => p !== tp)] : PROVS).filter(p => keys[p]);
+  if (!avail.length) { $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').focus(); return say(msg, 'הדביקו מפתח גישה חינמי מהספק, ואז לחצו שוב על נתח.', false); }
   busyMsg('מחפש את החברה…');
   try {
     const nm = lookupName(q);
@@ -1765,14 +1825,24 @@ async function goProv(q) {
     if (!m && nm.alts.length) return showPicks(nm.alts, 'כמה חברות מתאימות לשם הזה. בחרו אחת:');
     if (!m && hasHeb(q)) return say(msg, `השם "${q}" לא נמצא ברשימת השמות בעברית. נסו לכתוב אותו באנגלית, או את הטיקר.`, false);
     if (!m) {
-      const r = await resolveTicker(q, prov, key);
+      let r = null, lastE = null;
+      for (const p of avail) { try { r = await resolveTicker(q, p, keys[p]); break; } catch (e) { lastE = e; if (errKind(e) === 'net') throw e; } }
+      if (!r) throw lastE;
       if (r.alts) return showPicks(r.alts, `כמה חברות מתאימות ל־"${q}". בחרו אחת:`);
       m = r.m;
     }
     if (!m) return say(msg, `לא מצאתי מניה אמריקאית בשם "${q}". נסו את השם באנגלית או את הטיקר.`, false);
-    busyMsg(`מושך נתונים על ${m.s}…`);
-    const data = prov === 'av' ? await fetchAV(m.s, key) : await fetchFMP(m.s, key);
-    store.set('sa.key', key); store.set('sa.prov', prov); $('apiKey').value = ''; $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved();
+    const fails = {}; let data = null, prov = null, lastErr = null;
+    for (const p of avail) {
+      busyMsg(fails.fmp === 'premium' ? `${m.s} לא בתוכנית החינמית של Financial Modeling Prep. מושך מ־Alpha Vantage…` : `מושך נתונים על ${m.s}…`);
+      try { data = p === 'av' ? await fetchAV(m.s, keys[p]) : await fetchFMP(m.s, keys[p]); prov = p; break; }
+      catch (e) { fails[p] = errKind(e); lastErr = e; if (fails[p] === 'net') throw e; }
+    }
+    // מפתח שהודבק נשמר אם הספק קיבל אותו, גם אם המניה עצמה לא הייתה זמינה אצלו
+    const keyOk = typed && (prov === tp || ['premium', 'limit'].includes(fails[tp]));
+    if (keyOk) { store.set('sa.key.' + tp, typed); $('apiKey').value = ''; }
+    if (!data) { if (keyOk) showKeySaved(); return explainFail(m.s, fails, keys, lastErr, typed ? tp : null); }
+    store.set('sa.prov', prov); $('apiKey').value = ''; $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved();
     const analyst = data._analyst; delete data._analyst;
     const hist = data._hist, rawSec = data._sector, rawInd = data._industry, ests = data._est || [], ttm = data._ttm, facts = data._facts; delete data._facts; delete data._hist; delete data._sector; delete data._industry; delete data._est; delete data._ttm;
     const scode = secCode(rawSec, rawInd, prov === 'av');
@@ -1781,7 +1851,7 @@ async function goProv(q) {
     clearSources();
     const n = applyData(data, { ticker: m.s, hist, analyst });
     if (analyst) addSource({ label: 'המלצות אנליסטים', shown: anSummary(analyst) });
-    addSource({ label: 'מקור הנתונים', shown: prov === 'av' ? 'Alpha Vantage' : 'Financial Modeling Prep', source: prov === 'av' ? 'https://www.alphavantage.co' : 'https://site.financialmodelingprep.com' });
+    addSource({ label: 'מקור הנתונים', shown: PROV_NAME[prov] + (fails.fmp === 'premium' ? `, כי ${m.s} לא כלולה בתוכנית החינמית של Financial Modeling Prep` : ''), source: prov === 'av' ? 'https://www.alphavantage.co' : 'https://site.financialmodelingprep.com' });
     addSource({ label: 'סקטור', shown: sc.txt });
     addSource({ label: 'הכנסות ורווח היום', shown: ttm ? 'ארבעת הרבעונים האחרונים' : 'הדוח השנתי האחרון (דוחות רבעוניים לא זמינים בתוכנית הזו)' });
     for (const [k, basis] of ests) if (FMAP[k] && $('f-' + k).value !== '') addSource({ label: 'הערכה', shown: `${FMAP[k].l}: ${basis}` });
@@ -1794,12 +1864,14 @@ async function goProv(q) {
     const miss = IMPORTANT.filter(k => $('f-' + k).value === '').map(k => FMAP[k].l);
     addSource({ label: 'חסר', shown: (miss.length ? `${miss.join(', ')}. ` : '') + 'שאלות שרק אדם יכול לענות עליהן, כמו איום טכנולוגי או תלות בלקוח, נשארו פתוחות. אפשר להשלים הכול בעריכה.' });
     const na = Object.keys(aa).length;
-    say(msg, `נאספו ${n} נתונים על ${data.name || m.s} (${m.s}), ו־${na} שאלות על העסק נענו אוטומטית לפי הדוחות. אפשר לתקן כל תשובה בעריכה.`, true);
+    const via = fails.fmp === 'premium' ? ` הנתונים הגיעו מ־Alpha Vantage, כי ${m.s} לא כלולה בתוכנית החינמית של Financial Modeling Prep.` : typed && fails[tp] === 'auth' ? ` ${PROV_NAME[tp]} לא קיבל את המפתח שהודבק, ולכן הנתונים הגיעו מ־${PROV_NAME[prov]}.` : '';
+    say(msg, `נאספו ${n} נתונים על ${data.name || m.s} (${m.s}), ו־${na} שאלות על העסק נענו אוטומטית לפי הדוחות. אפשר לתקן כל תשובה בעריכה.${via}`, true);
     showResult();
   } catch (e) {
-    const t = String(e && e.message || e);
-    if (/401|403|invalid api key|apikey is invalid|Invalid API/i.test(t)) { $('keyBox').hidden = false; $('keySaved').hidden = true; return say(msg, `הספק לא קיבל את המפתח (${keyTail(key)}). בדקו שהעתקתם את המפתח הנכון ושבחרתם את הספק הנכון.`, false); }
-    say(msg, e && e.name === 'TypeError' ? 'החיבור לספק נכשל. בדקו את החיבור לרשת ונסו שוב.' : 'משיכת הנתונים נכשלה: ' + t.slice(0, 160), false);
+    const t = String(e && e.message || e), k = errKind(e);
+    if (k === 'auth') { $('keyBox').hidden = false; $('keySaved').hidden = true; return say(msg, 'הספק לא קיבל את המפתח. בדקו שהעתקתם את המפתח הנכון ושבחרתם את הספק הנכון.', false); }
+    if (k === 'limit') return say(msg, 'נגמרה המכסה היומית של הספק. אפשר לנסות שוב מחר.', false);
+    say(msg, k === 'net' ? 'החיבור לספק נכשל. בדקו את החיבור לרשת ונסו שוב.' : 'משיכת הנתונים נכשלה: ' + t.slice(0, 160), false);
   }
 }
 $('prov').value = store.get('sa.prov') || 'fmp';
@@ -1807,7 +1879,7 @@ showKeySaved();
 const provLink = () => { $('provLink').href = PROV_URL[$('prov').value]; };
 provLink(); $('prov').addEventListener('change', provLink);
 $('keyEdit').addEventListener('click', () => { $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').focus(); });
-$('keyDel').addEventListener('click', () => { store.set('sa.key', null); $('keySaved').hidden = true; $('keyBox').hidden = false; say($('goMsg'), 'המפתח נמחק מהדפדפן הזה.', true); });
+$('keyDel').addEventListener('click', () => { for (const p of PROVS) store.set('sa.key.' + p, null); store.set('sa.key', null); $('keySaved').hidden = true; $('keyBox').hidden = false; say($('goMsg'), 'המפתחות נמחקו מהדפדפן הזה.', true); });
 
 $('goForm').addEventListener('submit', async e => {
   e.preventDefault();
