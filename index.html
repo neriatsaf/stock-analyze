@@ -341,20 +341,20 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.6.1', currency: '$' },
+  meta: { version: '0.6.2', currency: '$' },
   sectors: [
-    { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, 11.12.2026' },
-    { n: 'פיננסים', m: 14.1, src: 'פקטסט, 11.12.2026' },
-    { n: 'אנרגיה', m: 12.0, src: 'פקטסט, 11.12.2026' },
-    { n: 'צרכנות בסיסית', m: 23.1, src: 'פקטסט, 11.12.2026' },
-    { n: 'צרכנות מחזורית', m: 23.7, src: 'פקטסט, 11.12.2026' },
-    { n: 'תעשייה', m: 21.3, src: 'פקטסט, 11.12.2026' },
-    { n: 'טכנולוגיית מידע', m: 16.2, src: 'סיבליס ריסרץ׳, 30.11.2026' },
-    { n: 'שירותי תקשורת', m: 17.0, src: 'סיבליס ריסרץ׳, 30.11.2026' },
-    { n: 'בריאות', m: 19.2, src: 'סיבליס ריסרץ׳, 30.11.2026' },
-    { n: 'תשתיות', m: 16.8, src: 'סיבליס ריסרץ׳, 30.11.2026' },
-    { n: 'נדל״ן', m: 34.9, src: 'סיבליס ריסרץ׳, 30.11.2026' },
-    { n: 'חומרי גלם', m: 16.9, src: 'סיבליס ריסרץ׳, 30.11.2026' }
+    { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
+    { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'אנרגיה', m: 11.5, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'צרכנות בסיסית', m: 23.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'צרכנות מחזורית', m: 25.1, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'תעשייה', m: 22.1, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'טכנולוגיית מידע', m: 16.2, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'שירותי תקשורת', m: 17.0, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'בריאות', m: 19.2, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'תשתיות', m: 16.8, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'נדל״ן', m: 34.9, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'חומרי גלם', m: 16.9, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' }
   ],
   caps: { 'נמוך': 7, 'בינוני': 5, 'גבוה': 2 },
   fields: [
@@ -512,7 +512,7 @@ $('demos').innerHTML = Object.keys(DEMOS).map(k => `<button type="button" data-d
 
 // טבלת סקטורים
 let SECT = CONFIG.sectors.map(s => ({ ...s }));
-try { const s = JSON.parse(store.get('sa4.sectors') || 'null'); if (Array.isArray(s) && s.length) { SECT = s.map(x => ({ n: String(x.n || ''), m: num(x.m), src: String(x.src || '') })); for (const c of CONFIG.sectors) if (!SECT.some(x => x.n === c.n)) SECT.push({ ...c }); } } catch (e) {}
+try { const s = JSON.parse(store.get('sa4.sectors') || 'null'); if (Array.isArray(s) && s.length) { SECT = s.map(x => ({ n: String(x.n || ''), m: num(x.m), src: String(x.src || '') })); for (const c of CONFIG.sectors) { const o = SECT.find(x => x.n === c.n); if (!o) SECT.push({ ...c }); else if (/^(פקטסט|סיבליס)/.test(o.src) && o.src !== c.src) { o.m = c.m; o.src = c.src; } } } } catch (e) {}
 function drawSect() {
   $('sectBody').innerHTML = SECT.map((s, i) => `<tr><td>${esc(s.n)}</td><td><input data-si="${i}" data-sf="m" class="n" inputmode="decimal" value="${s.m ?? ''}" style="width:5.5em" aria-label="מכפיל ${esc(s.n)}"></td><td><input data-si="${i}" data-sf="src" value="${esc(s.src)}" aria-label="מקור ${esc(s.n)}"></td></tr>`).join('');
   const cur = $('sectSel').value;
@@ -1131,7 +1131,7 @@ function secCode(sector, industry, preferIndustry) {
 // מכפיל סקטור: מהטבלה, אחרת מכפיל שנמצא עם מקור, אחרת הממוצע של המדד
 function pickSector(code, rawName, pe) {
   const sec = code && SECTOR_CODES[code], si = sec ? SECT.findIndex(x => x.n === sec) : -1;
-  if (si >= 0 && pos(SECT[si].m)) return { m: SECT[si].m, txt: `${sec}, מכפיל ${SECT[si].m} (${SECT[si].src})` };
+  if (si >= 0 && pos(SECT[si].m)) return { m: SECT[si].m, txt: `${sec}, מכפיל ${SECT[si].m} (${SECT[si].src})${code === 'realestate' ? '. בנדל״ן מכפיל רווח הוא מדד חלש, כי פחת על הנכסים מקטין את הרווח, אז כדאי לבדוק את התוצאה בזהירות' : ''}` };
   const nm = rawName ? String(rawName).slice(0, 40) : 'הסקטור';
   if (pe && pos(num(pe.value)) && num(pe.value) < 80) return { m: r1(num(pe.value)), txt: `${nm}, מכפיל ${r1(num(pe.value))} שנמצא ברשת`, source: pe.source, period: pe.period, est: true };
   return { m: SECT[0].m, txt: `לא מצאתי מכפיל ל${nm === 'הסקטור' ? 'סקטור' : `סקטור ${nm}`}, אז השתמשתי בממוצע השוק (${SECT[0].m}). כדאי לתקן בעריכה`, est: true };
