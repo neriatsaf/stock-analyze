@@ -357,7 +357,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.6.7', currency: '$' },
+  meta: { version: '0.6.8', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -689,7 +689,11 @@ async function fetchFMP(t, key) {
   const u = (ep, extra = '') => `https://financialmodelingprep.com/stable/${ep}?symbol=${encodeURIComponent(t)}${extra}&apikey=${encodeURIComponent(key)}`;
   const q = (ep, extra) => getJSON(u(ep, extra));
   const soft = (ep, extra) => q(ep, extra).catch(() => null); // נקודה בתשלום או שגיאה לא עוצרת את הניתוח
-  const [prof, inc, bal] = await Promise.all([q('profile'), q('income-statement'), q('balance-sheet-statement')]);
+  const core = await Promise.allSettled([q('profile'), q('income-statement'), q('balance-sheet-statement')]);
+  const bad = core.find(r => r.status === 'rejected');
+  // כשהדוחות חסומים, פרטי החברה מהפרופיל עדיין שימושיים לספק השני
+  if (bad) { const e = bad.reason; if (core[0].status === 'fulfilled' && e) e.profile = (core[0].value || [])[0] || null; throw e; }
+  const [prof, inc, bal] = core.map(r => r.value);
   const p = (prof || [])[0] || {}, b = (bal || [])[0] || {};
   const rows = Array.isArray(inc) ? inc : [];
   if (!p.price && !(rows[0] || {}).revenue) throw new Error('לא נמצאו נתונים לטיקר הזה');
@@ -728,33 +732,48 @@ async function fetchFMP(t, key) {
   }
   return o;
 }
-let AV_GAP = 1100;
-async function fetchAV(t, key) {
+let AV_GAP = 1100, AV_LAST = 0;
+const nap = ms => new Promise(r => setTimeout(r, ms));
+// כל בקשה ל־Alpha Vantage, כולל החיפוש, עוברת כאן: רווח של כשנייה מהבקשה הקודמת, וניסיון חוזר אחד כשהספק מבקש להאט
+async function avGet(u, again = true) {
+  const w = AV_LAST + AV_GAP - Date.now(); if (w > 0) await nap(w);
+  AV_LAST = Date.now();
+  try { return await getJSON(u); }
+  catch (e) { if (again && e && e.status === 429 && /second|minute|burst|sparingly|spreading/i.test(e.message)) { await nap(AV_GAP * 2); return avGet(u, false); } throw e; }
+}
+async function fetchAV(t, key, base) {
   const url = fn => `https://www.alphavantage.co/query?function=${fn}&symbol=${encodeURIComponent(t)}&apikey=${encodeURIComponent(key)}`;
-  const nap = ms => new Promise(r => setTimeout(r, ms));
-  // התוכנית החינמית לא אוהבת בקשות צמודות: רווח קצר ביניהן, וניסיון חוזר אחד כשהספק מבקש להאט
-  let first = true;
-  const q = async fn => {
-    if (!first) await nap(AV_GAP); first = false;
-    try { return await getJSON(url(fn)); }
-    catch (e) { if (e && e.status === 429 && /second|minute|burst|sparingly|spreading/i.test(e.message)) { await nap(AV_GAP * 3); return getJSON(url(fn)); } throw e; }
+  const miss = [];
+  // need: בלי הקריאה הזו אין ניתוח. כל השאר מדולגות כשהן בתשלום, וממשיכים בלעדיהן
+  const call = async (fn, need) => {
+    try { const j = await avGet(url(fn)); return j && typeof j === 'object' && Object.keys(j).length ? j : null; }
+    catch (e) {
+      if (e) e.fn = fn;
+      const daily = e && e.status === 429 && !/second|minute|burst|sparingly|spreading/i.test(e.message);
+      if (need || daily || (e && e.status === 401)) throw e;
+      if (e && e.status === 402) miss.push(fn);
+      return null;
+    }
   };
-  const softQ = fn => q(fn).catch(e => { if (e && e.status === 429 && !/second|minute|burst|sparingly|spreading/i.test(e.message)) throw e; return null; });
-  const ov = await q('OVERVIEW');
-  const inc = await q('INCOME_STATEMENT');
+  const softQ = fn => call(fn, false);
+  const P = base || {};
+  const ov = (await call('OVERVIEW', false)) || {};
+  const inc = await call('INCOME_STATEMENT', true);
   const gq = await softQ('GLOBAL_QUOTE'), bal = await softQ('BALANCE_SHEET');
+  const mcap0 = num(ov.MarketCapitalization) ?? num(P.marketCap), sh0 = num(ov.SharesOutstanding);
   let price = num(((gq || {})['Global Quote'] || {})['05. price']);
-  if (!pos(price) && pos(num(ov.MarketCapitalization)) && pos(num(ov.SharesOutstanding))) price = r1(num(ov.MarketCapitalization) / num(ov.SharesOutstanding) * 100) / 100;
+  if (!pos(price) && pos(num(P.price))) price = num(P.price);
+  if (!pos(price) && pos(mcap0) && pos(sh0)) price = r1(mcap0 / sh0 * 100) / 100;
   const i = (inc && inc.annualReports) || [], bs = (bal && bal.annualReports) || [], b = bs[0] || {}, qi = (inc && inc.quarterlyReports) || [];
   if (!price && !i.length) { const e = new Error('לא נמצאו נתונים לטיקר הזה'); e.noData = true; throw e; }
   const debt = num(b.shortLongTermDebtTotal) != null ? M(b.shortLongTermDebtTotal) : M((num(b.longTermDebt) || 0) + (num(b.shortTermDebt) || 0));
   const cashSt = num(b.cashAndShortTermInvestments);
   const o = {
-    _sector: ov.Sector || '', _industry: ov.Industry || '',
-    biotech: /biotech|biological products/i.test(ov.Industry || '') ? 'yes' : 'no',
+    _sector: ov.Sector || P.sector || '', _industry: ov.Industry || P.industry || '', _secAV: !!ov.Sector, _avMiss: miss, _fromFmp: !ov.Name && !!P.companyName,
+    biotech: /biotech|biological products/i.test(ov.Industry || P.industry || '') ? 'yes' : 'no',
     _hist: i.slice(0, 5).reverse().map(r => ({ y: fy(r), rev: M(r.totalRevenue), ni: M(r.netIncome) })),
-    name: ov.Name || t, price, shares: M(ov.SharesOutstanding), marketCap: M(ov.MarketCapitalization),
-    country: /^(USA|Canada)$/i.test(ov.Country || '') ? 'us' : 'other',
+    name: ov.Name || P.companyName || t, price, shares: pos(sh0) ? M(sh0) : pos(mcap0) && pos(price) ? M(mcap0 / price) : null, marketCap: M(mcap0),
+    country: ov.Country ? (/^(USA|Canada)$/i.test(ov.Country) ? 'us' : 'other') : P.country ? (['US', 'CA'].includes(P.country) ? 'us' : 'other') : 'us',
     cash: cashSt != null ? M(cashSt) : M(b.cashAndCashEquivalentsAtCarryingValue), debt,
     ...fromAnnual(i, 'totalRevenue', 'netIncome')
   };
@@ -765,7 +784,7 @@ async function fetchAV(t, key) {
     revs: i.slice(0, 5).map(r => M(r.totalRevenue)), nis: i.slice(0, 5).map(r => M(r.netIncome)),
     gw0: M(b.goodwill), gw2: bs[2] ? M(bs[2].goodwill) : null, gwY: bs[2] ? fy(bs[2]) : null,
     assets: M(b.totalAssets), equity: M(b.totalShareholderEquity),
-    divPS: num(ov.DividendPerShare), payout: num(ov.PayoutRatio), industry: ov.Industry || '',
+    divPS: num(ov.DividendPerShare) ?? num(P.lastDividend), payout: num(ov.PayoutRatio), industry: ov.Industry || P.industry || '',
     qRev: qi.slice(0, 8).map(r => M(r.totalRevenue))
   };
   if (has(num(ov.PercentInsiders))) o.insiderPct = r1(num(ov.PercentInsiders));
@@ -1694,6 +1713,7 @@ function explainFail(sym, fails, keys, err, tp, why = {}) {
     if (!keys.av) return sayKeyBtn(`${head} Alpha Vantage נותן מפתח חינמי שפתוח לכל המניות האמריקאיות, עד 25 בקשות ביום (בערך 5 ניתוחים). אחרי שמוסיפים אותו, האתר עובר אליו לבד כשצריך.`, 'av');
     if (fails.av === 'limit') return say(msg, `${head} מפתח Alpha Vantage שמור, אבל הוא הגיע למגבלת הבקשות שלו, ולכן אפשר לנסות שוב מחר. בתוכנית החינמית שלו יש 25 בקשות ביום, וכל ניתוח דרכו משתמש ב־5 בקשות.${said('av')}`, false);
     if (fails.av === 'auth') return sayKeyBtn(`${head} מפתח Alpha Vantage השמור לא התקבל, ולכן כדאי להדביק אותו מחדש.${said('av')}`, 'av');
+    if (fails.av === 'premium') return say(msg, `${head} גם ב־Alpha Vantage הדוחות של ${sym} פתוחים רק בתוכנית בתשלום, ולכן אי אפשר לנתח אותה כאן אוטומטית. אפשר להכניס את הנתונים בעריכה, למטה.${said('av')}`, false);
     if (fails.av === 'empty') return say(msg, `${head} גם Alpha Vantage לא החזיר נתונים על ${sym}. בדקו שהטיקר נכון, או הכניסו את הנתונים בעריכה, למטה.`, false);
     return say(msg, `${head} מפתח Alpha Vantage שמור, אבל הבקשה אליו נכשלה, ולכן אי אפשר לנתח את המניה כרגע. אפשר לנסות שוב בעוד כמה דקות.${said('av')}`, false);
   }
@@ -1730,7 +1750,7 @@ function pickMatch(q, list) {
 }
 async function resolveTicker(q, prov, key) {
   if (prov === 'av') {
-    const j = await getJSON(`https://www.alphavantage.co/query?function=SYMBOL_SEARCH&keywords=${encodeURIComponent(q)}&apikey=${encodeURIComponent(key)}`);
+    const j = await avGet(`https://www.alphavantage.co/query?function=SYMBOL_SEARCH&keywords=${encodeURIComponent(q)}&apikey=${encodeURIComponent(key)}`);
     return pickMatch(q, ((j && j.bestMatches) || []).map(r => ({ s: r['1. symbol'], n: r['2. name'], us: r['4. region'] === 'United States' && !/\./.test(r['1. symbol'] || '') })));
   }
   const u = (ep) => `https://financialmodelingprep.com/stable/${ep}?query=${encodeURIComponent(q)}&apikey=${encodeURIComponent(key)}`;
@@ -1850,11 +1870,17 @@ async function goProv(q) {
       m = r.m;
     }
     if (!m) return say(msg, `לא מצאתי מניה אמריקאית בשם "${q}". נסו את השם באנגלית או את הטיקר.`, false);
-    const fails = {}, why = {}; let data = null, prov = null, lastErr = null;
+    const fails = {}, why = {}; let data = null, prov = null, lastErr = null, fmpBase = null;
     for (const p of avail) {
       busyMsg(fails.fmp === 'premium' ? `${m.s} לא בתוכנית החינמית של Financial Modeling Prep. מושך מ־Alpha Vantage…` : `מושך נתונים על ${m.s}…`);
-      try { data = p === 'av' ? await fetchAV(m.s, keys[p]) : await fetchFMP(m.s, keys[p]); prov = p; break; }
-      catch (e) { fails[p] = e && e.noData ? 'empty' : errKind(e); lastErr = e; if (e && e.status) why[p] = String(e.message || '').replace(/\s+/g, ' ').slice(0, 220); if (fails[p] === 'net') throw e; }
+      try { data = p === 'av' ? await fetchAV(m.s, keys[p], fmpBase) : await fetchFMP(m.s, keys[p]); prov = p; break; }
+      catch (e) {
+        fails[p] = e && e.noData ? 'empty' : errKind(e); lastErr = e;
+        if (e && e.profile) fmpBase = e.profile;
+        // התשובה של הספק בלי קישורים ובלי משפטי שיווק, עם שם הנתון שנכשל
+        if (e && e.status) why[p] = ((e.fn ? e.fn + ': ' : '') + String(e.message || '').replace(/https?:\/\/\S+/g, '').replace(/Thank you for using Alpha Vantage!\s*/i, '').replace(/You may subscribe[^.]*\.?|Please (visit|subscribe)[^.]*\.?|to instantly unlock[^.]*\.?/gi, '').replace(/\s+/g, ' ').trim()).slice(0, 160);
+        if (fails[p] === 'net') throw e;
+      }
     }
     // מפתח שהודבק נשמר אם הספק קיבל אותו, גם אם המניה עצמה לא הייתה זמינה אצלו
     const keyOk = typed && (prov === tp || ['premium', 'limit', 'empty', 'other'].includes(fails[tp]));
@@ -1862,14 +1888,17 @@ async function goProv(q) {
     if (!data) { if (keyOk || (!typed && PROVS.some(keyOf))) { $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved(); } return explainFail(m.s, fails, keys, lastErr, typed ? tp : null, why); }
     store.set('sa.prov', prov); $('apiKey').value = ''; $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved();
     const analyst = data._analyst; delete data._analyst;
+    const secAV = prov === 'av' && data._secAV, avMiss = data._avMiss || [], fromFmp = data._fromFmp; delete data._secAV; delete data._avMiss; delete data._fromFmp;
     const hist = data._hist, rawSec = data._sector, rawInd = data._industry, ests = data._est || [], ttm = data._ttm, facts = data._facts; delete data._facts; delete data._hist; delete data._sector; delete data._industry; delete data._est; delete data._ttm;
-    const scode = secCode(rawSec, rawInd, prov === 'av');
+    const scode = secCode(rawSec, rawInd, secAV);
     const sc = pickSector(scode, rawSec || rawInd, null); data.sectorMult = sc.m;
     if (!data.productRevenue && has(data.revTTM)) data.productRevenue = data.revTTM > 0 ? 'yes' : 'no';
     clearSources();
     const n = applyData(data, { ticker: m.s, hist, analyst });
     if (analyst) addSource({ label: 'המלצות אנליסטים', shown: anSummary(analyst) });
     addSource({ label: 'מקור הנתונים', shown: PROV_NAME[prov] + (fails.fmp === 'premium' ? `, כי ${m.s} לא כלולה בתוכנית החינמית של Financial Modeling Prep` : ''), source: prov === 'av' ? 'https://www.alphavantage.co' : 'https://site.financialmodelingprep.com' });
+    if (fromFmp) addSource({ label: 'פרטי החברה', shown: 'שם, סקטור ושווי שוק מ־Financial Modeling Prep, כי Alpha Vantage לא נתן אותם בתוכנית החינמית' });
+    if (avMiss.length) addSource({ label: 'דולג', shown: `נתונים ש־Alpha Vantage נותן רק בתשלום: ${avMiss.join(', ')}` });
     addSource({ label: 'סקטור', shown: sc.txt });
     addSource({ label: 'הכנסות ורווח היום', shown: ttm ? 'ארבעת הרבעונים האחרונים' : 'הדוח השנתי האחרון (דוחות רבעוניים לא זמינים בתוכנית הזו)' });
     for (const [k, basis] of ests) if (FMAP[k] && $('f-' + k).value !== '') addSource({ label: 'הערכה', shown: `${FMAP[k].l}: ${basis}` });
