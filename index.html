@@ -67,6 +67,7 @@ button.link{background:none;padding:0 4px;min-height:28px;min-width:28px;font-si
 .srcs{margin:0;padding-inline-start:18px;color:var(--ink);font-size:14px}.srcs li{margin:6px 0}
 .srcs .w{display:block;color:var(--mute);font-size:13px}
 input.fetched,select.fetched{border-color:var(--border)}
+.qauto{display:block;color:var(--accent,var(--mute));margin-top:2px}
 .q.est{box-shadow:inset -3px 0 0 var(--border);padding-inline-start:10px}
 /* קיפולים */
 details.grp,details.more{border-top:1px solid var(--line)}
@@ -341,7 +342,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.6.2', currency: '$' },
+  meta: { version: '0.6.3', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -535,7 +536,7 @@ function readData() {
 function readQual() { const a = {}; for (const q of CONFIG.questions) a[q.id] = (document.querySelector(`input[name="q-${q.id}"]:checked`) || {}).value || 'unk'; return a; }
 function readSet() {
   for (const k of Object.keys(DEF)) { const el = $('t-' + k); const n = el ? num(el.value) : null; T[k] = n == null ? DEF[k] : n; }
-  return { typeSel: $('typeSel').value, scen: $('scen').value, ignoreUnk: AUTO.on };
+  return { typeSel: $('typeSel').value, scen: $('scen').value, ignoreUnk: AUTO.on, light: AUTO.on ? (AUTO.light || []) : [], qwhy: AUTO.on ? (AUTO.qwhy || {}) : {} };
 }
 const fieldByKey = {};
 for (const f of CONFIG.fields) { fieldByKey[f.k.toLowerCase()] = f; fieldByKey[f.l] = f; }
@@ -665,10 +666,19 @@ async function fetchFMP(t, key) {
     ...fromAnnual(rows, 'revenue', 'netIncome')
   };
   if (pos(o.marketCap) && pos(o.price)) o.shares = o.marketCap / o.price;
+  const bals = Array.isArray(bal) ? bal : [];
+  o._facts = {
+    opInc: M((rows[0] || {}).operatingIncome), niA: M((rows[0] || {}).netIncome),
+    revs: rows.slice(0, 5).map(r => M(r.revenue)), nis: rows.slice(0, 5).map(r => M(r.netIncome)),
+    gw0: M(b.goodwill), gw2: bals[2] ? M(bals[2].goodwill) : null, gwY: bals[2] ? fy(bals[2]) : null,
+    assets: M(b.totalAssets), equity: M(b.totalStockholdersEquity),
+    divPS: num(p.lastDividend), industry: p.industry || ''
+  };
   const dil = dilutionFrom(rows.map(r => ({ r, sh: num(r.weightedAverageShsOutDil) })));
   if (dil != null) { o.dilution = dil; noteEst(o, 'dilution', 'לפי מספר המניות בדוחות השנתיים'); }
   const [est, flt, qi] = await Promise.all([soft('analyst-estimates', '&period=annual'), soft('shares-float'), soft('income-statement', '&period=quarter&limit=8')]);
   ttmFrom(qi, 'revenue', 'netIncome', o);
+  if (Array.isArray(qi)) o._facts.qRev = qi.slice(0, 8).map(r => M(r.revenue));
   if (Array.isArray(est)) applyEstimates(o, est.map(e => ({ year: effY(e.date, null), rev: M(e.revenueAvg), ni: M(e.netIncomeAvg), eps: num(e.epsAvg) })), o.revTTM, rows[0] ? fy(rows[0]) : Y);
   const f = Array.isArray(flt) ? flt[0] : flt;
   if (f) {
@@ -696,6 +706,14 @@ async function fetchAV(t, key) {
     ...fromAnnual(i, 'totalRevenue', 'netIncome')
   };
   ttmFrom(qi, 'totalRevenue', 'netIncome', o);
+  o._facts = {
+    opInc: M((i[0] || {}).operatingIncome), niA: M((i[0] || {}).netIncome),
+    revs: i.slice(0, 5).map(r => M(r.totalRevenue)), nis: i.slice(0, 5).map(r => M(r.netIncome)),
+    gw0: M(b.goodwill), gw2: bs[2] ? M(bs[2].goodwill) : null, gwY: bs[2] ? fy(bs[2]) : null,
+    assets: M(b.totalAssets), equity: M(b.totalShareholderEquity),
+    divPS: num(ov.DividendPerShare), payout: num(ov.PayoutRatio), industry: ov.Industry || '',
+    qRev: qi.slice(0, 8).map(r => M(r.totalRevenue))
+  };
   if (has(num(ov.PercentInsiders))) o.insiderPct = r1(num(ov.PercentInsiders));
   const dil = dilutionFrom(bs.map(r => ({ r, sh: num(r.commonStockSharesOutstanding) })));
   if (dil != null) { o.dilution = dil; noteEst(o, 'dilution', 'לפי מספר המניות במאזנים השנתיים'); }
@@ -836,13 +854,14 @@ function analyze(d, q, S) {
   for (const qq of CONFIG.questions) {
     if (qq.prem || !qq.types.includes(tc)) continue;
     const a = q[qq.id] || 'unk';
-    res.qrows.push({ name: qq.text, v: a === 'yes' ? 'כן' : a === 'no' ? 'לא' : 'לא ידוע', s: a === 'yes' ? 'pass' : a === 'no' ? (qq.bonus ? 'na' : qq.must || qq.red ? 'fail' : 'border') : 'na', must: !!qq.must, red: !!qq.red, bonus: !!qq.bonus, why: qq.why });
+    const aw = a !== 'unk' && S.qwhy && S.qwhy[qq.id];
+    res.qrows.push({ id: qq.id, light: !!(S.light && S.light.includes(qq.id)), name: qq.text, v: (a === 'yes' ? 'כן' : a === 'no' ? 'לא' : 'לא ידוע') + (aw ? ' (מוערך)' : ''), s: a === 'yes' ? 'pass' : a === 'no' ? (qq.bonus ? 'na' : qq.must || qq.red ? 'fail' : 'border') : 'na', must: !!qq.must, red: !!qq.red, bonus: !!qq.bonus, why: aw ? `מוערך אוטומטית: ${aw}` : qq.why });
   }
   const all = res.rows.concat(res.qrows);
   let got = 0, max = 0;
   const isQ = new Set(res.qrows);
   for (const r of all) {
-    if (S.ignoreUnk && isQ.has(r) && r.s === 'na' && (r.must || r.red)) { const w = r.must ? CONFIG.weights.must : CONFIG.weights.normal; max += w; got += w * 0.5; continue; }
+    if (S.ignoreUnk && isQ.has(r) && r.s === 'na' && (r.must || r.red)) { const w = r.must ? CONFIG.weights.must : CONFIG.weights.normal; max += w; got += w * (r.light ? 0.75 : 0.5); continue; }
     if (r.info || r.s === 'na' || r.s === 'skip') continue;
     const w = r.must ? CONFIG.weights.must : r.bonus ? CONFIG.weights.bonus : CONFIG.weights.normal;
     max += w; got += w * (r.s === 'pass' ? 1 : r.s === 'border' ? 0.5 : 0);
@@ -872,7 +891,8 @@ function analyze(d, q, S) {
     res.lead = 'העסק עבר את הבדיקות, והתשואה הצפויה גבוהה מהנדרשת לרמת הסיכון.';
   }
   // שאלות חשובות שלא נענו: המסקנה לא עולה על מעקב
-  res.unknownKey = S.ignoreUnk ? res.qrows.filter(r => (r.must || r.red) && r.s === 'na').length : 0;
+  res.unknownKey = S.ignoreUnk ? res.qrows.filter(r => (r.must || r.red) && r.s === 'na' && !r.light).length : 0;
+  res.lightOpen = S.ignoreUnk ? res.qrows.filter(r => r.s === 'na' && r.light && !r.bonus).map(r => r.name) : [];
   if (res.unknownKey && res.verdict.v === 'קנייה') {
     res.verdict = { v: 'מעקב', c: 'v-watch' };
     res.lead = `המספרים נראים טוב, אבל ${res.unknownKey} שאלות חשובות על העסק לא נבדקו. כדאי לענות עליהן לפני החלטה.`;
@@ -988,7 +1008,8 @@ function render(res, other) {
   const notes = [];
   if (AUTO.on) notes.push('הנתונים נאספו אוטומטית ועלולים לכלול טעויות. המקורות מופיעים למעלה, ואפשר לתקן כל מספר בעריכה.');
   if (res.unknownKey) notes.push(`${res.unasked} שאלות על העסק לא נענו, ו־${res.unknownKey} מהן חשובות. בלי תשובות עליהן המסקנה לא תהיה יותר מ״מעקב״, והציון מחשב אותן כתשובה באמצע. אפשר לענות עליהן בעריכה.`);
-  else if (res.unasked) notes.push(`${res.unasked} שאלות על העסק לא נענו. אף אחת מהן לא חיונית, אבל אפשר לענות עליהן בעריכה.`);
+  else if (res.unasked && !(res.lightOpen && res.lightOpen.length)) notes.push(`${res.unasked} שאלות על העסק לא נענו. אף אחת מהן לא חיונית, אבל אפשר לענות עליהן בעריכה.`);
+  if (res.lightOpen && res.lightOpen.length) notes.push(`על ${res.lightOpen.length} שאלות אין נתונים שעונים עליהן, ולכן הן נשארו לבדיקה שלכם ומשפיעות על הציון רק מעט: ${res.lightOpen.join('; ')}.`);
   $('report').innerHTML = `
     <div class="hero">
       <div><h2>${esc(title)}</h2><div class="tick">${d.ticker ? esc(d.ticker) + ' · ' : ''}${TYPES[res.type]} · סיכון ${res.risk} · מחיר ${N(money(d.price))}</div></div>
@@ -1033,7 +1054,8 @@ function reportText(res, other) {
   L.push(`${d.name || d.ticker || 'חברה'}${d.ticker && d.name ? ` (${d.ticker})` : ''}: ${res.verdict.v}`);
   L.push(`${TYPES[res.type]} | סיכון ${res.risk}`, res.lead);
   res.why.forEach(w => L.push(`- ${w}`));
-  if (res.unasked) L.push(`${res.unasked} שאלות על העסק לא נענו${res.unknownKey ? `, ${res.unknownKey} מהן חשובות, ולכן המסקנה לא עולה על מעקב` : ''}.`);
+  if (res.unasked) L.push(`${res.unasked} שאלות על העסק לא נענו${res.unknownKey ? `, ${res.unknownKey} מהן חשובות ויש להן נתונים, ולכן המסקנה לא עולה על מעקב` : ''}.`);
+  if (res.lightOpen && res.lightOpen.length) L.push(`לבדוק בעצמכם: ${res.lightOpen.join('; ')}.`);
   if (AUTO.on) L.push('הנתונים נאספו אוטומטית ועלולים לכלול טעויות.');
   L.push('', `מחיר: ${money(d.price)} | מחיר יעד ל־${Y + (v.yrs || 2)}: ${money(v.target)} | שווי הוגן היום: ${money(v.fair)}`);
   L.push(`תשואה צפויה לשנה: ${pct(v.annual)}, מול ${pct(v.h, 0)} נדרש`);
@@ -1192,7 +1214,8 @@ function applyData(data, opts) {
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
   for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-  AUTO.on = true; HIST = opts.hist || null;
+  AUTO.on = true; HIST = opts.hist || null; AUTO.light = []; AUTO.qwhy = {};
+  for (const n of document.querySelectorAll('.qauto')) n.remove();
   return n;
 }
 function showResult() { run(); const r = $('report'); r.classList.remove('fresh'); void r.offsetWidth; r.classList.add('fresh'); r.scrollIntoView({ block: 'start' }); }
@@ -1338,6 +1361,87 @@ async function resolveTicker(q, prov, key) {
   const all = rs.flatMap(r => r.status === 'fulfilled' && Array.isArray(r.value) ? r.value : []);
   return pickMatch(q, all.map(r => ({ s: r.symbol, n: r.name, us: US_EX.test(r.exchange || r.exchangeShortName || '') || r.currency === 'USD' })));
 }
+/* --- תשובות אוטומטיות לשאלות העסק, לפי נתוני הספק --- */
+// שאלות שאין נתונים שעונים עליהן במסלול הזה: נשארות פתוחות ונחשבות פחות
+const LIGHT_PROV = ['competence', 'noDependence', 'aiSafe', 'founderStays', 'mgmt', 'fcNotWorse', 'noInsiderSale', 'insiderBuy'];
+const CYC_CODES = ['energy', 'materials', 'industrials', 'discretionary', 'financials'];
+const CYC_IND = /semiconductor|auto|steel|chemical|airline|homebuild|oil|gas|mining|metal|aluminum|copper|shipping|trucking|paper|lumber/i;
+const pc = v => (v * 100).toFixed(0) + '%';
+function autoAnswers(f, d, code) {
+  const out = {}, put = (id, a, why) => { out[id] = { a, why }; };
+  if (!f) return out;
+  const niA = f.niA, rev0 = (f.revs || [])[0];
+  // רווח חד־פעמי: יחס הרווח הנקי לרווח התפעולי
+  if (pos(f.opInc) && has(niA)) {
+    const r = niA / f.opInc;
+    if (r > 1.1) put('oneTime', 'no', `הרווח הנקי גבוה מהרווח התפעולי (פי ${r.toFixed(1)}), כנראה בגלל רווח חד־פעמי`);
+    else if (r < 0.4) put('oneTime', 'no', `הרווח הנקי הוא רק ${pc(r)} מהרווח התפעולי, כנראה בגלל הוצאה חד־פעמית`);
+    else put('oneTime', 'yes', `הרווח הנקי הוא ${pc(r)} מהרווח התפעולי, יחס רגיל`);
+  }
+  // מחזוריות: לפי הסקטור והענף, ואם הרווח האחרון בשיא חריג
+  const nis = (f.nis || []).filter(has);
+  const cyc = CYC_CODES.includes(code) || CYC_IND.test(f.industry || '');
+  if (!cyc) put('cyclical', 'yes', `הענף (${SECTOR_CODES[code] || f.industry || 'לא ידוע'}) לא נחשב מחזורי`);
+  else if (nis.length >= 3 && has(niA)) {
+    const peak = Math.max(...nis), avg = nis.reduce((a, b) => a + b, 0) / nis.length;
+    if (niA > 0 && niA >= 0.9 * peak && avg > 0 && niA > 1.5 * avg) put('cyclical', 'no', `ענף מחזורי, והרווח האחרון בשיא של ${nis.length} השנים, פי ${(niA / avg).toFixed(1)} מהממוצע`);
+    else put('cyclical', 'yes', `ענף מחזורי, אבל הרווח האחרון לא בשיא חריג של ${nis.length} השנים`);
+  }
+  // הכנסות ורווחים צפויים
+  const revs = (f.revs || []).filter(pos);
+  if (revs.length >= 4) {
+    let drop = 0; for (let i = 0; i < revs.length - 1; i++) drop = Math.max(drop, 1 - revs[i] / revs[i + 1]);
+    const loss = nis.some(v => v <= 0);
+    if (drop <= 0.1 && !loss) put('predictable', 'yes', `ב־${revs.length} השנים האחרונות ההכנסות לא ירדו ביותר מ־10% והיה רווח בכל שנה`);
+    else if (drop > 0.2 || loss) put('predictable', 'no', loss ? 'היו שנים של הפסד בשנים האחרונות' : `ההכנסות ירדו ב־${pc(drop)} באחת השנים האחרונות`);
+  }
+  // צמיחה מרכישות: גידול במוניטין
+  if (pos(f.assets) && f.gwY) {
+    const g = (f.gw0 || 0) - (f.gw2 || 0);
+    if (g > 0.1 * f.assets) put('noJump', 'no', `המוניטין גדל ב־${mil(g)} מאז ${f.gwY}, סימן לרכישות גדולות`);
+    else put('noJump', 'yes', `המוניטין כמעט לא גדל מאז ${f.gwY}, אז הצמיחה לא נובעת מרכישות`);
+  }
+  // דיבידנד מול רווח
+  const eps0 = has(niA) && pos(d.shares) ? niA / d.shares : null;
+  const payout = pos(f.payout) ? f.payout : pos(f.divPS) && pos(eps0) ? f.divPS / eps0 : null;
+  if (f.divPS === 0) put('noDivTrap', 'yes', 'החברה לא מחלקת דיבידנד');
+  else if (payout != null) put('noDivTrap', payout <= 1 ? 'yes' : 'no', `הדיבידנד הוא ${pc(payout)} מהרווח`);
+  // יתרון תחרותי: שולי רווח גבוהים וחברה גדולה
+  const margin = pos(rev0) && has(niA) ? niA / rev0 : null;
+  if (margin != null) {
+    const mc = pos(d.price) && pos(d.shares) ? d.price * d.shares : null;
+    if (margin >= 0.2 && mc != null && mc >= 10000) put('leader', 'yes', `שולי רווח נקי של ${pc(margin)} ושווי שוק של ${mil(mc)}`);
+    else if (margin < 0.05) put('leader', 'no', `שולי רווח נקי של ${pc(margin)} בלבד`);
+    put('pHighMargin', margin >= 0.25 ? 'yes' : 'no', `שולי רווח נקי של ${pc(margin)}. אין כאן נתוני מתחרים, אז הסף הוא 25%`);
+  }
+  // קצב הצמיחה ברבעונים האחרונים
+  const q = f.qRev || [];
+  if (q.length >= 8 && q.every(pos)) {
+    const g1 = (q[0] + q[1]) / (q[4] + q[5]) - 1, g2 = (q[2] + q[3]) / (q[6] + q[7]) - 1;
+    put('momentum', g1 >= 0 && g1 >= g2 - 0.1 ? 'yes' : 'no', `בשני הרבעונים האחרונים ההכנסות השתנו ב־${pc(g1)} לעומת אשתקד, מול ${pc(g2)} בשניים שלפניהם`);
+  }
+  // מאזן
+  if (has(d.cash) && has(d.debt)) {
+    const de = pos(f.equity) ? d.debt / f.equity : null;
+    if (d.cash >= d.debt && (de == null || de < 0.5)) put('pStrongBS', 'yes', `מזומן של ${mil(d.cash)} מול חוב של ${mil(d.debt)}`);
+    else put('pStrongBS', 'no', `חוב של ${mil(d.debt)} מול מזומן של ${mil(d.cash)}`);
+  }
+  // חברה בשלב מוקדם
+  if (has(d.dilution) && d.productRevenue === 'no') {
+    const dw = d.dilution < 0 ? `מספר המניות קטן ב־${-d.dilution}% בשנה` : `מספר המניות גדל ב־${d.dilution}% בשנה`;
+    if (d.dilution <= 5) put('noDilution', 'yes', dw); else if (d.dilution > 10) put('noDilution', 'no', dw);
+  }
+  return out;
+}
+function markAuto(id, why) {
+  const el = document.querySelector(`[data-q="${id}"]`); if (!el) return;
+  el.classList.add('est');
+  let n = el.querySelector('.qauto'); if (!n) { n = document.createElement('small'); n.className = 'qauto'; el.querySelector('span').append(n); }
+  n.textContent = 'מוערך אוטומטית: ' + why;
+}
+$('quals').addEventListener('change', e => { const el = e.target.closest('[data-q]'); if (el && AUTO.qwhy) { delete AUTO.qwhy[el.dataset.q]; el.classList.remove('est'); el.querySelector('.qauto')?.remove(); } });
+$('premQs').addEventListener('change', e => { const el = e.target.closest('[data-q]'); if (el && AUTO.qwhy) { delete AUTO.qwhy[el.dataset.q]; el.classList.remove('est'); el.querySelector('.qauto')?.remove(); } });
+
 async function goProv(q) {
   const msg = $('goMsg'), raw = $('apiKey').value;
   if (raw.trim()) { const g = guessProv(raw); if (g) { $('prov').value = g; provLink(); } }
@@ -1352,8 +1456,9 @@ async function goProv(q) {
     busyMsg(`מושך נתונים על ${m.s}…`);
     const data = prov === 'av' ? await fetchAV(m.s, key) : await fetchFMP(m.s, key);
     store.set('sa.key', key); store.set('sa.prov', prov); $('apiKey').value = ''; $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved();
-    const hist = data._hist, rawSec = data._sector, rawInd = data._industry, ests = data._est || [], ttm = data._ttm; delete data._hist; delete data._sector; delete data._industry; delete data._est; delete data._ttm;
-    const sc = pickSector(secCode(rawSec, rawInd, prov === 'av'), rawSec || rawInd, null); data.sectorMult = sc.m;
+    const hist = data._hist, rawSec = data._sector, rawInd = data._industry, ests = data._est || [], ttm = data._ttm, facts = data._facts; delete data._facts; delete data._hist; delete data._sector; delete data._industry; delete data._est; delete data._ttm;
+    const scode = secCode(rawSec, rawInd, prov === 'av');
+    const sc = pickSector(scode, rawSec || rawInd, null); data.sectorMult = sc.m;
     if (!data.productRevenue && has(data.revTTM)) data.productRevenue = data.revTTM > 0 ? 'yes' : 'no';
     clearSources();
     const n = applyData(data, { ticker: m.s, hist });
@@ -1361,10 +1466,17 @@ async function goProv(q) {
     addSource({ label: 'סקטור', shown: sc.txt });
     addSource({ label: 'הכנסות ורווח היום', shown: ttm ? 'ארבעת הרבעונים האחרונים' : 'הדוח השנתי האחרון (דוחות רבעוניים לא זמינים בתוכנית הזו)' });
     for (const [k, basis] of ests) if (FMAP[k] && $('f-' + k).value !== '') addSource({ label: 'הערכה', shown: `${FMAP[k].l}: ${basis}` });
+    const aa = autoAnswers(facts, data, scode), qa = {};
+    const g0 = has(data.revGrowth3y) ? data.revGrowth3y : data.revGrowth;
+    const tl = data.productRevenue === 'no' ? 's' : has(g0) && g0 >= T.growthClass ? 'g' : 'v';
+    for (const [id, it] of Object.entries(aa)) { const qq = CONFIG.questions.find(x => x.id === id); if (!qq.types.includes(tl)) continue; qa[id] = it.a; AUTO.qwhy[id] = it.why; markAuto(id, it.why); addSource({ label: 'מוערך אוטומטית', shown: `${qq.text}: ${it.a === 'yes' ? 'כן' : 'לא'}. ${it.why}` }); }
+    setQual(qa, false);
+    AUTO.light = LIGHT_PROV.slice();
     const IMPORTANT = ['price', 'shares', 'revGrowth', 'revGrowth3y', 'profitYears', 'niTTM', 'ni1', 'ni2', 'ni3', 'eps1', 'eps2', 'rev2', 'cash', 'debt', 'insiderPct', 'dilution'];
     const miss = IMPORTANT.filter(k => $('f-' + k).value === '').map(k => FMAP[k].l);
-    addSource({ label: 'חסר', shown: (miss.length ? `${miss.join(', ')}. ` : '') + 'השאלות על העסק לא נבדקות בגרסה הזו. אפשר להשלים הכול בעריכה.' });
-    say(msg, `נאספו ${n} נתונים על ${data.name || m.s} (${m.s}). השאלות על העסק לא נבדקות כאן, אז המסקנה מבוססת על המספרים. אפשר לענות עליהן בעריכה.`, true);
+    addSource({ label: 'חסר', shown: (miss.length ? `${miss.join(', ')}. ` : '') + 'שאלות שרק אדם יכול לענות עליהן, כמו איום טכנולוגי או תלות בלקוח, נשארו פתוחות. אפשר להשלים הכול בעריכה.' });
+    const na = Object.keys(aa).length;
+    say(msg, `נאספו ${n} נתונים על ${data.name || m.s} (${m.s}), ו־${na} שאלות על העסק נענו אוטומטית לפי הדוחות. אפשר לתקן כל תשובה בעריכה.`, true);
     showResult();
   } catch (e) {
     const t = String(e && e.message || e);
