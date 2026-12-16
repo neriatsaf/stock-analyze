@@ -357,7 +357,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.6.6', currency: '$' },
+  meta: { version: '0.6.7', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -609,8 +609,9 @@ async function getJSON(url) {
   if (j && !Array.isArray(j) && (j['Error Message'] || j.Note || j.Information)) {
     const t = String(j['Error Message'] || j.Note || j.Information), e = new Error(t);
     // מכסה יומית או בקשות מהירות מדי, ואחר כך נתון שזמין רק בתשלום
-    if (/rate limit|requests per day|per second|per minute|burst|call frequency|limit reach/i.test(t)) e.status = 429;
-    else if (/premium|subscription|not available under your current/i.test(t)) e.status = 402;
+    if (/rate limit|requests per day|per second|per minute|burst|call frequency|limit reach|daily limit|sparingly|spreading out|quota|too many/i.test(t)) e.status = 429;
+    else if (/premium endpoint|this is a premium|premium feature|not available under your current|special endpoint|exclusive endpoint/i.test(t)) e.status = 402;
+    else e.status = 400;
     throw e;
   }
   return j;
@@ -727,12 +728,25 @@ async function fetchFMP(t, key) {
   }
   return o;
 }
+let AV_GAP = 1100;
 async function fetchAV(t, key) {
-  const q = fn => getJSON(`https://www.alphavantage.co/query?function=${fn}&symbol=${encodeURIComponent(t)}&apikey=${encodeURIComponent(key)}`);
-  const ov = await q('OVERVIEW'), gq = await q('GLOBAL_QUOTE'), inc = await q('INCOME_STATEMENT'), bal = await q('BALANCE_SHEET');
-  const price = num((gq['Global Quote'] || {})['05. price']);
+  const url = fn => `https://www.alphavantage.co/query?function=${fn}&symbol=${encodeURIComponent(t)}&apikey=${encodeURIComponent(key)}`;
+  const nap = ms => new Promise(r => setTimeout(r, ms));
+  // התוכנית החינמית לא אוהבת בקשות צמודות: רווח קצר ביניהן, וניסיון חוזר אחד כשהספק מבקש להאט
+  let first = true;
+  const q = async fn => {
+    if (!first) await nap(AV_GAP); first = false;
+    try { return await getJSON(url(fn)); }
+    catch (e) { if (e && e.status === 429 && /second|minute|burst|sparingly|spreading/i.test(e.message)) { await nap(AV_GAP * 3); return getJSON(url(fn)); } throw e; }
+  };
+  const softQ = fn => q(fn).catch(e => { if (e && e.status === 429 && !/second|minute|burst|sparingly|spreading/i.test(e.message)) throw e; return null; });
+  const ov = await q('OVERVIEW');
+  const inc = await q('INCOME_STATEMENT');
+  const gq = await softQ('GLOBAL_QUOTE'), bal = await softQ('BALANCE_SHEET');
+  let price = num(((gq || {})['Global Quote'] || {})['05. price']);
+  if (!pos(price) && pos(num(ov.MarketCapitalization)) && pos(num(ov.SharesOutstanding))) price = r1(num(ov.MarketCapitalization) / num(ov.SharesOutstanding) * 100) / 100;
   const i = (inc && inc.annualReports) || [], bs = (bal && bal.annualReports) || [], b = bs[0] || {}, qi = (inc && inc.quarterlyReports) || [];
-  if (!price && !i.length) throw new Error('לא נמצאו נתונים לטיקר הזה');
+  if (!price && !i.length) { const e = new Error('לא נמצאו נתונים לטיקר הזה'); e.noData = true; throw e; }
   const debt = num(b.shortLongTermDebtTotal) != null ? M(b.shortLongTermDebtTotal) : M((num(b.longTermDebt) || 0) + (num(b.shortTermDebt) || 0));
   const cashSt = num(b.cashAndShortTermInvestments);
   const o = {
@@ -758,7 +772,7 @@ async function fetchAV(t, key) {
   const dil = dilutionFrom(bs.map(r => ({ r, sh: num(r.commonStockSharesOutstanding) })));
   if (dil != null) { o.dilution = dil; noteEst(o, 'dilution', 'לפי מספר המניות במאזנים השנתיים'); }
   try {
-    const ee = await q('EARNINGS_ESTIMATES');
+    const ee = await softQ('EARNINGS_ESTIMATES');
     const list = (ee && (ee.estimates || ee.annualEstimates)) || [];
     const ests = list.filter(e => /fiscal year/i.test(e.horizon || 'fiscal year')).map(e => {
       const eps = num(e.eps_estimate_average), rev = M(e.revenue_estimate_average);
@@ -1660,7 +1674,8 @@ function errKind(e) {
   if (e && e.name === 'TypeError') return 'net';
   return 'other';
 }
-function openKeyBox(p) { $('prov').value = p; provLink(); $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').value = ''; $('apiKey').focus(); }
+function keyHint() { const k = keyOf($('prov').value); $('apiKey').placeholder = k ? `שמור מפתח שמסתיים ב־${keyTail(k)}. הדבקה כאן תחליף אותו` : ''; }
+function openKeyBox(p) { $('prov').value = p; provLink(); keyHint(); $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').value = ''; $('apiKey').focus(); }
 function sayKeyBtn(text, p) {
   const el = $('goMsg'); say(el, text, false);
   const w = document.createElement('span'); w.className = 'picks';
@@ -1669,26 +1684,29 @@ function sayKeyBtn(text, p) {
   w.append(b); el.append(w);
 }
 // הסבר בעברית כשאף ספק לא החזיר נתונים
-function explainFail(sym, fails, keys, err, tp) {
+function explainFail(sym, fails, keys, err, tp, why = {}) {
   const msg = $('goMsg');
+  // התשובה המקורית של הספק, בסוגריים בסוף, כדי שיהיה אפשר להבין מה קרה
+  const said = p => why[p] ? ` (התשובה של ${PROV_NAME[p]}: ${why[p]})` : '';
   if (tp && fails[tp] === 'auth') { openKeyBox(tp); return say(msg, `${PROV_NAME[tp]} לא קיבל את המפתח שהודבק (${keyTail(keys[tp])}). בדקו שהעתקתם את המפתח הנכון ושבחרתם את הספק הנכון.`, false); }
   if (fails.fmp === 'premium') {
     const head = `המניה ${sym} לא כלולה בתוכנית החינמית של Financial Modeling Prep, שפתוחה רק לכמה עשרות מניות גדולות.`;
     if (!keys.av) return sayKeyBtn(`${head} Alpha Vantage נותן מפתח חינמי שפתוח לכל המניות האמריקאיות, עד 25 בקשות ביום (בערך 5 ניתוחים). אחרי שמוסיפים אותו, האתר עובר אליו לבד כשצריך.`, 'av');
-    if (fails.av === 'limit') return say(msg, `${head} גם המכסה היומית של Alpha Vantage (25 בקשות) נגמרה, ולכן אפשר לנסות שוב מחר.`, false);
-    if (fails.av === 'auth') return sayKeyBtn(`${head} מפתח Alpha Vantage השמור לא התקבל, ולכן כדאי להדביק אותו מחדש.`, 'av');
-    return say(msg, `המניה ${sym} לא זמינה בתוכניות החינמיות של שני הספקים, ולכן אי אפשר לנתח אותה כאן אוטומטית. אפשר להכניס את הנתונים בעריכה, למטה.`, false);
+    if (fails.av === 'limit') return say(msg, `${head} מפתח Alpha Vantage שמור, אבל הוא הגיע למגבלת הבקשות שלו, ולכן אפשר לנסות שוב מחר. בתוכנית החינמית שלו יש 25 בקשות ביום, וכל ניתוח דרכו משתמש ב־5 בקשות.${said('av')}`, false);
+    if (fails.av === 'auth') return sayKeyBtn(`${head} מפתח Alpha Vantage השמור לא התקבל, ולכן כדאי להדביק אותו מחדש.${said('av')}`, 'av');
+    if (fails.av === 'empty') return say(msg, `${head} גם Alpha Vantage לא החזיר נתונים על ${sym}. בדקו שהטיקר נכון, או הכניסו את הנתונים בעריכה, למטה.`, false);
+    return say(msg, `${head} מפתח Alpha Vantage שמור, אבל הבקשה אליו נכשלה, ולכן אי אפשר לנתח את המניה כרגע. אפשר לנסות שוב בעוד כמה דקות.${said('av')}`, false);
   }
   const tried = PROVS.filter(p => fails[p]);
   if (tried.length && tried.every(p => fails[p] === 'limit')) {
     const other = PROVS.find(p => !keys[p]);
     const t = `נגמרה המכסה היומית של ${tried.map(p => PROV_NAME[p]).join(' ושל ')}. אפשר לנסות שוב מחר`;
-    return other ? sayKeyBtn(`${t}, או להוסיף מפתח חינמי של הספק השני.`, other) : say(msg, t + '.', false);
+    return other ? sayKeyBtn(`${t}, או להוסיף מפתח חינמי של הספק השני.${tried.map(said).join('')}`, other) : say(msg, t + '.' + tried.map(said).join(''), false);
   }
   const auth = tried.find(p => fails[p] === 'auth');
   if (auth && tried.every(p => fails[p] === 'auth')) { openKeyBox(auth); return say(msg, `${PROV_NAME[auth]} לא קיבל את המפתח השמור (${keyTail(keys[auth])}). הדביקו אותו מחדש, ואז לחצו שוב על נתח.`, false); }
   if (fails.av === 'premium' && !keys.fmp) return say(msg, `המניה ${sym} לא זמינה בתוכנית החינמית של Alpha Vantage.`, false);
-  say(msg, 'משיכת הנתונים נכשלה: ' + String(err && err.message || err).slice(0, 160), false);
+  say(msg, 'משיכת הנתונים נכשלה' + (tried.map(said).join('') || `: ${String(err && err.message || err).slice(0, 160)}`), false);
 }
 const PROV_URL = { fmp: 'https://site.financialmodelingprep.com/developer/docs', av: 'https://www.alphavantage.co/support/#api-key' };
 const US_EX = /^(NASDAQ|NYSE|AMEX|NYSE ?AMERICAN|NYSE ?ARCA|BATS|NMS|NGM|NCM|NYQ)/i;
@@ -1832,16 +1850,16 @@ async function goProv(q) {
       m = r.m;
     }
     if (!m) return say(msg, `לא מצאתי מניה אמריקאית בשם "${q}". נסו את השם באנגלית או את הטיקר.`, false);
-    const fails = {}; let data = null, prov = null, lastErr = null;
+    const fails = {}, why = {}; let data = null, prov = null, lastErr = null;
     for (const p of avail) {
       busyMsg(fails.fmp === 'premium' ? `${m.s} לא בתוכנית החינמית של Financial Modeling Prep. מושך מ־Alpha Vantage…` : `מושך נתונים על ${m.s}…`);
       try { data = p === 'av' ? await fetchAV(m.s, keys[p]) : await fetchFMP(m.s, keys[p]); prov = p; break; }
-      catch (e) { fails[p] = errKind(e); lastErr = e; if (fails[p] === 'net') throw e; }
+      catch (e) { fails[p] = e && e.noData ? 'empty' : errKind(e); lastErr = e; if (e && e.status) why[p] = String(e.message || '').replace(/\s+/g, ' ').slice(0, 220); if (fails[p] === 'net') throw e; }
     }
     // מפתח שהודבק נשמר אם הספק קיבל אותו, גם אם המניה עצמה לא הייתה זמינה אצלו
-    const keyOk = typed && (prov === tp || ['premium', 'limit'].includes(fails[tp]));
+    const keyOk = typed && (prov === tp || ['premium', 'limit', 'empty', 'other'].includes(fails[tp]));
     if (keyOk) { store.set('sa.key.' + tp, typed); $('apiKey').value = ''; }
-    if (!data) { if (keyOk) showKeySaved(); return explainFail(m.s, fails, keys, lastErr, typed ? tp : null); }
+    if (!data) { if (keyOk || (!typed && PROVS.some(keyOf))) { $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved(); } return explainFail(m.s, fails, keys, lastErr, typed ? tp : null, why); }
     store.set('sa.prov', prov); $('apiKey').value = ''; $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved();
     const analyst = data._analyst; delete data._analyst;
     const hist = data._hist, rawSec = data._sector, rawInd = data._industry, ests = data._est || [], ttm = data._ttm, facts = data._facts; delete data._facts; delete data._hist; delete data._sector; delete data._industry; delete data._est; delete data._ttm;
@@ -1877,8 +1895,8 @@ async function goProv(q) {
 $('prov').value = store.get('sa.prov') || 'fmp';
 showKeySaved();
 const provLink = () => { $('provLink').href = PROV_URL[$('prov').value]; };
-provLink(); $('prov').addEventListener('change', provLink);
-$('keyEdit').addEventListener('click', () => { $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').focus(); });
+provLink(); $('prov').addEventListener('change', () => { provLink(); keyHint(); });
+$('keyEdit').addEventListener('click', () => { keyHint(); $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').focus(); });
 $('keyDel').addEventListener('click', () => { for (const p of PROVS) store.set('sa.key.' + p, null); store.set('sa.key', null); $('keySaved').hidden = true; $('keyBox').hidden = false; say($('goMsg'), 'המפתחות נמחקו מהדפדפן הזה.', true); });
 
 $('goForm').addEventListener('submit', async e => {

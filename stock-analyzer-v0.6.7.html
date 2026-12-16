@@ -1,0 +1,1915 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>מנתח מניות</title>
+<meta name="claude:search" content="כלי בעברית לניתוח פנדמנטלי של מניה: כותבים שם חברה או טיקר, והכלי אוסף את הנתונים, עונה על שאלות על העסק ומציג מסקנה של קנייה, מעקב, ניתוח מעמיק או פסילה, עם גרפים של מחיר מול שווי הוגן, תשואה צפויה מול נדרשת, הכנסות ורווח לאורך השנים ומצב הבדיקות. עיצוב נקי ומינימלי, מותאם לטלפון ולמצב כהה.">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f5f5f7,#000);--card:light-dark(#fff,#1c1c1e);--card2:light-dark(#f5f5f7,#2c2c2e);--zone:var(--card2);
+--ink:light-dark(#1d1d1f,#f5f5f7);--mute:light-dark(#6e6e73,#98989d);--line:light-dark(#e5e5ea,#38383a);
+--blue:light-dark(#0071e3,#0a84ff);--blue2:var(--blue);--pass:light-dark(#1e8e3e,#30d158);--border:light-dark(#b25000,#ff9f0a);--fail:light-dark(#d70015,#ff453a);--fix:light-dark(#8944ab,#bf5af2);
+--rev:light-dark(#c7d6ee,#3a4a66);--shadow:0 1px 2px light-dark(#0000000d,#0000),0 10px 30px light-dark(#0000000f,#0000);--r:20px}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Noto Sans Hebrew",Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,h3{line-height:1.15;margin:0;letter-spacing:-.01em}
+p{margin:0}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+.num{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.small{font-size:14px;color:var(--mute)}
+.scroll{overflow-x:auto}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:2px}
+/* מבנה */
+header{max-width:760px;margin:0 auto;padding:56px 20px 8px;text-align:center}
+header h1{font-size:clamp(34px,7vw,48px);font-weight:700;letter-spacing:-.025em}
+header p{margin:10px auto 0;color:var(--mute);font-size:18px;max-width:30em}
+main{max-width:760px;margin:0 auto;padding:24px 16px 40px;display:grid;gap:20px}
+.card{background:var(--card);border-radius:var(--r);padding:24px;box-shadow:var(--shadow)}
+/* חיפוש */
+.search{display:flex;gap:8px;align-items:center;background:var(--card2);border-radius:16px;padding:6px;transition:box-shadow .2s}
+.search:focus-within{box-shadow:0 0 0 4px color-mix(in srgb,var(--blue) 25%,transparent)}
+.search input{flex:1;border:0;background:transparent;font-size:19px;padding:10px 12px;min-height:48px;box-shadow:none}
+.search input:focus-visible{outline:0}
+.search button{flex:none;min-width:96px;min-height:48px;font-size:17px}
+#goIntro{margin-top:12px}
+.keybox{margin-top:16px;background:var(--card2);border-radius:14px;padding:16px}
+.keybox[hidden],#keySaved[hidden],#srcDet[hidden]{display:none}
+.or{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px}
+.or .small{margin-inline-end:4px}
+/* טפסים */
+label,.lab{display:block;font-size:14px;color:var(--mute);margin-bottom:6px}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;min-height:44px;transition:border-color .2s,box-shadow .2s}
+.keybox input,.keybox select{background:var(--card)}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 22%,transparent)}
+textarea{min-height:150px;direction:ltr;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px}
+input.n{direction:ltr;text-align:right}
+button{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:8px 18px;border-radius:999px;border:0;background:var(--card2);color:var(--blue);cursor:pointer;transition:background .2s,transform .1s,opacity .2s}
+button:hover{background:color-mix(in srgb,var(--card2) 80%,var(--blue) 20%)}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.5;cursor:default;transform:none}
+button.main{background:var(--blue);color:#fff}
+button.main:hover{background:color-mix(in srgb,var(--blue) 88%,#000)}
+button.sm{min-height:36px;padding:4px 14px;font-size:14px}
+button.link{background:none;padding:0 4px;min-height:28px;min-width:28px;font-size:14px;font-weight:500}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.row>div{flex:1 1 180px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:36px;font-size:14px;font-weight:500}
+.demo-note{margin-top:14px;background:color-mix(in srgb,var(--border) 12%,transparent);color:var(--ink);border-radius:12px;padding:10px 14px;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.demo-note[hidden]{display:none}
+.msg{font-size:15px;margin-top:12px;min-height:1.2em}
+.msg:empty{margin-top:0;min-height:0}
+.msg.bad{color:var(--fail)}.msg.ok{color:var(--mute)}
+.msg.busy::before{content:"";display:inline-block;width:14px;height:14px;margin-inline-end:8px;vertical-align:-2px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--blue);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.srcs{margin:0;padding-inline-start:18px;color:var(--ink);font-size:14px}.srcs li{margin:6px 0}
+.srcs .w{display:block;color:var(--mute);font-size:13px}
+input.fetched,select.fetched{border-color:var(--border)}
+.qauto{display:block;color:var(--accent,var(--mute));margin-top:2px}
+.q.est{box-shadow:inset -3px 0 0 var(--border);padding-inline-start:10px}
+/* קיפולים */
+details.grp,details.more{border-top:1px solid var(--line)}
+details.grp>summary,details.more>summary{cursor:pointer;font-weight:600;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:10px;list-style:none}
+details>summary::-webkit-details-marker{display:none}
+details.grp>summary::after,details.more>summary::after{content:"";flex:none;width:8px;height:8px;border-inline-end:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);margin-top:-4px;transition:transform .2s}
+details[open].grp>summary::after,details[open].more>summary::after{transform:rotate(-135deg);margin-top:4px}
+details.grp>summary .small{font-weight:400;margin-inline-start:auto}
+details.grp>.in,details.more>.in{padding:0 0 18px;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+#editDet{padding:4px 24px}
+#editDet>summary{font-size:17px;min-height:56px;border:0}
+#editDet{border-top:0}
+.sub{font-size:20px;font-weight:700;margin:22px 0 6px}
+/* לשוניות כמו בקרת מקטעים */
+.tabs{display:flex;gap:2px;background:var(--card2);padding:2px;border-radius:10px;margin:8px 0 14px}
+.tabs button{flex:1;border-radius:8px;background:transparent;color:var(--ink);font-weight:500;min-height:36px;padding:4px 10px;font-size:14px}
+.tabs button[aria-selected=true]{background:var(--card);box-shadow:0 1px 3px #0000001f;font-weight:600}
+.pane[hidden]{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:14px;align-items:end}
+.f .lab{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.f .lab label{margin:0}
+.help{font-size:13px;color:var(--mute);margin-top:6px;background:var(--card2);border-radius:10px;padding:8px 10px}
+.help[hidden]{display:none}
+.inp-sign{display:flex;gap:6px}.inp-sign input{flex:1}
+button.sign{flex:none;min-width:44px;padding:0;font-size:20px;line-height:1;border-radius:12px}
+.q{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.q:last-child{border:0}
+.q[hidden]{display:none}
+.q small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+.seg{display:flex;background:var(--card2);border-radius:9px;padding:2px;gap:2px}
+.seg label{margin:0;padding:0 12px;min-height:34px;display:flex;align-items:center;cursor:pointer;font-size:14px;color:var(--ink);border-radius:7px;position:relative;transition:background .2s}
+.seg input{position:absolute;opacity:0;width:1px;min-height:0;height:1px}
+.seg label:has(input:checked){background:var(--card);box-shadow:0 1px 3px #0000001f;font-weight:600}
+.seg label:has(input:focus-visible){outline:2px solid var(--blue)}
+@media(max-width:560px){.q{grid-template-columns:minmax(0,1fr)}.seg label{flex:1;justify-content:center;min-height:40px}}
+.setg{font-size:15px;margin:16px 0 8px}
+.sect{min-width:420px}
+.sect td input{min-height:36px;padding:4px 8px}
+/* תוצאה */
+.empty{color:var(--mute);text-align:center;padding:28px 8px}
+.empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
+.hero{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start}
+.hero h2{font-size:clamp(26px,5vw,34px);font-weight:700;letter-spacing:-.02em}
+.tick{color:var(--mute);font-size:15px;margin-top:6px}
+.verdict{display:inline-block;font-size:17px;font-weight:700;padding:8px 18px;border-radius:999px;color:var(--mute);background:var(--card2)}
+.v-buy{color:var(--pass);background:color-mix(in srgb,var(--pass) 14%,transparent)}
+.v-watch{color:var(--border);background:color-mix(in srgb,var(--border) 14%,transparent)}
+.v-deep{color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent)}
+.v-out{color:var(--fail);background:color-mix(in srgb,var(--fail) 12%,transparent)}
+.lead{margin-top:16px;font-size:19px;line-height:1.45}
+.why{margin:10px 0 0;padding-inline-start:20px;color:var(--mute);font-size:15px}
+.why li{margin:4px 0}
+.note{margin-top:14px;font-size:14px;color:var(--mute);background:var(--card2);border-radius:12px;padding:10px 14px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:22px 0 4px}
+.kpi{background:var(--card2);border-radius:16px;padding:16px}
+.kpi b{display:block;font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.02em;margin:4px 0 2px}
+.kpi span{font-size:13px;color:var(--mute);display:block}
+.kpi span.num{display:inline;font-size:inherit;color:inherit}
+.ring{display:flex;gap:12px;align-items:center}
+.ring svg{flex:none}
+.cons{font-size:14px;color:var(--mute);margin-top:12px}
+.charts{display:grid;gap:14px;margin-top:22px}
+.chart{background:var(--card2);border-radius:16px;padding:16px}
+.chart h3{font-size:16px;font-weight:600;margin-bottom:12px}
+.chart .cap{font-size:13px;color:var(--mute);margin-top:10px}
+.hb{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:8px 10px;align-items:center;font-size:14px;margin:8px 0}
+.hb .tr{height:12px;background:color-mix(in srgb,var(--mute) 16%,transparent);border-radius:999px;overflow:hidden}
+.hb .tr i{display:block;height:100%;border-radius:999px;background:var(--blue);transition:width .5s ease}
+.hb .v{font-weight:600;min-width:4.5em;text-align:end}
+.hb.alt .tr i{background:var(--mute)}.hb.ok .tr i{background:var(--pass)}.hb.bad .tr i{background:var(--fail)}.hb.mid .tr i{background:var(--border)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-bottom:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px;vertical-align:-1px}
+.cols svg{display:block;width:100%;height:auto;direction:ltr}
+.cols text{font-size:11px;fill:var(--mute);font-family:inherit}
+.stbar{display:flex;height:14px;border-radius:999px;overflow:hidden;gap:2px;background:transparent}
+.stbar i{display:block;height:100%}
+.ckl{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:2px}
+.ckl li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.ckl li>span:nth-child(2){word-break:normal;overflow-wrap:normal;hyphens:none}
+.ckl li:last-child{border:0}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;background:var(--mute)}
+.d-pass{background:var(--pass)}.d-border{background:var(--border)}.d-fail{background:var(--fail)}.d-na,.d-skip,.d-info{background:color-mix(in srgb,var(--mute) 45%,transparent)}
+.ckl .val{grid-column:2;color:var(--mute);text-align:start;font-size:13px}
+.calc{background:var(--card2);border-radius:14px;padding:6px 16px;margin:0;list-style:none}
+.calc li{padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.calc li:last-child{border:0}
+.lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.lists h3{font-size:15px;margin-bottom:6px}
+.lists ul{margin:0;padding-inline-start:20px;font-size:15px}
+.lists li{margin:4px 0}
+.red{color:var(--fail);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:start;padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:500}
+.st{font-weight:600;white-space:nowrap}
+.s-pass{color:var(--pass)}.s-border{color:var(--border)}.s-fail{color:var(--fail)}.s-na,.s-info,.s-skip{color:var(--mute)}
+.ex{font-size:12px;color:var(--mute);margin-top:2px}
+.plan{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.plan div{background:var(--card2);border-radius:14px;padding:12px 16px;font-size:15px}
+.plan b{display:block;font-size:13px;color:var(--mute);font-weight:500;margin-bottom:2px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.disc{font-size:13px;color:var(--mute);margin-top:16px}
+.srcs,td,.calc li,.why li,.ckl li{overflow-wrap:anywhere}
+.res{scroll-margin-top:12px}
+.res.fresh{animation:fade .35s ease}
+/* פס תחתון בטלפון */
+.dock{position:fixed;inset-inline:12px;bottom:calc(10px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-radius:18px;padding:8px 8px 8px 14px;display:none;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 8px 30px #0000002e;z-index:5}
+.dock .verdict{font-size:15px;padding:5px 12px}
+.dock span{font-size:14px}
+@media(max-width:900px){.dock.on{display:flex}}
+footer{max-width:760px;margin:0 auto;padding:0 20px 40px;font-size:13px;color:var(--mute);text-align:center}
+/* טלפון */
+@media(max-width:600px){
+body{font-size:16px}
+header{padding:32px 18px 0}
+header p{font-size:16px}
+main{padding:16px 12px 24px;gap:14px}
+.card{padding:18px 16px;border-radius:18px}
+#editDet{padding:2px 16px}
+.search input{font-size:17px}
+.search button{min-width:76px}
+.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.kpis .kpi:first-child{grid-column:1/-1}
+.kpi{padding:14px}.kpi b{font-size:26px}
+.lead{font-size:17px}
+.lists,.plan{grid-template-columns:minmax(0,1fr)}
+.hb{grid-template-columns:6.8em minmax(0,1fr) auto;font-size:13px}
+.chart{padding:14px 12px}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
+.grid .f:has(input:not(.n)),.grid .f:has(select){grid-column:1/-1}
+#settings .grid{grid-template-columns:minmax(0,1fr)}
+.f .lab{min-height:2.6em;align-items:flex-end}
+button.link{min-width:36px;min-height:36px}
+.actions button{flex:1 1 auto}
+table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.stack td:first-child{padding-inline-start:0;font-weight:600}.stack td:first-child::before{display:none}
+footer{padding-bottom:96px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+.picks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pick{font:inherit;font-size:15px;padding:9px 14px;border-radius:12px;border:1px solid var(--line,#d2d2d7);background:var(--card,#fff);color:inherit;cursor:pointer}.pick b{font-weight:600;margin-inline-start:6px;opacity:.7}
+.analysts{margin-top:18px;padding:16px 18px;border-radius:18px;background:var(--card2,var(--card));border:1px solid var(--line)}
+.an-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.an-head h3{font-size:17px;margin:0}
+.an-head .verdict{font-size:15px;padding:5px 12px}
+.an-bar{display:flex;height:10px;border-radius:6px;overflow:hidden;margin-top:14px;gap:2px}
+.an-bar i{display:block;min-width:4px}
+.an-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:8px}
+.an-t{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-top:14px}
+.an-t span{display:block;font-size:13px;color:var(--mute)}
+.an-t b{font-size:18px;font-weight:600}
+.analysts .small{margin-top:12px}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <h1>מנתח מניות</h1>
+  <p>כותבים שם של חברה, ומקבלים את המספרים, הבדיקות והמסקנה.</p>
+</header>
+
+<main>
+  <section class="card" aria-label="חיפוש חברה">
+    <form class="search" id="goForm" role="search" autocomplete="off">
+      <label for="q" class="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">שם החברה או הטיקר</label>
+      <input id="q" type="search" enterkeyhint="search" spellcheck="false" autocapitalize="off" placeholder="שם חברה בעברית או באנגלית, או טיקר" maxlength="60">
+      <button type="submit" class="main" id="goBtn">נתח</button>
+    </form>
+    <p class="small" id="goIntro"></p>
+    <div class="keybox" id="keyBox" hidden>
+      <p class="small" style="color:var(--ink)">בפעם הראשונה צריך מפתח גישה חינמי מספק נתונים. נרשמים באתר הספק, מעתיקים את המפתח לכאן (אפשר גם את כל הכתובת או הטקסט, המפתח יזוהה לבד), והוא נשמר רק בדפדפן הזה.</p>
+      <p class="small" style="margin-top:8px">אפשר לשמור מפתח לכל אחד משני הספקים. ב־Financial Modeling Prep יש 250 בקשות ביום, אבל התוכנית החינמית פתוחה רק לכמה עשרות מניות גדולות. Alpha Vantage פתוח לכל המניות האמריקאיות, עד 25 בקשות ביום. כששני המפתחות שמורים, האתר עובר לבד לספק השני כשצריך.</p>
+      <div class="row" style="margin-top:12px">
+        <div><label for="prov">ספק</label><select id="prov"><option value="fmp">Financial Modeling Prep</option><option value="av">Alpha Vantage</option></select></div>
+        <div><label for="apiKey">מפתח גישה</label><input id="apiKey" class="n" type="password" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <p class="small" style="margin-top:10px"><a id="provLink" target="_blank" rel="noopener noreferrer">איפה מקבלים מפתח חינמי</a></p>
+    </div>
+    <p class="small" id="keySaved" hidden style="margin-top:8px">מפתחות שמורים בדפדפן הזה<span id="keyTail"></span>. <button type="button" class="link" id="keyEdit">הוספה או החלפה</button> <button type="button" class="link" id="keyDel">מחיקה</button></p>
+    <div class="msg" id="goMsg" role="status" aria-live="polite"></div>
+    <details class="more" id="srcDet" hidden style="margin-top:12px"><summary>מקורות ופרטים <span class="small" id="srcCount"></span></summary><div class="in">
+      <p class="small" style="margin-bottom:8px">נתונים מהרשת יכולים להיות ישנים או שגויים, ולכן כדאי לבדוק את המספרים החשובים לפני החלטה.</p>
+      <ul id="srcList" class="srcs"></ul>
+    </div></details>
+    <div id="demos" hidden></div>
+    <div class="demo-note" id="demoNote" hidden><span id="demoTxt"></span><button type="button" class="sm" id="clearBtn">ניקוי</button></div>
+    <input type="hidden" id="ticker">
+  </section>
+
+  <section class="card res" id="report" aria-live="polite" aria-label="התוצאה" tabindex="-1"></section>
+
+  <details class="card grp" id="editDet">
+    <summary>עריכת המספרים והתשובות <span class="small">לא חובה</span></summary>
+    <div class="in">
+      <p class="small">כל מה שנאסף מופיע כאן. אפשר לתקן כל מספר או תשובה, והתוצאה מתעדכנת מיד.</p>
+      <div class="tabs" role="tablist" aria-label="איך מכניסים נתונים">
+        <button type="button" role="tab" id="t-form" aria-controls="p-form" aria-selected="true">הקלדה</button>
+        <button type="button" role="tab" id="t-paste" aria-controls="p-paste" aria-selected="false" tabindex="-1">הדבקה</button>
+        <button type="button" role="tab" id="t-file" aria-controls="p-file" aria-selected="false" tabindex="-1">מקובץ</button>
+      </div>
+      <div class="pane" id="p-form" role="tabpanel" aria-labelledby="t-form">
+        <p class="small" style="margin-bottom:6px">סכומים במיליוני דולרים, מחירים בדולרים, אחוזים כמספר (25 = 25%). הפסד כותבים כמספר שלילי, או בכפתור ± שליד השדה.</p>
+        <div id="fields"></div>
+      </div>
+      <div class="pane" id="p-paste" role="tabpanel" aria-labelledby="t-paste" hidden>
+        <p class="small" style="margin-bottom:8px">מדביקים שורות בצורה <span class="num">price=42</span>, או אובייקט JSON. הכי קל להתחיל מהתבנית ולמלא אותה.</p>
+        <textarea id="pasteBox" spellcheck="false" aria-label="נתונים להדבקה"></textarea>
+        <div class="actions"><button type="button" class="main" id="pasteLoad">טען נתונים</button><button type="button" id="tplFill">הכנס תבנית לתיבה</button><button type="button" id="tplCopy">העתק תבנית</button></div>
+        <div class="msg" id="pasteMsg" role="status"></div>
+      </div>
+      <div class="pane" id="p-file" role="tabpanel" aria-labelledby="t-file" hidden>
+        <p class="small" style="margin-bottom:8px">קובץ JSON עם אותם מפתחות כמו בתבנית, או קובץ CSV: שורת כותרות ושורת ערכים, או שתי עמודות של מפתח וערך.</p>
+        <label for="fileIn">בחרו קובץ</label>
+        <input type="file" id="fileIn" accept=".json,.csv,.txt,application/json,text/csv">
+        <div class="msg" id="fileMsg" role="status"></div>
+      </div>
+
+      <h3 class="sub">שאלות על העסק</h3>
+      <p class="small" id="typeLine"></p>
+      <div class="row" style="margin:10px 0 6px">
+        <div><label for="typeSel">סוג החברה</label><select id="typeSel"><option value="auto">לפי הנתונים (מומלץ)</option><option value="value">חברה יציבה</option><option value="growth">חברת צמיחה</option><option value="startup">חברה בשלב מוקדם</option></select></div>
+      </div>
+      <p class="small">מוצגות רק השאלות שמתאימות לסוג החברה. תשובות שנאספו אוטומטית מסומנות בפס כתום.</p>
+      <div id="quals"></div>
+      <div id="premBox"><h3 class="setg">יתרונות שמעלים את המכפיל</h3><div id="premQs"></div></div>
+
+      <details class="grp" id="setDet" style="margin-top:18px">
+        <summary>הגדרות מתקדמות</summary>
+        <div class="in">
+          <p class="small">ברירות המחדל סבירות לרוב המקרים. כל שינוי מתעדכן בתוצאה מיד ונשמר רק בדפדפן שלכם.</p>
+          <div style="margin-top:10px"><label for="scen">תרחיש התוצאה הראשית</label><select id="scen"><option value="base">תחזיות האנליסטים כמו שהן</option><option value="cons">תרחיש שמרני, עם הורדה מהתחזיות</option></select></div>
+          <div id="settings"></div>
+          <div class="actions"><button type="button" class="sm" id="setReset">החזר לברירות המחדל</button></div>
+          <details class="grp" id="sectDet" style="margin-top:14px"><summary>טבלת מכפילי סקטור</summary><div class="in">
+            <p class="small">מכפיל רווח צפוי ל־12 חודשים. אפשר לעדכן מספרים ותאריכים, והשינוי נשמר רק בדפדפן שלכם.</p>
+            <div class="scroll"><table class="sect"><thead><tr><th>סקטור</th><th>מכפיל</th><th>מקור ותאריך</th></tr></thead><tbody id="sectBody"></tbody></table></div>
+            <div class="actions"><button type="button" class="sm" id="sectReset">החזר לערכים המקוריים</button></div>
+          </div></details>
+        </div>
+      </details>
+    </div>
+  </details>
+</main>
+<div class="dock" id="dock"><div style="display:flex;gap:10px;align-items:center"><span class="verdict" id="dockV"></span><span id="dockT"></span></div><button type="button" class="sm main" id="dockBtn">לתוצאה</button></div>
+<footer><span id="ver"></span>. כלי עזר לניתוח, לא ייעוץ השקעות.</footer>
+<script>{
+const Y = new Date().getFullYear();
+
+/* =====================================================================
+   הגדרות (CONFIG). כל סף אפשר לשנות בממשק, בהגדרות המתקדמות.
+   ===================================================================== */
+const DEF = {
+  hLow: 12, hMed: 15, hHigh: 25,
+  watch: 15, haircut: 20,
+  prem: 15, capX: 1.4, country: 20, earlyMult: 20,
+  minMcap: 300, priceMin: 5, insiderHigh: 75,
+  growthClass: 15, growthPass: 20, growthHist: 10, reboundGap: 15,
+  stableTol: 5, pyPass: 8, pyBorder: 3,
+  levPass: 2, levBorder: 4,
+  runPass: 1.5, fpPass: 2, fpBorder: 3,
+  floorPass: 30, floorBorder: 70
+};
+const SETS = [
+  { g: 'תשואה נדרשת', items: [
+    ['hLow', 'סיכון נמוך, % לשנה', 'חברה יציבה עם יתרון תחרותי. מעט מעל התשואה הממוצעת של השוק לאורך זמן.'],
+    ['hMed', 'סיכון בינוני, % לשנה', 'חברת צמיחה, או חברה יציבה בלי יתרון ברור.'],
+    ['hHigh', 'סיכון גבוה, % לשנה', 'חברה בשלב מוקדם. רבות מהן לא מצליחות, ולכן ההצלחות צריכות לפצות.'],
+    ['watch', 'טווח מעקב, %', 'אם המחיר גבוה מהשווי ההוגן בפחות מזה, המסקנה היא מעקב ולא פסילה.'],
+    ['haircut', 'תרחיש שמרני, % הורדה מהתחזיות', 'אנליסטים נוטים להיות אופטימיים. התרחיש הזה בודק כמה מרווח ביטחון יש.']] },
+  { g: 'מכפיל', items: [
+    ['prem', 'תוספת לכל יתרון, %', 'צמיחה גבוהה, מאזן חזק או שולי רווח גבוהים מצדיקים מכפיל גבוה מהממוצע של הסקטור.'],
+    ['capX', 'מכפיל מקסימלי, פי כמה מהסקטור', 'מונע ערימת יתרונות שמנפחת את השווי.'],
+    ['country', 'הנחה לחברה מחוץ לארה״ב וקנדה, %', 'סיכון מדינה, מטבע ופיקוח חלש יותר.'],
+    ['earlyMult', 'מכפיל ברירת מחדל לחברה בשלב מוקדם', 'משמש אם לא נבחר סקטור.']] },
+  { g: 'בדיקות', items: [
+    ['minMcap', 'שווי שוק מינימלי, מיליוני $', 'חברות קטנות מאוד נסחרות בדלילות, ויש עליהן פחות מידע אמין.'],
+    ['priceMin', 'מחיר מניה מינימלי, $', 'מניות במחיר נמוך מאוד הן לרוב חברות קטנות או במצוקה.'],
+    ['growthClass', 'צמיחה שמגדירה חברת צמיחה, %', 'מתחת לזה החברה נבחנת כחברה יציבה.'],
+    ['growthPass', 'צמיחה מלאה לחברת צמיחה, %', 'בין הסף הקודם לזה הצמיחה נחשבת גבולית.'],
+    ['growthHist', 'צמיחה בשלוש השנים האחרונות לחברת צמיחה, %', 'גם העבר צריך להראות צמיחה, לא רק התחזית.'],
+    ['reboundGap', 'מרחק מהשיא שנחשב התאוששות, %', 'אם ההכנסות עדיין נמוכות כך מהשיא, צמיחה צפויה היא חזרה לשיא ולא צמיחה.'],
+    ['levPass', 'חוב נטו תקין, פי כמה מהרווח השנתי', 'כמה שנים של רווח צריך כדי להחזיר את החוב.'],
+    ['levBorder', 'חוב נטו גבולי, פי כמה מהרווח', 'מעל זה החוב מסוכן.'],
+    ['pyPass', 'שנים רווחיות ברציפות', 'רווחיות לאורך זמן מראה שהעסק עמיד גם בשנים קשות.'],
+    ['runPass', 'מזומן מול ההפסדים עד הרווח, פי כמה', 'כרית ביטחון למקרה שהדרך לרווח תתארך.'],
+    ['fpPass', 'רווח ראשון תוך שנים', 'ככל שהרווח רחוק יותר, התחזית פחות אמינה.']] }
+];
+const T = { ...DEF };
+
+const CONFIG = {
+  meta: { version: '0.6.7', currency: '$' },
+  sectors: [
+    { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
+    { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'אנרגיה', m: 11.5, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'צרכנות בסיסית', m: 23.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'צרכנות מחזורית', m: 25.1, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'תעשייה', m: 22.1, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'טכנולוגיית מידע', m: 16.2, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'שירותי תקשורת', m: 17.0, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'בריאות', m: 19.2, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'תשתיות', m: 16.8, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'נדל״ן', m: 34.9, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
+    { n: 'חומרי גלם', m: 16.9, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' }
+  ],
+  caps: { 'נמוך': 7, 'בינוני': 5, 'גבוה': 2 },
+  fields: [
+    { k: 'name', l: 'שם החברה', t: 'text' },
+    { k: 'country', l: 'מדינה', t: 'sel', opts: [['us', 'ארה״ב או קנדה'], ['other', 'אחרת, כולל ישראל']] },
+    { k: 'productRevenue', l: 'יש הכנסות ממוצר משלה', t: 'yn' },
+    { k: 'biotech', l: 'חברת ביוטק', t: 'yn' },
+    { k: 'price', l: 'מחיר מניה', u: '$' },
+    { k: 'shares', l: 'מספר מניות', u: 'מיליונים' },
+    { k: 'marketCap', l: 'שווי שוק', u: 'מיליונים' },
+    { k: 'insiderPct', l: 'אחזקת בעלי עניין', u: '%' },
+    { k: 'revGrowth', l: 'צמיחת הכנסות בשנה האחרונה', u: '%' },
+    { k: 'revGrowth3y', l: 'צמיחת הכנסות צפויה', u: '% לשנה' },
+    { k: 'profitYears', l: 'שנים רווחיות ברציפות' },
+    { k: 'revTTM', l: 'הכנסות ב־12 החודשים האחרונים', u: 'מיליונים' },
+    { k: 'revPeak', l: 'הכנסות בשיא', u: 'מיליונים' },
+    { k: 'niTTM', l: 'רווח נקי ב־12 החודשים האחרונים', u: 'מיליונים' },
+    { k: 'niPeak', l: 'רווח נקי בשיא', u: 'מיליונים' },
+    { k: 'niRest', l: `הפסד צפוי ליתרת ${Y}`, u: 'מיליונים' },
+    ...[1, 2, 3, 4, 5].map(i => ({ k: 'ni' + i, l: `רווח נקי צפוי ב־${Y + i}`, u: 'מיליונים' })),
+    { k: 'rev2', l: `הכנסות צפויות ב־${Y + 2}`, u: 'מיליונים' },
+    { k: 'dilution', l: 'גידול שנתי במספר המניות', u: '%' },
+    ...[1, 2, 3, 4, 5].map(i => ({ k: 'eps' + i, l: `רווח למניה צפוי ב־${Y + i}`, u: '$' })),
+    { k: 'cash', l: 'מזומן', u: 'מיליונים' },
+    { k: 'debt', l: 'חוב', u: 'מיליונים' },
+    { k: 'sectorMult', l: 'מכפיל רווח של הסקטור' }
+  ],
+  // types: v ערך, g צמיחה, s שלב מוקדם. must = חובה. red = "לא" הוא דגל אדום. bonus = נספר רק אם "כן". prem = מעלה את המכפיל
+  questions: [
+    { id: 'competence', text: 'אני מבין את העסק ואיך הוא מרוויח', types: 'vgs', red: 1, why: 'בלי להבין את העסק קשה לזהות מתי התחזיות שגויות.' },
+    { id: 'oneTime', text: 'הרווחים שהוכנסו לא כוללים אירועים חד־פעמיים', types: 'vgs', red: 1, why: 'רווח או הפסד חד־פעמי מעוות את המכפיל ואת התחזית.' },
+    { id: 'noDependence', text: 'אין תלות בלקוח אחד או בחוזה אחד', types: 'vgs', red: 1, why: 'אובדן לקוח מרכזי יכול למחוק חלק גדול מההכנסות בבת אחת.' },
+    { id: 'aiSafe', text: 'אין טכנולוגיה חדשה שמאיימת להחליף את המוצר', types: 'vgs', red: 1, why: 'עסק שהמוצר שלו מתיישן מאבד את הרווחים מהר יותר מכל תחזית.' },
+    { id: 'founderStays', text: 'אין עזיבה של מנהל מרכזי שהוביל את ההצלחה', types: 'vgs', red: 1, why: 'חילופי הנהלה בלתי צפויים מגדילים את אי־הוודאות.' },
+    { id: 'cyclical', text: 'החברה לא מחזורית, או שהרווחים שהוכנסו לא בשיא המחזור', types: 'vgs', red: 1, why: 'בשיא המחזור הרווחים גבוהים זמנית, והמכפיל נראה זול באופן מטעה.' },
+    { id: 'fcNotWorse', text: 'תחזיות האנליסטים לא ירדו בחודשים האחרונים', types: 'vg', must: 1, why: 'הורדת תחזיות מקדימה לרוב ירידה ברווחים ובמחיר.' },
+    { id: 'predictable', text: 'ההכנסות והרווחים צפויים, בלי הפתעות גדולות בדוחות', types: 'v', why: 'בחברה יציבה התחזית אמינה יותר, וכך גם הערכת השווי.' },
+    { id: 'noJump', text: 'הצמיחה ברווח לא נובעת בעיקר מרכישת חברות', types: 'v', red: 1, why: 'צמיחה מרכישות לא אומרת שהעסק עצמו גדל, ולעתים נקנית בחוב.' },
+    { id: 'noDivTrap', text: 'הדיבידנד לא גבוה מהרווח שהחברה מייצרת', types: 'v', red: 1, why: 'דיבידנד שלא מכוסה ברווח צפוי להיחתך.' },
+    { id: 'leader', text: 'לחברה יש יתרון תחרותי ברור (מותג, טכנולוגיה, עלויות, רשת לקוחות)', types: 'v', why: 'יתרון תחרותי שומר על הרווחים לאורך זמן, ולכן מוריד את רמת הסיכון.' },
+    { id: 'momentum', text: 'קצב הצמיחה בהכנסות לא נעצר ברבעונים האחרונים', types: 'vg', red: 1, why: 'האטה חדה בהכנסות קודמת בדרך כלל להאטה ברווחים.' },
+    { id: 'noInsiderSale', text: 'אין מכירות גדולות של מנהלים ובעלי עניין', types: 'gs', red: 1, why: 'מי שמכיר את החברה מבפנים ומוכר הרבה, אולי יודע משהו.' },
+    { id: 'insiderBuy', text: 'מנהלים ובעלי עניין קנו מניות לאחרונה', types: 'gs', bonus: 1, why: 'קנייה בכסף פרטי היא סימן לאמון.' },
+    { id: 'product', text: 'המוצר צפוי להגיע לשוק ולהכניס כסף בתוך שנתיים', types: 's', must: 1, why: 'בלי מוצר בשוק, כל התחזית היא השערה.' },
+    { id: 'noDilution', text: 'יש מימון עד הרווח, בלי צורך בהנפקה גדולה', types: 's', must: 1, why: 'הנפקה גדולה מקטינה את החלק של כל מניה ברווח העתידי.' },
+    { id: 'mgmt', text: 'להנהלה יש ניסיון מוכח בתחום', types: 's', must: 1, why: 'בחברה צעירה ההנהלה היא חלק גדול מהסיכוי להצליח.' },
+    { id: 'pStrongBS', text: 'מאזן חזק מאוד: הרבה מזומן ומעט חוב', types: 'vg', prem: 1, why: 'מאזן חזק מאפשר לעבור תקופות קשות ולהשקיע כשאחרים לא יכולים.' },
+    { id: 'pHighMargin', text: 'שולי רווח גבוהים בהרבה מהמתחרים', types: 'vg', prem: 1, why: 'שוליים גבוהים מעידים על כוח תמחור.' }
+  ],
+  weights: { must: 3, normal: 2, bonus: 1 }
+};
+
+/* חברות מומצאות להדגמה */
+const DEMO_HIST = {
+  'DEMO-V': [{ y: Y - 3, rev: 13200, ni: 1850 }, { y: Y - 2, rev: 13900, ni: 1980 }, { y: Y - 1, rev: 14300, ni: 2100 }, { y: Y, rev: 15000, ni: 2200 }],
+  'DEMO-G': [{ y: Y - 3, rev: 820, ni: -520 }, { y: Y - 2, rev: 1100, ni: -440 }, { y: Y - 1, rev: 1440, ni: -360 }, { y: Y, rev: 1900, ni: -300 }],
+  'DEMO-S': [{ y: Y - 2, rev: 0, ni: -70 }, { y: Y - 1, rev: 0, ni: -95 }, { y: Y, rev: 0, ni: -120 }]
+};
+const DEMOS = {
+  'DEMO-V': { d: { name: 'הדגמה: חברת ערך', country: 'us', productRevenue: 'yes', biotech: 'no', price: 60, shares: 400, insiderPct: 8, revGrowth: 5, revGrowth3y: 6, profitYears: 12, revTTM: 15000, revPeak: 14800, niTTM: 2200, niPeak: 2250, ni1: 2400, ni2: 2600, ni3: 2750, rev2: 16500, cash: 1500, debt: 3500, sectorMult: 14.1 },
+    q: { competence: 'yes', oneTime: 'yes', noDependence: 'yes', aiSafe: 'yes', founderStays: 'yes', cyclical: 'yes', fcNotWorse: 'yes', predictable: 'yes', noJump: 'yes', noDivTrap: 'yes', leader: 'yes', momentum: 'yes' } },
+  'DEMO-G': { d: { name: 'הדגמה: חברת צמיחה', country: 'us', productRevenue: 'yes', biotech: 'no', price: 46, shares: 250, insiderPct: 12, revGrowth: 32, revGrowth3y: 28, revTTM: 1900, niTTM: -300, niRest: -80, ni1: -120, ni2: 450, ni3: 800, ni4: 1150, ni5: 1500, rev2: 3000, dilution: 3, cash: 1500, debt: 500, sectorMult: 25 },
+    q: { competence: 'yes', oneTime: 'yes', noDependence: 'yes', aiSafe: 'yes', founderStays: 'yes', cyclical: 'yes', fcNotWorse: 'yes', momentum: 'yes', noInsiderSale: 'yes', insiderBuy: 'no', pStrongBS: 'yes', pHighMargin: 'no' } },
+  'DEMO-S': { d: { name: 'הדגמה: חברה בשלב מוקדם', country: 'us', productRevenue: 'no', biotech: 'yes', price: 6, shares: 150, insiderPct: 15, revGrowth: 0, niTTM: -120, niRest: -40, ni1: -140, ni2: -90, ni3: 60, ni4: 220, ni5: 400, cash: 400, debt: 50 },
+    q: { competence: 'yes', oneTime: 'yes', noDependence: 'yes', aiSafe: 'yes', founderStays: 'yes', cyclical: 'yes', noInsiderSale: 'yes', insiderBuy: 'yes', product: 'yes', noDilution: 'yes', mgmt: 'no' } }
+};
+
+/* ---------- עזרים ---------- */
+const TYPES = { value: 'חברה יציבה', growth: 'חברת צמיחה', startup: 'חברה בשלב מוקדם' };
+const TCODE = { value: 'v', growth: 'g', startup: 's' };
+function pos(x) { return typeof x === 'number' && isFinite(x) && x > 0; }
+const has = x => typeof x === 'number' && isFinite(x);
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const N = s => `<span class="num">${esc(s)}</span>`;
+const pct = (x, d = 1) => x == null || !isFinite(x) ? '—' : (x * 100).toFixed(d) + '%';
+const money = v => v == null || !isFinite(v) ? '—' : CONFIG.meta.currency + v.toFixed(2);
+const mil = v => v == null ? '—' : Math.abs(v) >= 1000 ? CONFIG.meta.currency + (v / 1000).toFixed(1) + ' מיליארד' : CONFIG.meta.currency + v.toFixed(0) + ' מיליון';
+const r1 = v => Math.round(v * 10) / 10;
+function num(s) {
+  if (s == null) return null;
+  if (typeof s === 'number') return isFinite(s) ? s : null;
+  let t = String(s).trim();
+  if (!t || /^(none|null|n\/a|-|—)$/i.test(t)) return null;
+  const neg = /^\(.*\)$/.test(t);
+  t = t.replace(/[()\s,$₪€%]/g, '').replace(/[−–]/g, '-');
+  const v = parseFloat(t);
+  return isFinite(v) ? (neg ? -Math.abs(v) : v) : null;
+}
+function yn(v) { const s = String(v ?? '').trim(); return /^(yes|כן|true|1|y)$/i.test(s) ? 'yes' : /^(no|לא|false|0|n)$/i.test(s) ? 'no' : ''; }
+const AUTO = { on: false };
+let HIST = null, ANALYST = null;
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
+
+/* ---------- הסברים לשדות ---------- */
+const HELP = {
+  name: 'לתצוגה בלבד.',
+  country: 'לחברה מחוץ לארה״ב וקנדה המכפיל יורד בגלל סיכון מדינה ומטבע.',
+  productRevenue: 'אם אין עדיין הכנסות ממוצר משלה, החברה נבחנת כחברה בשלב מוקדם.',
+  biotech: 'בביוטק בודקים כמה מהמחיר מגובה במזומן שבקופה, כי זה מה שנשאר אם הניסוי נכשל.',
+  price: 'מחיר המניה היום, בדולרים.',
+  shares: 'מספר המניות של החברה, במיליונים. מופיע בכל אתר נתונים.',
+  marketCap: 'מחיר כפול מספר מניות. אפשר להשאיר ריק.',
+  insiderPct: 'איזה אחוז מהמניות מוחזק בידי מנהלים ובעלי עניין.',
+  revGrowth: 'בכמה אחוז גדלו ההכנסות בשנה האחרונה.',
+  revGrowth3y: 'תחזית הצמיחה הממוצעת לשלוש השנים הבאות. אם מולאה, היא קובעת את סוג החברה.',
+  profitYears: 'כמה שנים ברציפות החברה מרוויחה.',
+  revTTM: 'הכנסות בארבעת הרבעונים האחרונים.',
+  revPeak: 'ההכנסות השנתיות הגבוהות ביותר שהיו לחברה.',
+  niTTM: 'רווח נקי בארבעת הרבעונים האחרונים. הפסד כותבים במינוס.',
+  niPeak: 'הרווח הנקי השנתי הגבוה ביותר שהיה לחברה.',
+  niRest: 'רק לחברה מפסידה: ההפסד הצפוי עד סוף השנה הנוכחית.',
+  ni: 'תחזית האנליסטים לרווח הנקי בשנה הזו. הפסד כותבים במינוס.',
+  rev2: 'משמש רק לבדיקת שולי הרווח.',
+  dilution: 'בכמה אחוז מספר המניות צפוי לגדול כל שנה בגלל הנפקות ואופציות לעובדים. משפיע על הרווח למניה.',
+  eps: 'תחזית לרווח למניה, אם יש. אם ריק, מחושבת מהרווח הנקי ומספר המניות.',
+  cash: 'מזומן ושווי מזומן, מהדוח האחרון.',
+  debt: 'סך החוב, מהדוח האחרון.',
+  sectorMult: 'בחרו סקטור מהרשימה למעלה, או כתבו מכפיל רווח צפוי של הסקטור בעצמכם.'
+};
+const helpFor = k => HELP[k] || (/^ni\d$/.test(k) ? HELP.ni : /^eps\d$/.test(k) ? HELP.eps : '');
+const LAYOUT = [
+  { t: 'הנתונים העיקריים', open: true, sector: true, keys: ['name', 'price', 'shares', 'sectorMult', 'revGrowth', 'niTTM', 'ni1', 'ni2', 'ni3', 'cash', 'debt'] },
+  { t: 'פרטי החברה', keys: ['country', 'productRevenue', 'biotech', 'insiderPct', 'marketCap'] },
+  { t: 'הכנסות ורווח בעבר', keys: ['revGrowth3y', 'profitYears', 'revTTM', 'revPeak', 'niPeak'] },
+  { t: 'תחזית לשנים רחוקות', keys: ['niRest', 'ni4', 'ni5', 'rev2', 'dilution', 'eps1', 'eps2', 'eps3', 'eps4', 'eps5'] }
+];
+
+/* ---------- בניית הטופס ---------- */
+$('ver').textContent = 'גרסה ' + CONFIG.meta.version;
+const FMAP = Object.fromEntries(CONFIG.fields.map(f => [f.k, f]));
+const NEG = /^(revGrowth|revGrowth3y|niTTM|niRest|ni\d|eps\d|dilution)$/;
+function fieldHTML(f) {
+  const h = helpFor(f.k), unit = f.u ? ` <span class="small">(${esc(f.u.split('.')[0])})</span>` : '';
+  const lab = `<div class="lab"><label for="f-${f.k}">${esc(f.l)}${unit}</label>${h ? `<button type="button" class="link" data-help="${f.k}" aria-expanded="false" aria-controls="h-${f.k}" aria-label="הסבר על ${esc(f.l)}">ⓘ</button>` : ''}</div>`;
+  const hp = h ? `<p class="help" id="h-${f.k}" hidden>${esc(h)}</p>` : '';
+  let ctl;
+  if (f.t === 'yn') ctl = `<select id="f-${f.k}"><option value="">לא ידוע</option><option value="yes">כן</option><option value="no">לא</option></select>`;
+  else if (f.t === 'sel') ctl = `<select id="f-${f.k}">${f.opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select>`;
+  else if (NEG.test(f.k)) ctl = `<div class="inp-sign"><input id="f-${f.k}" inputmode="decimal" class="n" autocomplete="off" enterkeyhint="next"><button type="button" class="sign" data-sign="${f.k}" aria-label="הפוך סימן: חיובי או שלילי">±</button></div>`;
+  else ctl = `<input id="f-${f.k}" ${f.t === 'text' ? 'enterkeyhint="next"' : 'inputmode="decimal" class="n" enterkeyhint="next"'} autocomplete="off">`;
+  return `<div class="f">${lab}${ctl}${hp}</div>`;
+}
+$('fields').innerHTML = LAYOUT.map((g, gi) => `<details class="grp" ${g.open ? 'open' : ''} data-g="${gi}"><summary>${esc(g.t)} <span class="small" data-cnt="${gi}"></span></summary><div class="in">${g.sector ? `<div class="f" style="margin-bottom:12px"><div class="lab"><label for="sectSel">סקטור</label></div><select id="sectSel"></select></div>` : ''}<div class="grid">${g.keys.map(k => fieldHTML(FMAP[k])).join('')}</div></div></details>`).join('');
+$('fields').addEventListener('click', e => { const sg = e.target.closest('[data-sign]'); if (sg) { const el = $('f-' + sg.dataset.sign), v = num(el.value); el.value = v == null ? '-' : String(-v); el.dispatchEvent(new Event('input', { bubbles: true })); if (v == null) el.focus(); return; } const b = e.target.closest('[data-help]'); if (!b) return; const p = $('h-' + b.dataset.help); p.hidden = !p.hidden; b.setAttribute('aria-expanded', String(!p.hidden)); });
+function countFilled() {
+  LAYOUT.forEach((g, gi) => { const n = g.keys.filter(k => { const el = $('f-' + k); return el.value !== '' && !(FMAP[k].t === 'sel'); }).length; const tot = g.keys.filter(k => FMAP[k].t !== 'sel').length; document.querySelector(`[data-cnt="${gi}"]`).textContent = `${n} מתוך ${tot}`; });
+}
+
+const qHTML = q => `<div class="q" data-q="${q.id}" data-types="${q.types}"><span>${esc(q.text)}<small>${esc(q.why)}${q.must ? ' · חובה' : q.red ? ' · "לא" הוא סימן אזהרה' : q.bonus ? ' · נקודת זכות' : q.prem ? ' · מעלה את המכפיל' : ''}</small></span><div class="seg" role="radiogroup" aria-label="${esc(q.text)}">${[['yes', 'כן'], ['no', 'לא'], ['unk', 'לא ידוע']].map(([v, t]) => `<label><input type="radio" name="q-${q.id}" value="${v}" ${v === 'unk' ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>`;
+$('quals').innerHTML = CONFIG.questions.filter(q => !q.prem).map(qHTML).join('');
+$('premQs').innerHTML = CONFIG.questions.filter(q => q.prem).map(qHTML).join('');
+$('settings').innerHTML = SETS.map(g => `<h3 class="setg">${esc(g.g)}</h3><div class="grid">${g.items.map(([k, l, w]) => `<div class="f"><label for="t-${k}">${esc(l)}</label><input id="t-${k}" class="n" inputmode="decimal" value="${DEF[k]}"><p class="small" style="margin:4px 0 0">${esc(w)}</p></div>`).join('')}</div>`).join('');
+$('demos').innerHTML = Object.keys(DEMOS).map(k => `<button type="button" data-demo="${k}">${esc(DEMOS[k].d.name.replace('הדגמה: ', ''))}</button>`).join('');
+
+// טבלת סקטורים
+let SECT = CONFIG.sectors.map(s => ({ ...s }));
+try { const s = JSON.parse(store.get('sa4.sectors') || 'null'); if (Array.isArray(s) && s.length) { SECT = s.map(x => ({ n: String(x.n || ''), m: num(x.m), src: String(x.src || '') })); for (const c of CONFIG.sectors) { const o = SECT.find(x => x.n === c.n); if (!o) SECT.push({ ...c }); else if (/^(פקטסט|סיבליס)/.test(o.src) && o.src !== c.src) { o.m = c.m; o.src = c.src; } } } } catch (e) {}
+function drawSect() {
+  $('sectBody').innerHTML = SECT.map((s, i) => `<tr><td>${esc(s.n)}</td><td><input data-si="${i}" data-sf="m" class="n" inputmode="decimal" value="${s.m ?? ''}" style="width:5.5em" aria-label="מכפיל ${esc(s.n)}"></td><td><input data-si="${i}" data-sf="src" value="${esc(s.src)}" aria-label="מקור ${esc(s.n)}"></td></tr>`).join('');
+  const cur = $('sectSel').value;
+  $('sectSel').innerHTML = `<option value="">בחרו סקטור…</option>` + SECT.map((s, i) => `<option value="${i}">${esc(s.n)}: ${s.m ?? '—'}</option>`).join('') + `<option value="manual">אחר, אכתוב מכפיל בעצמי</option>`;
+  $('sectSel').value = cur;
+}
+drawSect();
+function syncSectSel() { const m = num($('f-sectorMult').value); const i = SECT.findIndex(s => s.m === m); $('sectSel').value = m == null ? '' : i >= 0 ? String(i) : 'manual'; }
+$('sectSel').addEventListener('change', e => { const v = e.target.value; if (v === '' || v === 'manual') { if (v === 'manual') $('f-sectorMult').focus(); return; } const s = SECT[+v]; if (s && s.m != null) { $('f-sectorMult').value = s.m; run(); } });
+$('sectBody').addEventListener('input', e => { const el = e.target; if (el.dataset.si == null) return; const s = SECT[+el.dataset.si]; s[el.dataset.sf] = el.dataset.sf === 'm' ? num(el.value) : el.value; store.set('sa4.sectors', JSON.stringify(SECT)); drawSect(); syncSectSel(); });
+$('sectReset').addEventListener('click', () => { SECT = CONFIG.sectors.map(s => ({ ...s })); store.set('sa4.sectors', null); drawSect(); syncSectSel(); });
+
+/* ---------- קריאה וכתיבה ---------- */
+function readData() {
+  const d = {};
+  for (const f of CONFIG.fields) { const v = $('f-' + f.k).value; d[f.k] = f.t === 'text' ? v.trim() : (f.t === 'yn' || f.t === 'sel') ? v : num(v); }
+  d.ticker = $('ticker').value.trim().toUpperCase();
+  return d;
+}
+function readQual() { const a = {}; for (const q of CONFIG.questions) a[q.id] = (document.querySelector(`input[name="q-${q.id}"]:checked`) || {}).value || 'unk'; return a; }
+function readSet() {
+  for (const k of Object.keys(DEF)) { const el = $('t-' + k); const n = el ? num(el.value) : null; T[k] = n == null ? DEF[k] : n; }
+  return { typeSel: $('typeSel').value, scen: $('scen').value, ignoreUnk: AUTO.on, light: AUTO.on ? (AUTO.light || []) : [], qwhy: AUTO.on ? (AUTO.qwhy || {}) : {} };
+}
+const fieldByKey = {};
+for (const f of CONFIG.fields) { fieldByKey[f.k.toLowerCase()] = f; fieldByKey[f.l] = f; }
+function setData(obj, clear) {
+  if (clear) { for (const f of CONFIG.fields) { const el = $('f-' + f.k); el.value = f.t === 'sel' ? f.opts[0][0] : ''; el.classList.remove('fetched'); } }
+  let n = 0;
+  for (const [k0, v] of Object.entries(obj || {})) {
+    const k = String(k0).trim();
+    if (k.toLowerCase() === 'ticker') { $('ticker').value = String(v); continue; }
+    const f = fieldByKey[k.toLowerCase()] || fieldByKey[k];
+    if (!f || v == null || v === '') continue;
+    const el = $('f-' + f.k);
+    if (f.t === 'yn') el.value = yn(v);
+    else if (f.t === 'sel') { const o = f.opts.find(([a, b]) => a === String(v) || b === String(v)); if (o) el.value = o[0]; }
+    else el.value = f.t === 'text' ? String(v) : (num(v) == null ? '' : String(num(v)));
+    n++;
+  }
+  return n;
+}
+function setQual(q, clear) {
+  if (clear) for (const x of CONFIG.questions) document.querySelector(`input[name="q-${x.id}"][value="unk"]`).checked = true;
+  for (const [id, v] of Object.entries(q || {})) {
+    if (!CONFIG.questions.some(x => x.id === id)) continue;
+    const val = yn(v) || 'unk';
+    document.querySelector(`input[name="q-${id}"][value="${val}"]`).checked = true;
+  }
+}
+
+/* ---------- פענוח הדבקה וקבצים ---------- */
+function parseText(text) {
+  const t = text.trim();
+  if (!t) throw new Error('התיבה ריקה');
+  if (t[0] === '{') { const o = JSON.parse(t); return { data: o.data || o.fields || o, qual: o.qualitative || o.qual || null }; }
+  const lines = t.split(/\r?\n/).filter(x => x.trim());
+  const split = l => l.split(/\t|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(c => c.trim().replace(/^"|"$/g, ''));
+  const head = split(lines[0]);
+  const known = head.filter(h => fieldByKey[h.toLowerCase()] || fieldByKey[h] || h.toLowerCase() === 'ticker').length;
+  if (head.length > 2 && known >= 2 && lines.length >= 2) { const vals = split(lines[1]), o = {}; head.forEach((h, i) => { o[h] = vals[i]; }); return { data: o, qual: null }; }
+  const o = {}, q = {};
+  for (const l of lines) {
+    const m = l.match(/^\s*([^=:\t,]+?)\s*[=:\t,]\s*(.+)$/);
+    if (!m) continue;
+    if (CONFIG.questions.some(x => x.id === m[1])) q[m[1]] = m[2].trim(); else o[m[1]] = m[2].trim();
+  }
+  return { data: o, qual: q };
+}
+const template = () => ['ticker=', ...CONFIG.fields.map(f => `${f.k}=`), ...CONFIG.questions.map(q => `${q.id}=`)].join('\n');
+
+/* ---------- ספקי נתונים ---------- */
+const M = v => { const x = num(v); return x == null ? null : x / 1e6; };
+async function getJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) { const e = new Error('הספק החזיר שגיאה ' + r.status); e.status = r.status; throw e; }
+  const j = await r.json();
+  if (j && !Array.isArray(j) && (j['Error Message'] || j.Note || j.Information)) {
+    const t = String(j['Error Message'] || j.Note || j.Information), e = new Error(t);
+    // מכסה יומית או בקשות מהירות מדי, ואחר כך נתון שזמין רק בתשלום
+    if (/rate limit|requests per day|per second|per minute|burst|call frequency|limit reach|daily limit|sparingly|spreading out|quota|too many/i.test(t)) e.status = 429;
+    else if (/premium endpoint|this is a premium|premium feature|not available under your current|special endpoint|exclusive endpoint/i.test(t)) e.status = 402;
+    else e.status = 400;
+    throw e;
+  }
+  return j;
+}
+function fromAnnual(rows, revKey, niKey) {
+  const o = {};
+  if (!rows.length) return o;
+  o.revTTM = M(rows[0][revKey]); o.niTTM = M(rows[0][niKey]);
+  if (rows[1] && pos(num(rows[1][revKey]))) o.revGrowth = r1((num(rows[0][revKey]) / num(rows[1][revKey]) - 1) * 100);
+  o.revPeak = Math.max(...rows.map(r => M(r[revKey]) ?? -Infinity));
+  o.niPeak = Math.max(...rows.map(r => M(r[niKey]) ?? -Infinity));
+  let n = 0; for (const r of rows) { if (num(r[niKey]) > 0) n++; else break; } o.profitYears = n;
+  return o;
+}
+// שנה קלנדרית של שנת כספים: שנה שנגמרת בינואר עד מאי שייכת בעיקר לשנה הקודמת (למשל אנבידיה)
+function effY(dateStr, fallback) {
+  const m = String(dateStr || '').match(/^(\d{4})-(\d{2})/);
+  if (!m) return fallback;
+  const y = +m[1], mo = +m[2];
+  return mo <= 5 ? y - 1 : y;
+}
+const fy = r => effY(r.date || r.fiscalDateEnding, parseInt(r.fiscalYear, 10));
+// רווח והכנסות של ארבעת הרבעונים האחרונים, ושל ארבעת הקודמים להם
+function ttmFrom(q, revKey, niKey, o) {
+  if (!Array.isArray(q) || q.length < 4) return;
+  const sum = (a, k) => a.reduce((t, r) => t + (num(r[k]) ?? NaN), 0) / 1e6;
+  const r4 = sum(q.slice(0, 4), revKey), n4 = sum(q.slice(0, 4), niKey);
+  if (isFinite(r4)) o.revTTM = r4;
+  if (isFinite(n4)) o.niTTM = n4;
+  if (q.length >= 8) { const p4 = sum(q.slice(4, 8), revKey); if (isFinite(r4) && pos(p4)) o.revGrowth = r1((r4 / p4 - 1) * 100); }
+  o._ttm = true;
+}
+// המלצות אנליסטים במבנה אחיד
+const AN_CODES = ['sbuy', 'buy', 'hold', 'sell', 'ssell'];
+function normAnalyst(a) {
+  if (!a) return null;
+  const c = [a.sb, a.b, a.h, a.s, a.ss].map(v => { const n = num(v); return n != null && n >= 0 ? Math.round(n) : 0; });
+  const n = c.reduce((t, v) => t + v, 0);
+  let cons = null;
+  const k = String(a.cons || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (k) cons = { strongbuy: 'sbuy', buy: 'buy', outperform: 'buy', overweight: 'buy', hold: 'hold', neutral: 'hold', sell: 'sell', underperform: 'sell', underweight: 'sell', strongsell: 'ssell' }[k] || null;
+  if (!cons && n) { const sc = (5 * c[0] + 4 * c[1] + 3 * c[2] + 2 * c[3] + c[4]) / n; cons = sc >= 4.5 ? 'sbuy' : sc >= 3.5 ? 'buy' : sc >= 2.5 ? 'hold' : sc >= 1.5 ? 'sell' : 'ssell'; }
+  const t = num(a.target), lo = num(a.low), hi = num(a.high);
+  const out = { counts: c, n: n || (num(a.n) > 0 ? Math.round(num(a.n)) : null), cons, target: pos(t) ? t : null, low: pos(lo) ? lo : null, high: pos(hi) ? hi : null,
+    src: typeof a.src === 'string' ? a.src : '', srcName: typeof a.srcName === 'string' ? a.srcName : '', date: typeof a.date === 'string' ? a.date.slice(0, 40) : '' };
+  return out.cons || out.target ? out : null;
+}
+// צמיחה שנתית ממוצעת בין שני ערכים
+const cagrPct = (a, b, n) => pos(a) && pos(b) && n > 0 ? r1((Math.pow(b / a, 1 / n) - 1) * 100) : null;
+// הערכות: שדה שחושב ולא נמסר ישירות, עם הבסיס שלו
+function noteEst(o, k, basis) { (o._est = o._est || []).push([k, basis]); }
+// תחזיות שנתיות לפי שנה: {year, rev, ni, eps}
+function applyEstimates(o, ests, lastRev, lastY) {
+  let best = null;
+  for (const e of ests) {
+    const i = e.year - Y;
+    if (i >= 1 && i <= 5) {
+      if (has(e.ni) && !has(o['ni' + i])) o['ni' + i] = e.ni;
+      if (has(e.eps) && !has(o['eps' + i])) o['eps' + i] = e.eps;
+      if (i === 2 && has(e.rev) && !has(o.rev2)) o.rev2 = e.rev;
+    }
+    const n = e.year - lastY;
+    if (pos(e.rev) && n >= 1 && n <= 3 && (!best || n > best.n)) best = { n, rev: e.rev, y: e.year };
+  }
+  if (best && pos(lastRev)) { o.revGrowth3y = cagrPct(lastRev, best.rev, best.n); noteEst(o, 'revGrowth3y', `לפי תחזית ההכנסות של האנליסטים ל־${best.y} מול ${lastY}`); }
+}
+function dilutionFrom(rows) {
+  // rows: מהחדש לישן, עם מספר מניות
+  const s = rows.filter(r => pos(r.sh));
+  if (s.length < 2) return null;
+  const a = s[Math.min(3, s.length - 1)], b = s[0], n = fy(b.r) - fy(a.r);
+  return n > 0 ? r1((Math.pow(b.sh / a.sh, 1 / n) - 1) * 100) : null;
+}
+async function fetchFMP(t, key) {
+  const u = (ep, extra = '') => `https://financialmodelingprep.com/stable/${ep}?symbol=${encodeURIComponent(t)}${extra}&apikey=${encodeURIComponent(key)}`;
+  const q = (ep, extra) => getJSON(u(ep, extra));
+  const soft = (ep, extra) => q(ep, extra).catch(() => null); // נקודה בתשלום או שגיאה לא עוצרת את הניתוח
+  const [prof, inc, bal] = await Promise.all([q('profile'), q('income-statement'), q('balance-sheet-statement')]);
+  const p = (prof || [])[0] || {}, b = (bal || [])[0] || {};
+  const rows = Array.isArray(inc) ? inc : [];
+  if (!p.price && !(rows[0] || {}).revenue) throw new Error('לא נמצאו נתונים לטיקר הזה');
+  const o = {
+    _sector: p.sector || '', _industry: p.industry || '',
+    biotech: /biotech/i.test(p.industry || '') ? 'yes' : 'no',
+    _hist: rows.slice(0, 5).reverse().map(r => ({ y: fy(r), rev: M(r.revenue), ni: M(r.netIncome) })),
+    name: p.companyName || t, price: num(p.price), marketCap: M(p.marketCap),
+    country: ['US', 'CA'].includes(p.country) ? 'us' : 'other',
+    cash: M(b.cashAndShortTermInvestments ?? b.cashAndCashEquivalents), debt: M(b.totalDebt),
+    ...fromAnnual(rows, 'revenue', 'netIncome')
+  };
+  if (pos(o.marketCap) && pos(o.price)) o.shares = o.marketCap / o.price;
+  const bals = Array.isArray(bal) ? bal : [];
+  o._facts = {
+    opInc: M((rows[0] || {}).operatingIncome), niA: M((rows[0] || {}).netIncome),
+    revs: rows.slice(0, 5).map(r => M(r.revenue)), nis: rows.slice(0, 5).map(r => M(r.netIncome)),
+    gw0: M(b.goodwill), gw2: bals[2] ? M(bals[2].goodwill) : null, gwY: bals[2] ? fy(bals[2]) : null,
+    assets: M(b.totalAssets), equity: M(b.totalStockholdersEquity),
+    divPS: num(p.lastDividend), industry: p.industry || ''
+  };
+  const dil = dilutionFrom(rows.map(r => ({ r, sh: num(r.weightedAverageShsOutDil) })));
+  if (dil != null) { o.dilution = dil; noteEst(o, 'dilution', 'לפי מספר המניות בדוחות השנתיים'); }
+  const [est, flt, qi, gc, pt] = await Promise.all([soft('analyst-estimates', '&period=annual'), soft('shares-float'), soft('income-statement', '&period=quarter&limit=8'), soft('grades-consensus'), soft('price-target-consensus')]);
+  const g = Array.isArray(gc) ? gc[0] : gc, p2 = Array.isArray(pt) ? pt[0] : pt;
+  o._analyst = normAnalyst({ sb: g && g.strongBuy, b: g && g.buy, h: g && g.hold, s: g && g.sell, ss: g && g.strongSell, cons: g && g.consensus,
+    target: p2 && (p2.targetConsensus ?? p2.targetMedian), low: p2 && p2.targetLow, high: p2 && p2.targetHigh, srcName: 'Financial Modeling Prep' });
+  ttmFrom(qi, 'revenue', 'netIncome', o);
+  if (Array.isArray(qi)) o._facts.qRev = qi.slice(0, 8).map(r => M(r.revenue));
+  if (Array.isArray(est)) applyEstimates(o, est.map(e => ({ year: effY(e.date, null), rev: M(e.revenueAvg), ni: M(e.netIncomeAvg), eps: num(e.epsAvg) })), o.revTTM, rows[0] ? fy(rows[0]) : Y);
+  const f = Array.isArray(flt) ? flt[0] : flt;
+  if (f) {
+    const ff = num(f.freeFloat), fs = num(f.floatShares), os = num(f.outstandingShares);
+    const ins = has(ff) && ff > 0 && ff <= 100 ? 100 - ff : pos(fs) && pos(os) && fs <= os ? (1 - fs / os) * 100 : null;
+    if (ins != null) { o.insiderPct = r1(ins); noteEst(o, 'insiderPct', 'לפי המניות שאינן בתנועה חופשית, כולל בעלי מניות גדולים שאינם מנהלים'); }
+  }
+  return o;
+}
+let AV_GAP = 1100;
+async function fetchAV(t, key) {
+  const url = fn => `https://www.alphavantage.co/query?function=${fn}&symbol=${encodeURIComponent(t)}&apikey=${encodeURIComponent(key)}`;
+  const nap = ms => new Promise(r => setTimeout(r, ms));
+  // התוכנית החינמית לא אוהבת בקשות צמודות: רווח קצר ביניהן, וניסיון חוזר אחד כשהספק מבקש להאט
+  let first = true;
+  const q = async fn => {
+    if (!first) await nap(AV_GAP); first = false;
+    try { return await getJSON(url(fn)); }
+    catch (e) { if (e && e.status === 429 && /second|minute|burst|sparingly|spreading/i.test(e.message)) { await nap(AV_GAP * 3); return getJSON(url(fn)); } throw e; }
+  };
+  const softQ = fn => q(fn).catch(e => { if (e && e.status === 429 && !/second|minute|burst|sparingly|spreading/i.test(e.message)) throw e; return null; });
+  const ov = await q('OVERVIEW');
+  const inc = await q('INCOME_STATEMENT');
+  const gq = await softQ('GLOBAL_QUOTE'), bal = await softQ('BALANCE_SHEET');
+  let price = num(((gq || {})['Global Quote'] || {})['05. price']);
+  if (!pos(price) && pos(num(ov.MarketCapitalization)) && pos(num(ov.SharesOutstanding))) price = r1(num(ov.MarketCapitalization) / num(ov.SharesOutstanding) * 100) / 100;
+  const i = (inc && inc.annualReports) || [], bs = (bal && bal.annualReports) || [], b = bs[0] || {}, qi = (inc && inc.quarterlyReports) || [];
+  if (!price && !i.length) { const e = new Error('לא נמצאו נתונים לטיקר הזה'); e.noData = true; throw e; }
+  const debt = num(b.shortLongTermDebtTotal) != null ? M(b.shortLongTermDebtTotal) : M((num(b.longTermDebt) || 0) + (num(b.shortTermDebt) || 0));
+  const cashSt = num(b.cashAndShortTermInvestments);
+  const o = {
+    _sector: ov.Sector || '', _industry: ov.Industry || '',
+    biotech: /biotech|biological products/i.test(ov.Industry || '') ? 'yes' : 'no',
+    _hist: i.slice(0, 5).reverse().map(r => ({ y: fy(r), rev: M(r.totalRevenue), ni: M(r.netIncome) })),
+    name: ov.Name || t, price, shares: M(ov.SharesOutstanding), marketCap: M(ov.MarketCapitalization),
+    country: /^(USA|Canada)$/i.test(ov.Country || '') ? 'us' : 'other',
+    cash: cashSt != null ? M(cashSt) : M(b.cashAndCashEquivalentsAtCarryingValue), debt,
+    ...fromAnnual(i, 'totalRevenue', 'netIncome')
+  };
+  ttmFrom(qi, 'totalRevenue', 'netIncome', o);
+  o._analyst = normAnalyst({ sb: ov.AnalystRatingStrongBuy, b: ov.AnalystRatingBuy, h: ov.AnalystRatingHold, s: ov.AnalystRatingSell, ss: ov.AnalystRatingStrongSell, target: ov.AnalystTargetPrice, srcName: 'Alpha Vantage' });
+  o._facts = {
+    opInc: M((i[0] || {}).operatingIncome), niA: M((i[0] || {}).netIncome),
+    revs: i.slice(0, 5).map(r => M(r.totalRevenue)), nis: i.slice(0, 5).map(r => M(r.netIncome)),
+    gw0: M(b.goodwill), gw2: bs[2] ? M(bs[2].goodwill) : null, gwY: bs[2] ? fy(bs[2]) : null,
+    assets: M(b.totalAssets), equity: M(b.totalShareholderEquity),
+    divPS: num(ov.DividendPerShare), payout: num(ov.PayoutRatio), industry: ov.Industry || '',
+    qRev: qi.slice(0, 8).map(r => M(r.totalRevenue))
+  };
+  if (has(num(ov.PercentInsiders))) o.insiderPct = r1(num(ov.PercentInsiders));
+  const dil = dilutionFrom(bs.map(r => ({ r, sh: num(r.commonStockSharesOutstanding) })));
+  if (dil != null) { o.dilution = dil; noteEst(o, 'dilution', 'לפי מספר המניות במאזנים השנתיים'); }
+  try {
+    const ee = await softQ('EARNINGS_ESTIMATES');
+    const list = (ee && (ee.estimates || ee.annualEstimates)) || [];
+    const ests = list.filter(e => /fiscal year/i.test(e.horizon || 'fiscal year')).map(e => {
+      const eps = num(e.eps_estimate_average), rev = M(e.revenue_estimate_average);
+      return { year: effY(e.date || e.fiscalDateEnding, null), eps, rev, ni: has(eps) && pos(o.shares) ? eps * o.shares : null };
+    }).filter(e => e.year > 1990);
+    if (ests.length) {
+      applyEstimates(o, ests, o.revTTM, i[0] ? fy(i[0]) : Y);
+      if (ests.some(e => has(e.ni))) noteEst(o, 'ni1', 'רווח צפוי חושב מתחזית הרווח למניה כפול מספר המניות היום');
+    }
+  } catch (e) { /* תחזיות לא זמינות במסלול הזה */ }
+  return o;
+}
+
+/* ---------- מנוע הניתוח ---------- */
+function derive(d) {
+  const mcap = d.marketCap ?? (pos(d.price) && pos(d.shares) ? d.price * d.shares : null);
+  const shares = d.shares ?? (pos(mcap) && pos(d.price) ? mcap / d.price : null);
+  const g = d.revGrowth3y ?? d.revGrowth;
+  const f = [d.niTTM, d.ni1, d.ni2, d.ni3, d.ni4, d.ni5];
+  const e = [null, d.eps1, d.eps2, d.eps3, d.eps4, d.eps5];
+  let first = null;
+  if (pos(d.niTTM) && !(d.niRest < 0) && !(has(d.ni1) && d.ni1 <= 0)) first = 0;
+  else for (let i = 1; i <= 5; i++) if (pos(f[i])) { first = i; break; }
+  let last = null; for (let i = 5; i >= 1; i--) if (pos(f[i]) || pos(e[i])) { last = i; break; }
+  let need = d.niRest < 0 ? -d.niRest : 0, needKnown = true;
+  const until = first == null ? 6 : first;
+  for (let i = 1; i < until; i++) { if (!has(f[i])) { needKnown = false; continue; } if (f[i] < 0) need -= f[i]; }
+  return { mcap, shares, g, f, e, first, last, need, needKnown };
+}
+// בסיס הצמיחה: תחזית קדימה, מגמת שלוש השנים האחרונות, ומרחק ההכנסות מהשיא
+function growthBasis(d) {
+  const fwd = has(d.revGrowth3y) ? d.revGrowth3y : has(d.revGrowth) ? d.revGrowth : null;
+  const h = (HIST || []).filter(r => pos(r.rev) && isFinite(+r.y)).sort((a, b) => a.y - b.y);
+  let hist = null, gap = null, peakY = null, from = null, to = null;
+  if (h.length >= 2) {
+    const b = h[h.length - 1], a = h[Math.max(0, h.length - 4)], n = b.y - a.y;
+    if (n > 0) { hist = Math.round((Math.pow(b.rev / a.rev, 1 / n) - 1) * 1000) / 10; from = a.y; to = b.y; }
+    const pk = h.reduce((m, r) => r.rev > m.rev ? r : m, h[0]);
+    gap = Math.round((1 - b.rev / pk.rev) * 1000) / 10; peakY = pk.y;
+  }
+  return { fwd, hist, gap, peakY, from, to };
+}
+// חברת צמיחה רק כשהצמיחה נמשכת: גם בעבר וגם בתחזית, ולא חזרה מנקודת שפל
+function growthType(d) {
+  const G = growthBasis(d), T1 = T.growthClass, T2 = T.growthHist;
+  if (G.fwd == null && G.hist == null) return { t: null, G };
+  const f = v => Math.round(Math.abs(v)) + '%', fw = v => v < 0 ? `ירידה צפויה של ${f(v)} בשנה` : `צמיחה צפויה של ${f(v)} בשנה`;
+  if (G.gap != null && G.gap > T.reboundGap && (G.fwd == null || G.fwd >= T1))
+    return { t: 'value', G, why: `ההכנסות עדיין ${f(G.gap)} מתחת לשיא של ${G.peakY}, אז הצמיחה הצפויה היא התאוששות ולא צמיחה` };
+  if (G.fwd != null && G.hist != null) {
+    if (G.fwd >= T1 && G.hist >= T2) return { t: 'growth', G, why: `צמיחה צפויה של ${f(G.fwd)} בשנה, ו־${f(G.hist)} בשנה מ־${G.from} עד ${G.to}` };
+    if (G.fwd >= T1) return { t: 'value', G, why: `התחזית היא ${f(G.fwd)} בשנה, אבל מ־${G.from} עד ${G.to} ההכנסות ${G.hist < 0 ? `ירדו ${f(G.hist)}` : `צמחו רק ${f(G.hist)}`} בשנה` };
+    return { t: 'value', G, why: `${fw(G.fwd)}, מתחת ל־${T1}%` };
+  }
+  const v = G.fwd ?? G.hist;
+  return { t: v >= T1 ? 'growth' : 'value', G, why: (v < 0 ? `ירידה בהכנסות של ${f(v)} בשנה` : `צמיחת הכנסות של ${f(v)} בשנה`) + (G.fwd == null ? ' בשנים האחרונות' : ', בלי היסטוריה לבדוק אם היא נמשכת') };
+}
+function classify(d, x) {
+  if (d.productRevenue === 'no') { x.typeWhy = 'אין לה עדיין הכנסות ממוצר משלה'; return 'startup'; }
+  const r = growthType(d); x.typeWhy = r.why || ''; x.gb = r.G;
+  return r.t;
+}
+function riskLevel(type, q) {
+  const L = ['נמוך', 'בינוני', 'גבוה'];
+  let i = type === 'startup' ? 2 : type === 'growth' ? 1 : q.leader === 'yes' ? 0 : 1;
+  if (q.competence === 'no') i = Math.min(2, i + 1);
+  return L[i];
+}
+const HUR = { 'נמוך': 'hLow', 'בינוני': 'hMed', 'גבוה': 'hHigh' };
+const cagr = (r, n) => r <= -1 ? -1 : Math.pow(1 + r, 1 / n) - 1;
+
+function valuation(d, x, type, q, risk) {
+  const o = { steps: [] };
+  if (!type) return o;
+  const year = type === 'value' ? 2 : type === 'growth' ? (x.first == null ? null : Math.max(2, x.first)) : x.last;
+  o.year = year; o.yrs = year || 2;
+  if (type === 'growth') o.yearWhy = 'שנתיים קדימה, או שנת הרווח הראשונה אם היא מאוחרת יותר';
+  else if (type === 'startup') o.yearWhy = 'השנה הרחוקה ביותר בתחזית, כשהחברה כבר בוגרת יותר';
+  else o.yearWhy = 'שנתיים קדימה';
+  // מכפיל
+  let base = pos(d.sectorMult) ? d.sectorMult : type === 'startup' ? T.earlyMult : null, mult = base;
+  if (base != null) {
+    o.steps.push(pos(d.sectorMult) ? `מכפיל הסקטור: ${base}` : `מכפיל ברירת מחדל לחברה בשלב מוקדם: ${base}`);
+    if (type !== 'startup') {
+      const prem = [];
+      if (x.g != null && x.g >= T.growthPass) prem.push('צמיחה גבוהה');
+      if (q.pStrongBS === 'yes') prem.push('מאזן חזק מאוד');
+      if (q.pHighMargin === 'yes') prem.push('שולי רווח גבוהים');
+      if (prem.length) { mult = base * (1 + prem.length * T.prem / 100); o.steps.push(`תוספת של ${T.prem}% על כל יתרון: ${prem.join(', ')}`); }
+      if (mult > base * T.capX) { mult = base * T.capX; o.steps.push(`הוגבל למקסימום, פי ${T.capX} ממכפיל הסקטור`); }
+    }
+    if (d.country === 'other') { mult *= 1 - T.country / 100; o.steps.push(`הנחה של ${T.country}% לחברה מחוץ לארה״ב וקנדה`); }
+    mult = r1(mult);
+  }
+  o.mult = mult;
+  let eps = year != null ? x.e[year] : null, epsSrc = 'תחזית רווח למניה';
+  const ni = year != null ? x.f[year] : null;
+  if (eps == null && ni != null && pos(x.shares)) { eps = ni / (x.shares * Math.pow(1 + (d.dilution || 0) / 100, year)); epsSrc = `רווח נקי חלקי מספר המניות${d.dilution ? `, כולל גידול של ${d.dilution}% בשנה במספר המניות` : ''}`; }
+  o.eps = eps; o.epsSrc = epsSrc;
+  if (eps != null && eps <= 0) o.noProfit = true;
+  else if (eps != null && mult != null && pos(d.price)) { o.target = eps * mult; o.ret = o.target / d.price - 1; }
+  o.h = T[HUR[risk]] / 100;
+  o.annual = o.ret != null ? cagr(o.ret, o.yrs) : null;
+  o.pass = o.annual != null ? o.annual >= o.h : null;
+  o.fair = o.target != null ? o.target / Math.pow(1 + o.h, o.yrs) : null;
+  o.gap = o.fair != null && pos(d.price) ? d.price / o.fair - 1 : null;
+  return o;
+}
+
+const NA = { s: 'na', v: '—' };
+const SKIP = v => ({ s: 'skip', v });
+const ST = { pass: 'עובר', border: 'גבולי', fail: 'נכשל', na: 'חסר', info: 'מידע', skip: 'לא רלוונטי' };
+const CHECKS = [
+  { id: 'mcap', name: 'גודל החברה', types: 'vgs', must: 1, why: 'חברות קטנות מאוד נסחרות בדלילות, ויש עליהן פחות מידע אמין.', thr: () => `שווי שוק מעל ${T.minMcap} מיליון $`,
+    run: c => c.x.mcap == null ? NA : { v: mil(c.x.mcap), s: c.x.mcap >= T.minMcap ? 'pass' : 'fail' } },
+  { id: 'price', name: 'מחיר המניה', types: 'vgs', why: 'מניות במחיר נמוך מאוד הן לרוב חברות קטנות או במצוקה.', thr: () => `מעל ${T.priceMin} $`,
+    run: c => !has(c.d.price) ? NA : { v: money(c.d.price), s: c.d.price >= T.priceMin ? 'pass' : 'border' } },
+  { id: 'insider', name: 'ריכוז השליטה', types: 'vgs', why: 'כשבעלי עניין מחזיקים כמעט הכל, לבעלי מניות קטנים אין השפעה, והמניה דלה במסחר.', thr: () => `בעלי עניין מחזיקים פחות מ־${T.insiderHigh}%`,
+    run: c => !has(c.d.insiderPct) ? NA : { v: c.d.insiderPct + '%', s: c.d.insiderPct < T.insiderHigh ? 'pass' : 'border' } },
+  { id: 'decline', name: 'הרווח בשנה הבאה', types: 'vg', red: 1, why: 'אם הרווח צפוי לרדת, המכפיל הנוכחי נראה זול יותר ממה שהוא באמת.', thr: () => 'לא צפוי לרדת',
+    run: c => { const d = c.d; if (has(d.niTTM) && d.niTTM <= 0) return SKIP('מפסידה כיום'); if (!pos(d.niTTM) || !has(d.ni1)) return NA; return { v: `${mil(d.ni1)} מול ${mil(d.niTTM)}`, s: d.ni1 >= d.niTTM ? 'pass' : 'fail' }; } },
+  { id: 'stable', name: 'העסק לא נשחק', types: 'v', why: 'הכנסות ורווח שנמוכים בהרבה מהשיא יכולים להעיד על עסק שמאבד את מקומו.', thr: () => `הכנסות ורווח לא יותר מ־${T.stableTol}% מתחת לשיא`,
+    run: c => { const d = c.d; if (!pos(d.revPeak) || !pos(d.niPeak) || !has(d.revTTM) || !has(d.niTTM)) return NA; const a = d.revTTM / d.revPeak, b = d.niTTM / d.niPeak; return { v: `הכנסות ${pct(a, 0)}, רווח ${pct(b, 0)} מהשיא`, s: Math.min(a, b) >= 1 - T.stableTol / 100 ? 'pass' : 'border' }; } },
+  { id: 'pyears', name: 'רווחיות לאורך זמן', types: 'v', why: 'רווחיות רצופה מראה שהעסק עמיד גם בשנים קשות.', thr: () => `${T.pyPass} שנים ומעלה. מתחת ל־${T.pyBorder} נכשל`,
+    run: c => { if (has(c.d.niTTM) && c.d.niTTM <= 0) return { v: 'מפסידה', s: 'fail' }; if (!has(c.d.profitYears)) return NA; const p = c.d.profitYears; return { v: String(p), s: p >= T.pyPass ? 'pass' : p >= T.pyBorder ? 'border' : 'fail' }; } },
+  { id: 'lev', name: 'חוב', types: 'vg', must: 1, why: 'חוב גבוה מול הרווח מגדיל את הסיכון לפשיטת רגל או להנפקה בתנאים גרועים.', thr: () => `חוב פחות מזומן עד פי ${T.levPass} מהרווח השנתי. עד פי ${T.levBorder} גבולי`,
+    run: c => { const d = c.d; if (!has(d.debt) || !has(d.cash)) return NA; const net = d.debt - d.cash; if (net <= 0) return { v: 'יותר מזומן מחוב', s: 'pass' }; if (c.type === 'growth' && !pos(d.niTTM)) return SKIP('נבדק לפי המזומן עד הרווח'); if (!pos(d.niTTM)) return { v: 'חוב בלי רווח', s: 'fail' }; const r = net / d.niTTM; return { v: `פי ${r.toFixed(1)}`, s: r <= T.levPass ? 'pass' : r <= T.levBorder ? 'border' : 'fail' }; } },
+  { id: 'growth', name: 'קצב צמיחה', types: 'g', must: 1, why: 'הערכת השווי של חברת צמיחה נשענת על כך שהצמיחה תימשך.', thr: () => `${T.growthPass}% ומעלה. מ־${T.growthClass}% גבולי`,
+    run: c => c.x.g == null ? NA : { v: c.x.g + '%', s: c.x.g >= T.growthPass ? 'pass' : c.x.g >= T.growthClass ? 'border' : 'fail' } },
+  { id: 'first', name: 'מתי החברה תרוויח', types: 'g', red: 1, why: 'ככל שהרווח הראשון רחוק יותר, התחזית פחות אמינה.', thr: () => `תוך ${T.fpPass} שנים. שנה נוספת גבולי`,
+    run: c => { const f = c.x.first; if (f == null) return c.x.f.slice(1).some(has) ? { v: 'אין רווח בתחזית', s: 'fail' } : NA; return { v: f === 0 ? 'כבר רווחית' : String(Y + f), s: f <= T.fpPass ? 'pass' : f <= T.fpPass + 1 ? 'border' : 'fail' }; } },
+  { id: 'runway', name: 'מזומן עד הרווח', types: 'gs', must: 1, why: 'חברה שנגמר לה הכסף לפני שהיא מרוויחה נאלצת להנפיק מניות במחיר נמוך.', thr: () => `מזומן פי ${T.runPass} מסך ההפסדים הצפויים עד הרווח. פי 1 גבולי`,
+    run: c => { if (!has(c.d.cash)) return NA; if (c.x.need <= 0) return c.x.first == null && !c.x.needKnown ? NA : { v: 'אין הפסדים צפויים', s: 'pass' }; const r = c.d.cash / c.x.need; return { v: `${mil(c.d.cash)} מול ${mil(c.x.need)}`, s: c.x.first == null ? 'fail' : r >= T.runPass ? 'pass' : r >= 1 ? 'border' : 'fail' }; } },
+  { id: 'narrow', name: 'ההפסדים מצטמצמים', types: 'g', red: 1, why: 'הפסד שלא קטן משנה לשנה מראה שהעסק עוד לא מצא דרך להרוויח.', thr: () => 'כל שנה הפסד קטן יותר, עד רווח',
+    run: c => { const s = c.x.f; if (!has(s[0])) return NA; if (s[0] >= 0) return SKIP('לא מפסידה'); let ok = true, n = 0; for (let i = 1; i <= 5 && has(s[i]); i++) { n++; if (s[i] <= s[i - 1]) { ok = false; break; } if (s[i] > 0) break; } return n ? { v: ok ? 'מצטמצמים' : 'לא מצטמצמים', s: ok ? 'pass' : 'fail' } : NA; } },
+  { id: 'margin', name: 'שולי רווח צפויים', types: 'g', info: 1, why: 'שוליים נמוכים מאוד לעומת הסקטור מעידים שהתחזית אולי אופטימית.', thr: () => 'להשוות למתחרים',
+    run: c => pos(c.d.rev2) && has(c.d.ni2) ? { v: pct(c.d.ni2 / c.d.rev2), s: 'info' } : NA },
+  { id: 'sprofit', name: 'רווח בתחזית', types: 's', must: 1, why: 'בלי רווח צפוי אין על מה לבסס הערכת שווי.', thr: () => 'יש שנה רווחית בתחזית ל־5 שנים',
+    run: c => c.x.last != null ? { v: String(Y + (c.x.first || c.x.last)), s: 'pass' } : c.x.f.slice(1).some(has) ? { v: 'אין', s: 'fail' } : NA },
+  { id: 'floor', name: 'כמה מהמחיר מגובה במזומן', types: 's', when: c => c.d.biotech === 'yes', why: 'בביוטק, אם הניסוי נכשל, המזומן הוא מה שנשאר. ככל שהפער קטן, הסיכון קטן.', thr: () => `המחיר גבוה ממזומן נטו למניה בעד ${T.floorPass}%. מעל ${T.floorBorder}% נכשל`,
+    run: c => { const d = c.d; if (!pos(d.price) || !has(d.cash) || !has(d.debt) || !pos(c.x.shares)) return NA; const nc = (d.cash - d.debt) / c.x.shares, v = (d.price - nc) / d.price * 100; return { v: v.toFixed(0) + '%', s: v <= T.floorPass ? 'pass' : v < T.floorBorder ? 'border' : 'fail' }; } },
+  { id: 'ret', name: 'תשואה צפויה מול הנדרש', types: 'vgs', must: 1, why: 'זו השאלה המרכזית: האם המחיר היום מתגמל מספיק על הסיכון.', thr: c => `${pct(c.val.h, 0)} לשנה. עד ${T.watch}% מעל השווי ההוגן: מעקב`,
+    run: c => { const v = c.val; if (v.noProfit) return { v: `אין רווח צפוי ב־${Y + v.yrs}`, s: 'fail' }; if (v.annual == null) return NA; return { v: `${pct(v.annual)} לשנה`, s: v.pass ? 'pass' : v.gap != null && v.gap <= T.watch / 100 ? 'border' : 'fail' }; } }
+];
+
+function analyze(d, q, S) {
+  const x = derive(d);
+  const auto = classify(d, x);
+  const type = S.typeSel === 'auto' ? auto : S.typeSel;
+  const risk = type ? riskLevel(type, q) : null;
+  const val = valuation(d, x, type, q, risk);
+  const res = { d, x, q, S, type, auto, risk, val, rows: [], qrows: [] };
+  if (!type) return res;
+  const c = { d, x, q, val, type };
+  const tc = TCODE[type];
+  for (const k of CHECKS) {
+    if (!k.types.includes(tc) || (k.when && !k.when(c))) continue;
+    let r; try { r = k.run(c); } catch (e) { r = NA; }
+    res.rows.push({ id: k.id, name: k.name, v: r.v, s: r.s, must: !!k.must, red: !!k.red, bonus: !!k.bonus, info: !!k.info, thr: k.thr(c), why: k.why });
+  }
+  for (const qq of CONFIG.questions) {
+    if (qq.prem || !qq.types.includes(tc)) continue;
+    const a = q[qq.id] || 'unk';
+    const aw = a !== 'unk' && S.qwhy && S.qwhy[qq.id];
+    res.qrows.push({ id: qq.id, light: !!(S.light && S.light.includes(qq.id)), name: qq.text, v: (a === 'yes' ? 'כן' : a === 'no' ? 'לא' : 'לא ידוע') + (aw ? ' (מוערך)' : ''), s: a === 'yes' ? 'pass' : a === 'no' ? (qq.bonus ? 'na' : qq.must || qq.red ? 'fail' : 'border') : 'na', must: !!qq.must, red: !!qq.red, bonus: !!qq.bonus, why: aw ? `מוערך אוטומטית: ${aw}` : qq.why });
+  }
+  const all = res.rows.concat(res.qrows);
+  let got = 0, max = 0;
+  const isQ = new Set(res.qrows);
+  for (const r of all) {
+    if (S.ignoreUnk && isQ.has(r) && r.s === 'na' && (r.must || r.red)) { const w = r.must ? CONFIG.weights.must : CONFIG.weights.normal; max += w; got += w * (r.light ? 0.75 : 0.5); continue; }
+    if (r.info || r.s === 'na' || r.s === 'skip') continue;
+    const w = r.must ? CONFIG.weights.must : r.bonus ? CONFIG.weights.bonus : CONFIG.weights.normal;
+    max += w; got += w * (r.s === 'pass' ? 1 : r.s === 'border' ? 0.5 : 0);
+  }
+  res.score = max ? Math.round(got / max * 100) : null;
+  const why = [];
+  const mustFail = all.filter(r => r.must && r.s === 'fail');
+  const otherFail = all.filter(r => !r.must && r.s === 'fail');
+  const open = all.filter(r => (r.must || r.red) && r.s === 'na' && !(S.ignoreUnk && res.qrows.includes(r)));
+  res.unasked = S.ignoreUnk ? res.qrows.filter(r => r.s === 'na' && !r.bonus).length : 0;
+  const retRow = res.rows.find(r => r.id === 'ret');
+  if (mustFail.length) {
+    res.verdict = { v: 'פסילה', c: 'v-out' };
+    const onlyPrice = mustFail.length === 1 && mustFail[0] === retRow && !val.noProfit;
+    res.lead = onlyPrice ? 'העסק עבר את הבדיקות, אבל המחיר גבוה מדי ביחס לשווי.' : 'החברה נכשלה בבדיקה חיונית.';
+    mustFail.forEach(r => why.push(`${r.name}: ${r.v}`));
+  } else if (otherFail.length || open.length) {
+    res.verdict = { v: 'ניתוח מעמיק', c: 'v-deep' };
+    res.lead = 'אין סיבה לפסול, אבל יש סימני שאלה שכדאי לבדוק לפני החלטה.';
+    otherFail.forEach(r => why.push(`סימן אזהרה: ${r.name}`));
+    if (open.length) why.push(`עוד לא נבדק (${open.length}): ${open.slice(0, 3).map(r => r.name).join('; ')}${open.length > 3 ? `, ועוד ${open.length - 3} בטבלת הבדיקות` : ''}`);
+  } else if (retRow && retRow.s === 'border') {
+    res.verdict = { v: 'מעקב', c: 'v-watch' };
+    res.lead = `העסק עבר את הבדיקות, אבל המחיר מעט מעל השווי ההוגן. מחיר של ${money(val.fair)} ומטה יעמוד בתשואה הנדרשת.`;
+  } else {
+    res.verdict = { v: 'קנייה', c: 'v-buy' };
+    res.lead = 'העסק עבר את הבדיקות, והתשואה הצפויה גבוהה מהנדרשת לרמת הסיכון.';
+  }
+  // שאלות חשובות שלא נענו: המסקנה לא עולה על מעקב
+  res.unknownKey = S.ignoreUnk ? res.qrows.filter(r => (r.must || r.red) && r.s === 'na' && !r.light).length : 0;
+  res.lightOpen = S.ignoreUnk ? res.qrows.filter(r => r.s === 'na' && r.light && !r.bonus).map(r => r.name) : [];
+  if (res.unknownKey && res.verdict.v === 'קנייה') {
+    res.verdict = { v: 'מעקב', c: 'v-watch' };
+    res.lead = `המספרים נראים טוב, אבל ${res.unknownKey} שאלות חשובות על העסק לא נבדקו. כדאי לענות עליהן לפני החלטה.`;
+  }
+  res.why = why;
+  res.strengths = all.filter(r => r.s === 'pass' && !r.info).sort((a, b) => (b.must - a.must)).slice(0, 6);
+  res.risks = all.filter(r => r.s === 'border' || (r.s === 'fail' && !r.must && !r.red));
+  res.reds = all.filter(r => r.s === 'fail' && (r.must || r.red));
+  return res;
+}
+function conservative(d) {
+  const c = { ...d }, h = T.haircut / 100;
+  for (const k of ['niRest', 'ni1', 'ni2', 'ni3', 'ni4', 'ni5', 'eps1', 'eps2', 'eps3', 'eps4', 'eps5', 'rev2']) if (has(c[k])) c[k] = c[k] > 0 ? c[k] * (1 - h) : c[k] * (1 + h);
+  return c;
+}
+
+/* ---------- גרפים ---------- */
+const big = v => v == null || !isFinite(v) ? '—' : Math.abs(v) >= 1000 ? (v < 0 ? '-' : '') + '$' + (Math.abs(v) / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1) + 'B' : (v < 0 ? '-' : '') + '$' + Math.abs(v).toFixed(0) + 'M';
+function hbars(items, fmt) {
+  const ok = items.filter(i => has(i.v));
+  if (!ok.length) return '<p class="small">אין מספיק נתונים.</p>';
+  const mx = Math.max(...ok.map(i => Math.abs(i.v))) || 1;
+  return items.map(i => `<div class="hb ${i.c || ''}"><span>${esc(i.l)}</span><span class="tr"><i style="width:${has(i.v) ? Math.max(2, Math.abs(i.v) / mx * 100).toFixed(1) : 0}%"></i></span><span class="v num">${esc(has(i.v) ? fmt(i.v) : '—')}</span></div>`).join('');
+}
+function ringSVG(score) {
+  const r = 26, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, score || 0));
+  return `<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}" fill="none" stroke-width="7" style="stroke:color-mix(in srgb,var(--mute) 18%,transparent)"/><circle cx="32" cy="32" r="${r}" fill="none" stroke-width="7" stroke-linecap="round" transform="rotate(-90 32 32)" stroke-dasharray="${(c * p / 100).toFixed(1)} ${c.toFixed(1)}" style="stroke:var(--blue)"/></svg>`;
+}
+function trendData(d) {
+  const rows = [];
+  if (HIST && HIST.length) for (const h of HIST) rows.push({ y: String(h.y), rev: h.rev, ni: h.ni });
+  else if (has(d.revTTM) || has(d.niTTM)) rows.push({ y: 'שנה אחרונה', rev: d.revTTM, ni: d.niTTM });
+  const lastY = HIST && HIST.length ? HIST[HIST.length - 1].y : Y;
+  for (let i = 1; i <= 5; i++) {
+    const yy = Y + i; if (yy <= lastY) continue;
+    const ni = d['ni' + i], rev = i === 2 ? d.rev2 : null;
+    if (has(ni) || has(rev)) rows.push({ y: String(yy), rev, ni, f: true });
+  }
+  return rows;
+}
+function colsSVG(rows) {
+  const W = 340, H = 190, top = 18, bot = 26, n = rows.length;
+  const vals = rows.flatMap(r => [r.rev, r.ni]).filter(has);
+  if (!n || !vals.length) return '';
+  const mx = Math.max(0, ...vals), mn = Math.min(0, ...vals), span = (mx - mn) || 1;
+  const y0 = top + (mx / span) * (H - top - bot), sc = (H - top - bot) / span;
+  const gw = W / n, bw = Math.min(22, gw / 3);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="הכנסות ורווח לפי שנים"><line x1="0" x2="${W}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" style="stroke:var(--line)"/>`;
+  rows.forEach((r, i) => {
+    const cx = gw * i + gw / 2;
+    [['rev', -bw / 2 - 2, 'var(--blue)'], ['ni', bw / 2 + 2, 'var(--pass)']].forEach(([k, dx, col]) => {
+      const v = r[k]; if (!has(v)) return;
+      const h = Math.max(1, Math.abs(v) * sc), x = cx + dx - bw / 2, y = v >= 0 ? y0 - h : y0;
+      const fill = k === 'ni' && v < 0 ? 'var(--fail)' : col;
+      s += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" style="fill:${fill};opacity:${r.f ? .45 : 1}"><title>${esc(r.y)} ${k === 'rev' ? 'הכנסות' : 'רווח'}: ${esc(big(v))}</title></rect>`;
+      if (n <= 6) s += `<text x="${(cx + dx).toFixed(1)}" y="${(v >= 0 ? y - 4 : y + h + 11).toFixed(1)}" text-anchor="middle">${esc(big(v))}</text>`;
+    });
+    s += `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(r.y)}${r.f ? '*' : ''}</text>`;
+  });
+  return s + '</svg>';
+}
+function chartsHTML(res, other) {
+  const d = res.d, v = res.val, ov = other.val;
+  const priceC = hbars([
+    { l: 'מחיר היום', v: d.price, c: 'alt' },
+    { l: 'שווי הוגן היום', v: v.fair, c: has(v.fair) && has(d.price) ? (v.fair >= d.price ? 'ok' : 'bad') : '' },
+    { l: `מחיר יעד ל־${Y + (v.yrs || 2)}`, v: v.target }
+  ], x => money(x));
+  const retC = hbars([
+    { l: 'תשואה צפויה', v: has(v.annual) ? v.annual * 100 : null, c: v.pass == null ? '' : v.pass ? 'ok' : 'bad' },
+    { l: `תחזית חלשה ב־${T.haircut}%`, v: has(ov.annual) ? ov.annual * 100 : null, c: ov.pass == null ? 'mid' : ov.pass ? 'ok' : 'bad' },
+    { l: 'תשואה נדרשת', v: has(v.h) ? v.h * 100 : null, c: 'alt' }
+  ], x => x.toFixed(1) + '%');
+  const tr = trendData(d), svg = colsSVG(tr);
+  const all = res.rows.concat(res.qrows).filter(r => !r.info && r.s !== 'skip');
+  const cnt = { pass: 0, border: 0, fail: 0, na: 0 };
+  for (const r of all) cnt[r.s in cnt ? r.s : 'na']++;
+  const tot = all.length || 1;
+  const seg = (k, col) => cnt[k] ? `<i style="width:${(cnt[k] / tot * 100).toFixed(1)}%;background:${col}"></i>` : '';
+  const ck = res.rows.filter(r => !r.info && r.s !== 'skip').map(r => `<li><span class="dot d-${r.s}"></span><span>${esc(r.name)}</span><span class="val num">${esc(String(r.v ?? '—'))}${r.thr ? ` · ${esc(r.thr)}` : ''}</span></li>`).join('');
+  return `<div class="charts">
+    <div class="chart"><h3>מחיר מול שווי</h3>${priceC}<p class="cap">אם השווי ההוגן גבוה מהמחיר, המניה מניבה את התשואה הנדרשת.</p></div>
+    <div class="chart"><h3>תשואה שנתית</h3>${retC}</div>
+    ${svg ? `<div class="chart cols"><h3>הכנסות ורווח לאורך השנים</h3><div class="legend"><span><i style="background:var(--blue)"></i>הכנסות</span><span><i style="background:var(--pass)"></i>רווח נקי</span><span><i style="background:var(--fail)"></i>הפסד</span></div>${svg}<p class="cap">בדולרים. עמודות בהירות עם כוכבית הן תחזית אנליסטים.</p></div>` : ''}
+    <div class="chart"><h3>מצב הבדיקות</h3><div class="stbar" role="img" aria-label="${cnt.pass} עברו, ${cnt.border} גבוליות, ${cnt.fail} נכשלו, ${cnt.na} לא נבדקו">${seg('pass', 'var(--pass)')}${seg('border', 'var(--border)')}${seg('fail', 'var(--fail)')}${seg('na', 'color-mix(in srgb,var(--mute) 35%,transparent)')}</div>
+      <div class="legend" style="margin-top:8px"><span><i style="background:var(--pass)"></i>עברו ${cnt.pass}</span><span><i style="background:var(--border)"></i>גבולי ${cnt.border}</span><span><i style="background:var(--fail)"></i>נכשלו ${cnt.fail}</span><span><i style="background:color-mix(in srgb,var(--mute) 35%,transparent)"></i>לא נבדק ${cnt.na}</span></div>
+      <ul class="ckl">${ck}</ul></div>
+  </div>`;
+}
+
+/* ---------- תצוגה ---------- */
+const AN_HE = { sbuy: 'קנייה חזקה', buy: 'קנייה', hold: 'החזקה', sell: 'מכירה', ssell: 'מכירה חזקה' };
+const AN_CLS = { sbuy: 'v-buy', buy: 'v-buy', hold: 'v-watch', sell: 'v-out', ssell: 'v-out' };
+function anSummary(a) {
+  const p = [];
+  if (a.cons) p.push(AN_HE[a.cons]);
+  if (a.n) p.push(`${a.n} אנליסטים`);
+  if (a.target) p.push(`מחיר יעד ממוצע ${money(a.target)}`);
+  return p.join(', ');
+}
+function analystHTML(d) {
+  const a = ANALYST; if (!a) return '';
+  const up = a.target && pos(d.price) ? a.target / d.price - 1 : null;
+  const segs = [['sbuy', 'var(--pass)'], ['buy', 'color-mix(in srgb,var(--pass) 60%,transparent)'], ['hold', 'color-mix(in srgb,var(--mute) 45%,transparent)'], ['sell', 'color-mix(in srgb,var(--fail) 60%,transparent)'], ['ssell', 'var(--fail)']];
+  const tot = a.counts.reduce((t, v) => t + v, 0);
+  const bar = tot ? `<div class="an-bar" role="img" aria-label="${esc(segs.map(([k], i) => `${AN_HE[k]} ${a.counts[i]}`).join(', '))}">${segs.map(([k, c], i) => a.counts[i] ? `<i style="flex:${a.counts[i]};background:${c}"></i>` : '').join('')}</div>
+    <div class="an-leg">${segs.map(([k], i) => a.counts[i] ? `<span>${AN_HE[k]} ${a.counts[i]}</span>` : '').join('')}</div>` : '';
+  const tgt = a.target ? `<div class="an-t"><div><span>מחיר יעד ממוצע</span><b>${money(a.target)}</b></div>${up != null ? `<div><span>מול המחיר היום</span><b class="${up >= 0 ? 's-pass' : 's-fail'}">${up >= 0 ? '+' : ''}${pct(up)}</b></div>` : ''}${a.low && a.high ? `<div><span>טווח היעדים</span><b>${money(a.low)} עד ${money(a.high)}</b></div>` : ''}</div>` : '';
+  const who = a.srcName || (a.src ? (() => { try { return new URL(a.src).hostname.replace(/^www\./, ''); } catch (e) { return ''; } })() : '');
+  return `<section class="analysts">
+    <div class="an-head"><h3>המלצות אנליסטים</h3>${a.cons ? `<span class="verdict ${AN_CLS[a.cons]}">${AN_HE[a.cons]}</span>` : ''}</div>
+    ${bar}${tgt}
+    <p class="small">${a.n ? `לפי ${a.n} אנליסטים. ` : ''}זו דעת האנליסטים בוול סטריט, והיא לא חלק מהמסקנה של האתר.${who ? ` מקור: ${esc(who)}${a.date ? `, ${esc(a.date)}` : ''}.` : ''}</p>
+  </section>`;
+}
+function render(res, other) {
+  const d = res.d, v = res.val;
+  $('typeLine').textContent = res.auto ? `לפי הנתונים זו ${TYPES[res.auto]}${res.x.typeWhy ? `: ${res.x.typeWhy}` : ''}.` : 'כדי לזהות את סוג החברה צריך צמיחת הכנסות, או לסמן שאין לה הכנסות ממוצר משלה.';
+  if (!res.type) {
+    $('report').innerHTML = `<p class="empty">${AUTO.on ? 'לא נמצאו מספיק נתונים כדי לנתח. אפשר להשלים אותם בעריכה, למטה.' : 'כתבו למעלה שם של חברה, והניתוח יופיע כאן.'}</p>`;
+    $('dock').classList.remove('on'); return;
+  }
+  const title = d.name || d.ticker || 'החברה';
+  const li = r => `<li${r.s === 'fail' ? ' class="red"' : ''}>${esc(r.name)}: ${N(r.v)}</li>`;
+  const ov = other.val, consName = res.S.scen === 'cons' ? 'בתחזיות האנליסטים כמו שהן' : `אם התחזיות יתבדו ב־${T.haircut}%`;
+  const calc = [
+    v.year != null ? `שנת היעד: ${Y + v.year} (${esc(v.yearWhy)})` : 'לא נמצאה שנה רווחית בתחזית',
+    v.eps != null ? `רווח צפוי למניה ב־${Y + v.year}: <b>${money(v.eps)}</b> (${esc(v.epsSrc)})` : null,
+    ...v.steps.map(esc),
+    v.mult != null ? `מכפיל סופי: <b>${v.mult}</b>` : 'חסר מכפיל סקטור',
+    v.target != null ? `מחיר יעד ל־${Y + v.yrs}: רווח למניה כפול מכפיל = <b>${money(v.target)}</b>, תשואה כוללת ${pct(v.ret)}` : null,
+    v.annual != null ? `תשואה שנתית בריבית דריבית: <b>${pct(v.annual)}</b>` : null,
+    v.h != null ? `תשואה נדרשת לרמת סיכון ${res.risk}: ${pct(v.h, 0)} לשנה` : null,
+    v.fair != null ? `שווי הוגן היום: <b>${money(v.fair)}</b>. זה המחיר הגבוה ביותר שבו המניה עדיין מניבה את התשואה הנדרשת` : null
+  ].filter(Boolean);
+  const row = r => `<tr><td>${esc(r.name)}<div class="ex">${esc(r.why || '')}${r.must ? ' · חובה' : r.red ? ' · כישלון הוא סימן אזהרה' : ''}</div></td><td>${N(r.v)}</td><td>${esc(r.thr || '')}</td><td class="st s-${r.s}">${r.bonus && r.s === 'na' ? 'זכות' : ST[r.s]}</td></tr>`;
+  const notes = [];
+  if (AUTO.on) notes.push('הנתונים נאספו אוטומטית ועלולים לכלול טעויות. המקורות מופיעים למעלה, ואפשר לתקן כל מספר בעריכה.');
+  if (res.unknownKey) notes.push(`${res.unasked} שאלות על העסק לא נענו, ו־${res.unknownKey} מהן חשובות. בלי תשובות עליהן המסקנה לא תהיה יותר מ״מעקב״, והציון מחשב אותן כתשובה באמצע. אפשר לענות עליהן בעריכה.`);
+  else if (res.unasked && !(res.lightOpen && res.lightOpen.length)) notes.push(`${res.unasked} שאלות על העסק לא נענו. אף אחת מהן לא חיונית, אבל אפשר לענות עליהן בעריכה.`);
+  if (res.lightOpen && res.lightOpen.length) notes.push(`על ${res.lightOpen.length} שאלות אין נתונים שעונים עליהן, ולכן הן נשארו לבדיקה שלכם ומשפיעות על הציון רק מעט: ${res.lightOpen.join('; ')}.`);
+  $('report').innerHTML = `
+    <div class="hero">
+      <div><h2>${esc(title)}</h2><div class="tick">${d.ticker ? esc(d.ticker) + ' · ' : ''}${TYPES[res.type]} · סיכון ${res.risk} · מחיר ${N(money(d.price))}</div></div>
+      <div class="verdict ${res.verdict.c}">${esc(res.verdict.v)}</div>
+    </div>
+    <p class="lead">${esc(res.lead)}</p>
+    ${res.why.length ? `<ul class="why small" style="margin-top:6px">${res.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+    <div class="kpis">
+      <div class="kpi"><span>תשואה צפויה לשנה</span><b class="${v.pass == null ? '' : v.pass ? 's-pass' : 's-fail'}">${N(pct(v.annual))}</b><span>נדרש: ${N(pct(v.h, 0))} לשנה</span></div>
+      <div class="kpi"><span>שווי הוגן היום</span><b>${N(money(v.fair))}</b><span>מול מחיר ${N(money(d.price))}</span></div>
+      <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div><span>מתוך 100. המסקנה לא נקבעת לפי הציון</span></div>
+    </div>
+    ${analystHTML(d)}
+    <p class="cons">${consName}: תשואה של ${N(pct(ov.annual))} לשנה, ${ov.pass == null ? 'אין מספיק נתונים' : ov.pass ? 'עדיין מעל הנדרש' : 'מתחת לנדרש'}.</p>
+    ${notes.map(t => `<p class="note">${esc(t)}</p>`).join('')}
+    ${chartsHTML(res, other)}
+    <details class="more" open><summary>מה עושים עכשיו</summary><div class="in"><div class="plan">
+      <div><b>מחיר כניסה</b>עד ${N(money(v.fair))}. מעל זה התשואה הצפויה נמוכה מהנדרש</div>
+      <div><b>גודל פוזיציה</b>רמת סיכון ${res.risk}: עד ${CONFIG.caps[res.risk]}% מהתיק</div>
+      <div><b>מעקב</b>מעדכנים את המספרים בכל דוח רבעוני ובודקים שוב</div>
+      <div><b>מתי לשקול מכירה</b>כשהמחיר עולה הרבה מעל השווי ההוגן, או כשהסיבה לקנייה כבר לא נכונה</div>
+    </div></div></details>
+    <details class="more"><summary>חוזקות וסיכונים</summary><div class="in"><div class="lists">
+      <div><h3>חוזקות</h3>${res.strengths.length ? `<ul>${res.strengths.map(li).join('')}</ul>` : '<p class="small">אין עדיין.</p>'}</div>
+      <div><h3>סיכונים וסימני אזהרה</h3>${res.reds.length || res.risks.length ? `<ul>${res.reds.map(li).join('')}${res.risks.map(r => `<li>${esc(r.name)}: ${N(r.v)}${r.s === 'border' ? ' (גבולי)' : ''}</li>`).join('')}</ul>` : '<p class="small">לא נמצאו.</p>'}</div>
+    </div></div></details>
+    <details class="more"><summary>איך חושב השווי</summary><div class="in"><ul class="calc">${calc.map(x => `<li>${x}</li>`).join('')}</ul></div></details>
+    <details class="more"><summary>כל הבדיקות בטבלה (${res.rows.length + res.qrows.length})</summary><div class="in">
+      <div class="scroll"><table class="stack"><thead><tr><th>בדיקה</th><th>ערך</th><th>סף</th><th>מצב</th></tr></thead><tbody>${res.rows.map(row).join('')}</tbody></table></div>
+      <h3 style="font-size:16px;margin:16px 0 4px">שאלות על העסק</h3>
+      <div class="scroll"><table class="stack"><thead><tr><th>שאלה</th><th>תשובה</th><th>סף</th><th>מצב</th></tr></thead><tbody>${res.qrows.map(row).join('')}</tbody></table></div>
+    </div></details>
+    <div class="actions"><button type="button" id="copyRep">העתקת הדוח כטקסט</button></div>
+    <div class="msg" id="copyMsg" role="status"></div>
+    <p class="disc">כלי עזר לניתוח, לא ייעוץ השקעות. התוצאה טובה רק כמו הנתונים.</p>`;
+  $('copyRep').addEventListener('click', () => copy(reportText(res, other), $('copyMsg')));
+  $('dockV').className = 'verdict ' + res.verdict.c; $('dockV').textContent = res.verdict.v;
+  $('dockT').innerHTML = `${esc(title)} · תשואה ${N(pct(v.annual))} לשנה`;
+  $('dock').classList.add('on');
+}
+function reportText(res, other) {
+  const d = res.d, v = res.val, L = [];
+  L.push(`${d.name || d.ticker || 'חברה'}${d.ticker && d.name ? ` (${d.ticker})` : ''}: ${res.verdict.v}`);
+  L.push(`${TYPES[res.type]} | סיכון ${res.risk}`, res.lead);
+  res.why.forEach(w => L.push(`- ${w}`));
+  if (res.unasked) L.push(`${res.unasked} שאלות על העסק לא נענו${res.unknownKey ? `, ${res.unknownKey} מהן חשובות ויש להן נתונים, ולכן המסקנה לא עולה על מעקב` : ''}.`);
+  if (res.lightOpen && res.lightOpen.length) L.push(`לבדוק בעצמכם: ${res.lightOpen.join('; ')}.`);
+  if (AUTO.on) L.push('הנתונים נאספו אוטומטית ועלולים לכלול טעויות.');
+  L.push('', `מחיר: ${money(d.price)} | מחיר יעד ל־${Y + (v.yrs || 2)}: ${money(v.target)} | שווי הוגן היום: ${money(v.fair)}`);
+  L.push(`תשואה צפויה לשנה: ${pct(v.annual)}, מול ${pct(v.h, 0)} נדרש`);
+  L.push(`אם התחזיות יתבדו ב־${T.haircut}%: ${pct(other.val.annual)} לשנה`);
+  L.push(`ציון: ${res.score ?? '—'} מתוך 100`);
+  if (ANALYST) L.push(`אנליסטים: ${anSummary(ANALYST)}. זו דעתם, לא חלק מהמסקנה.`);
+  L.push('', 'חישוב:', ...v.steps.map(s => `- ${s}`), `- מכפיל סופי: ${v.mult ?? '—'}`);
+  L.push('', 'בדיקות:', ...res.rows.map(r => `- ${r.name}: ${r.v} (${ST[r.s]})`));
+  L.push('', 'שאלות:', ...res.qrows.map(r => `- ${r.name}: ${r.v}`));
+  L.push('', `גודל פוזיציה: עד ${CONFIG.caps[res.risk]}% מהתיק. מחיר כניסה: עד ${money(v.fair)}.`);
+  L.push('', 'נוצר במנתח המניות. כלי עזר לניתוח, לא ייעוץ השקעות.');
+  return L.join('\n');
+}
+async function copy(text, el) {
+  try { await navigator.clipboard.writeText(text); el.className = 'msg ok'; el.textContent = 'הועתק'; }
+  catch (e) { el.className = 'msg bad'; el.textContent = 'הדפדפן חסם את ההעתקה. אפשר לסמן את הטקסט ולהעתיק ידנית.'; }
+}
+
+/* ---------- חיבור אירועים ---------- */
+function run() {
+  const d = readData(), q = readQual(), S = readSet();
+  const base = analyze(d, q, S), cons = analyze(conservative(d), q, S);
+  const main = S.scen === 'cons' ? cons : base, other = S.scen === 'cons' ? base : cons;
+  const tc = main.type ? TCODE[main.type] : 'vgs';
+  for (const el of document.querySelectorAll('#quals .q')) el.hidden = !el.dataset.types.split('').some(t => tc.includes(t));
+  $('premBox').hidden = main.type === 'startup';
+  countFilled();
+  render(main, other);
+  store.set('sa4.set', JSON.stringify({ ...T, scen: S.scen }));
+}
+function say(el, text, ok) { el.className = 'msg ' + (ok ? 'ok' : 'bad'); el.textContent = text; }
+function demoNote(text) { $('demoNote').hidden = !text; $('demoTxt').textContent = text || ''; }
+function loadDemo(k) {
+  const x = DEMOS[k];
+  setData(x.d, true); $('ticker').value = ''; setQual(x.q, true); $('typeSel').value = 'auto';
+  AUTO.on = false; HIST = DEMO_HIST[k] || null; ANALYST = null; clearSources(); $('goMsg').textContent = ''; $('goMsg').className = 'msg';
+  for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
+  syncSectSel();
+  demoNote(`מוצגת חברה מומצאת: ${x.d.name.replace('הדגמה: ', '')}. אפשר לשנות כל מספר בעריכה ולראות איך התוצאה משתנה.`);
+  run();
+}
+$('clearBtn').addEventListener('click', () => { setData({}, true); setQual({}, true); $('ticker').value = ''; $('q').value = ''; $('typeSel').value = 'auto'; AUTO.on = false; HIST = null; ANALYST = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est'); $('goMsg').textContent = ''; $('goMsg').className = 'msg'; syncSectSel(); demoNote(''); run(); $('q').focus(); });
+try { const s = JSON.parse(store.get('sa4.set') || 'null'); if (s) { for (const k of Object.keys(DEF)) if (typeof s[k] === 'number' && $('t-' + k)) $('t-' + k).value = s[k]; if (s.scen === 'cons') $('scen').value = 'cons'; } } catch (e) {}
+$('setReset').addEventListener('click', () => { for (const k of Object.keys(DEF)) if ($('t-' + k)) $('t-' + k).value = DEF[k]; $('scen').value = 'base'; run(); });
+document.addEventListener('input', e => { const t = e.target; t.classList && t.classList.remove('fetched'); if (!t.closest('main') || ['pasteBox', 'ticker', 'q', 'apiKey'].includes(t.id) || t.dataset.si != null || t.type === 'file') return; if (t.id === 'f-sectorMult') syncSectSel(); run(); });
+document.addEventListener('change', e => { const t = e.target; if (t.closest('main') && (t.type === 'radio' || (t.tagName === 'SELECT' && !['sectSel', 'prov'].includes(t.id)))) run(); });
+$('demos').addEventListener('click', e => { const b = e.target.closest('[data-demo]'); if (b) loadDemo(b.dataset.demo); });
+$('dockBtn').addEventListener('click', () => { $('report').scrollIntoView(); $('report').focus({ preventScroll: true }); });
+if ('IntersectionObserver' in window) new IntersectionObserver(es => { for (const e of es) $('dock').style.visibility = e.isIntersecting ? 'hidden' : ''; }, { threshold: 0.15 }).observe($('report'));
+
+const tabs = [...document.querySelectorAll('[role=tab]')];
+function selectTab(t) { for (const x of tabs) { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; $(x.getAttribute('aria-controls')).hidden = !on; } }
+tabs.forEach((t, i) => {
+  t.addEventListener('click', () => selectTab(t));
+  t.addEventListener('keydown', e => { const step = e.key === 'ArrowLeft' ? 1 : e.key === 'ArrowRight' ? -1 : 0; if (step) { const n = tabs[(i + step + tabs.length) % tabs.length]; selectTab(n); n.focus(); } });
+});
+$('tplFill').addEventListener('click', () => { $('pasteBox').value = template(); });
+$('tplCopy').addEventListener('click', () => copy(template(), $('pasteMsg')));
+function loadParsed(p, msgEl, where) {
+  const n = setData(p.data, true); setQual(p.qual, true); syncSectSel(); demoNote('');
+  AUTO.on = false; HIST = null; ANALYST = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
+  say(msgEl, n ? `נטענו ${n} שדות${where}. אפשר לראות ולתקן אותם בלשונית ההקלדה.` : 'לא זוהה אף שדה. בדקו שהמפתחות כתובים כמו בתבנית.', n > 0);
+  run();
+}
+$('pasteLoad').addEventListener('click', () => { try { loadParsed(parseText($('pasteBox').value), $('pasteMsg'), ''); } catch (e) { say($('pasteMsg'), 'לא הצלחתי לקרוא את הטקסט: ' + e.message, false); } });
+$('fileIn').addEventListener('change', async () => { const f = $('fileIn').files[0]; if (!f) return; try { loadParsed(parseText(await f.text()), $('fileMsg'), ' מהקובץ'); } catch (e) { say($('fileMsg'), 'לא הצלחתי לקרוא את הקובץ: ' + e.message, false); } });
+
+/* ---------- שמות חברות בעברית ובאנגלית ---------- */
+// טיקר; שם באנגלית; כינויים (עברית ואנגלית), מופרדים בפסיק
+const NAME_TABLE = `
+AAPL;Apple Inc.;אפל,אפפל,אייפל
+MSFT;Microsoft Corporation;מיקרוסופט,מייקרוסופט,מיקרוסופוט
+NVDA;NVIDIA Corporation;אנבידיה,אנוידיה,נבידיה,נוידיה,אינבידיה,אנווידיה,אנבדיה
+GOOGL;Alphabet Inc.;גוגל,גוגל אלפבית,אלפבית,אלפאבית,אלפביט,google,alphabet
+AMZN;Amazon.com, Inc.;אמזון,אמאזון,amazon
+META;Meta Platforms, Inc.;מטא,מטה,פייסבוק,facebook,meta
+TSLA;Tesla, Inc.;טסלה,טסלא
+AVGO;Broadcom Inc.;ברודקום,ברודקאם,ברודקום
+BRK-B;Berkshire Hathaway Inc.;ברקשייר,ברקשיר,ברקשייר האתאווי,ברקשייר הת'אוויי,berkshire
+JPM;JPMorgan Chase & Co.;ג'יי פי מורגן,ג'יפי מורגן,ג'י פי מורגן,גייפי מורגן,מורגן צ'ייס,jp morgan,jpmorgan
+LLY;Eli Lilly and Company;אלי לילי,איליי לילי,אלי ליליי,לילי
+V;Visa Inc.;ויזה,visa
+MA;Mastercard Incorporated;מאסטרקארד,מסטרקארד,מאסטר קארד,mastercard
+UNH;UnitedHealth Group Incorporated;יונייטד הלת',יונייטדהלת',יונייטד הלת
+XOM;Exxon Mobil Corporation;אקסון,אקסון מוביל,אקסוןמוביל,exxon
+WMT;Walmart Inc.;וולמארט,וולמרט,וול מארט,walmart
+JNJ;Johnson & Johnson;ג'ונסון אנד ג'ונסון,ג'ונסון & ג'ונסון,ג'ונסון,johnson and johnson
+PG;The Procter & Gamble Company;פרוקטר אנד גמבל,פרוקטר,פי אנד ג'י,procter and gamble
+HD;The Home Depot, Inc.;הום דיפו,הום דפו,home depot
+COST;Costco Wholesale Corporation;קוסטקו,costco
+ORCL;Oracle Corporation;אורקל,oracle
+ABBV;AbbVie Inc.;אבווי,אבבי,אב ויי
+BAC;Bank of America Corporation;בנק אוף אמריקה,בנק אמריקה,bank of america
+KO;The Coca-Cola Company;קוקה קולה,קוקהקולה,קוקה-קולה,קולה,coca cola,coke
+PEP;PepsiCo, Inc.;פפסי,פפסיקו,pepsi
+MRK;Merck & Co., Inc.;מרק,merck
+CVX;Chevron Corporation;שברון,שיברון,chevron
+AMD;Advanced Micro Devices, Inc.;איי אם די,אי אם די,איי.אם.די,amd
+NFLX;Netflix, Inc.;נטפליקס,netflix
+CRM;Salesforce, Inc.;סיילספורס,סיילס פורס,salesforce
+ADBE;Adobe Inc.;אדובי,adobe
+TMO;Thermo Fisher Scientific Inc.;תרמו פישר,תרמו פישר סיינטיפיק
+CSCO;Cisco Systems, Inc.;סיסקו,cisco
+ACN;Accenture plc;אקסנצ'ר,אקסנצר
+MCD;McDonald's Corporation;מקדונלדס,מקדונלד'ס,מק דונלדס,mcdonalds
+ABT;Abbott Laboratories;אבוט,אבוט לבורטוריז
+LIN;Linde plc;לינדה,לינדע
+DIS;The Walt Disney Company;דיסני,וולט דיסני,disney
+WFC;Wells Fargo & Company;וולס פארגו,וולס פרגו,wells fargo
+IBM;International Business Machines Corporation;איי בי אם,יבמ,ibm
+INTC;Intel Corporation;אינטל,intel
+QCOM;QUALCOMM Incorporated;קוואלקום,קואלקום,קוולקום,qualcomm
+TXN;Texas Instruments Incorporated;טקסס אינסטרומנטס,טקסס אינסטרומנט
+INTU;Intuit Inc.;אינטואיט,intuit
+AMAT;Applied Materials, Inc.;אפלייד מטיריאלס,אפלייד מטריאלס,אפלייד
+GE;GE Aerospace;ג'נרל אלקטריק,ג'נרל אלקטריק,גנרל אלקטריק,ג'י אי,general electric
+CAT;Caterpillar Inc.;קטרפילר,קטרפילאר,קאטרפילר,caterpillar
+VZ;Verizon Communications Inc.;ורייזון,וריזון,verizon
+T;AT&T Inc.;איי טי אנד טי,אי טי אנד טי,at&t,att
+PFE;Pfizer Inc.;פייזר,פפייזר,פייצר,פיזר,pfizer
+NKE;NIKE, Inc.;נייקי,נייק,nike
+SBUX;Starbucks Corporation;סטארבקס,סטארבאקס,starbucks
+BA;The Boeing Company;בואינג,boeing
+GS;The Goldman Sachs Group, Inc.;גולדמן זאקס,גולדמן סאקס,גולדמן,goldman sachs
+MS;Morgan Stanley;מורגן סטנלי,morgan stanley
+C;Citigroup Inc.;סיטי,סיטיגרופ,סיטי גרופ,סיטיבנק,citigroup,citi
+BLK;BlackRock, Inc.;בלקרוק,בלאקרוק,blackrock
+SCHW;The Charles Schwab Corporation;שוואב,צ'ארלס שוואב,schwab
+AXP;American Express Company;אמריקן אקספרס,אמריקן אקספרס,amex
+SPGI;S&P Global Inc.;אס אנד פי גלובל
+UBER;Uber Technologies, Inc.;אובר,uber
+ABNB;Airbnb, Inc.;איירביאנבי,איירבנב,אייר בי אנד בי,airbnb
+PYPL;PayPal Holdings, Inc.;פייפאל,פייפל,paypal
+SHOP;Shopify Inc.;שופיפיי,שופיפי,shopify
+PLTR;Palantir Technologies Inc.;פלנטיר,פלאנטיר,פאלאנטיר,palantir
+MU;Micron Technology, Inc.;מיקרון,micron
+ASML;ASML Holding N.V.;אי אס אם אל,איי אס אם אל
+TSM;Taiwan Semiconductor Manufacturing Company Limited;טי אס אם סי,טייוואן סמיקונדקטור,טאיוואן סמיקונדקטור,tsmc
+ARM;Arm Holdings plc;ארם,ארם הולדינגס
+SNOW;Snowflake Inc.;סנופלייק,snowflake
+CRWD;CrowdStrike Holdings, Inc.;קראודסטרייק,קראוד סטרייק,crowdstrike
+PANW;Palo Alto Networks, Inc.;פאלו אלטו,פאלו אלטו נטוורקס,palo alto
+NOW;ServiceNow, Inc.;סרוויס נאו,סרוויסנאו,servicenow
+SPOT;Spotify Technology S.A.;ספוטיפיי,ספוטיפי,spotify
+COIN;Coinbase Global, Inc.;קוינבייס,קוין בייס,coinbase
+HON;Honeywell International Inc.;האניוול,הניוול,honeywell
+UPS;United Parcel Service, Inc.;יו פי אס
+FDX;FedEx Corporation;פדקס,פד אקס,fedex
+LMT;Lockheed Martin Corporation;לוקהיד מרטין,לוקהיד,lockheed
+RTX;RTX Corporation;ריית'און,רייתאון,raytheon
+GD;General Dynamics Corporation;ג'נרל דיינמיקס,גנרל דיינמיקס
+MMM;3M Company;תריאם,3אם,3m
+AMGN;Amgen Inc.;אמג'ן,אמגן,amgen
+GILD;Gilead Sciences, Inc.;גיליאד,גלעד,gilead
+BMY;Bristol-Myers Squibb Company;בריסטול מאיירס,בריסטול מאיירס סקוויב
+CVS;CVS Health Corporation;סי וי אס
+MDT;Medtronic plc;מדטרוניק,medtronic
+DHR;Danaher Corporation;דנהר,danaher
+ISRG;Intuitive Surgical, Inc.;אינטואיטיב סרג'יקל
+NEE;NextEra Energy, Inc.;נקסטרה,נקסטרה אנרג'י,nextera
+DUK;Duke Energy Corporation;דיוק אנרג'י,דיוק
+SO;The Southern Company;סאות'רן,סאותרן קומפני
+F;Ford Motor Company;פורד,ford
+GM;General Motors Company;ג'נרל מוטורס,גנרל מוטורס,general motors
+TMUS;T-Mobile US, Inc.;טי מובייל,t-mobile
+CMCSA;Comcast Corporation;קומקאסט,קומקסט,comcast
+CHTR;Charter Communications, Inc.;צ'רטר,צ'ארטר
+LOW;Lowe's Companies, Inc.;לואוס,לואו'ס,lowes
+TGT;Target Corporation;טרגט,טארגט
+BKNG;Booking Holdings Inc.;בוקינג,booking
+MO;Altria Group, Inc.;אלטריה,altria
+PM;Philip Morris International Inc.;פיליפ מוריס,פיליפ מוריס אינטרנשיונל,philip morris
+MDLZ;Mondelez International, Inc.;מונדליז,מונדלז,mondelez
+CL;Colgate-Palmolive Company;קולגייט,קולגייט פלמוליב,colgate
+KHC;The Kraft Heinz Company;קראפט הייניץ,קראפט היינץ,קראפט
+COP;ConocoPhillips;קונוקופיליפס,קונוקו פיליפס
+DE;Deere & Company;ג'ון דיר,דיר,john deere
+EMR;Emerson Electric Co.;אמרסון
+USB;U.S. Bancorp;יו אס בנקורפ
+MET;MetLife, Inc.;מטלייף,metlife
+AIG;American International Group, Inc.;איי איי ג'י
+BK;The Bank of New York Mellon Corporation;בנק אוף ניו יורק מלון,בי אן ווי מלון
+COF;Capital One Financial Corporation;קפיטל וואן
+AMT;American Tower Corporation;אמריקן טאואר
+PLD;Prologis, Inc.;פרולוג'יס,פרולוגיס
+SPG;Simon Property Group, Inc.;סיימון פרופרטי
+CMG;Chipotle Mexican Grill, Inc.;צ'יפוטלה,צ'יפוטלי
+DELL;Dell Technologies Inc.;דל,dell
+HPQ;HP Inc.;אייץ' פי,hp
+NOC;Northrop Grumman Corporation;נורת'רופ גראמן,נורתרופ
+PANW;Palo Alto Networks, Inc.;פאלו אלטו נטוורקס
+TEVA;Teva Pharmaceutical Industries Limited;טבע,טבע תעשיות פרמצבטיות,teva
+CHKP;Check Point Software Technologies Ltd.;צ'ק פוינט,צק פוינט,צ'קפוינט,צ'ק פוינט תוכנה,check point,checkpoint
+NICE;NICE Ltd.;נייס,nice
+WIX;Wix.com Ltd.;וויקס,ויקס,wix
+MNDY;monday.com Ltd.;מאנדיי,מנדיי,מאנדי,מאנדיי דוט קום,monday,monday.com
+CYBR;CyberArk Software Ltd.;סייברארק,סייבר ארק,cyberark
+ESLT;Elbit Systems Ltd.;אלביט,אלביט מערכות,elbit
+MBLY;Mobileye Global Inc.;מובילאיי,מובילאי,מובילאיי גלובל,mobileye
+NVMI;Nova Ltd.;נובה,nova
+TSEM;Tower Semiconductor Ltd.;טאואר,טאואר סמיקונדקטור,tower semiconductor
+CAMT;Camtek Ltd.;קמטק,camtek
+ORA;Ormat Technologies, Inc.;אורמת,ormat
+SEDG;SolarEdge Technologies, Inc.;סולאראדג',סולאר אדג',סולארדג',solaredge
+ENLT;Enlight Renewable Energy Ltd.;אנלייט,enlight
+FVRR;Fiverr International Ltd.;פייבר,fiverr
+GLBE;Global-E Online Ltd.;גלובל אי,גלובלי,global-e
+ICL;ICL Group Ltd.;כיל,איי סי אל,icl
+INMD;InMode Ltd.;אינמוד,inmode
+KRNT;Kornit Digital Ltd.;קורנית,kornit
+LMND;Lemonade, Inc.;למונייד,lemonade
+RDWR;Radware Ltd.;רדוור,radware
+SPNS;Sapiens International Corporation N.V.;סאפיינס,ספיינס,sapiens
+CEVA;CEVA, Inc.;סיווה,ceva
+CGNT;Cognyte Software Ltd.;קוגנייט,cognyte
+ZIM;ZIM Integrated Shipping Services Ltd.;צים,zim
+CLBT;Cellebrite DI Ltd.;סלברייט,cellebrite
+FROG;JFrog Ltd.;ג'יפרוג,ג'י פרוג,jfrog
+S;SentinelOne, Inc.;סנטינל וואן,סנטינלוואן,sentinelone
+PAYO;Payoneer Global Inc.;פיוניר,פאיוניר,payoneer
+TBLA;Taboola.com Ltd.;טאבולה,טבולה,taboola
+OB;Outbrain Inc.;אאוטבריין,אווטבריין,outbrain
+RSKD;Riskified Ltd.;ריסקיפייד,riskified
+ITRN;Ituran Location and Control Ltd.;איתוראן,ituran
+GILT;Gilat Satellite Networks Ltd.;גילת,גילת לווינים,gilat
+ODD;Oddity Tech Ltd.;אודיטי,oddity
+NYAX;Nayax Ltd.;נאייקס,nayax
+`;
+// אחידות לצורך השוואה: בלי רווחים, גרשיים, נקודות ומקפים, ובלי אותיות סופיות
+const FINALS = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
+function normName(s) {
+  return String(s || '').toLowerCase().normalize('NFKD').replace(/[֑-ׇ]/g, '')
+    .replace(/[ךםןףץ]/g, c => FINALS[c]).replace(/^(מניית|מניה של|מניה|חברת|החברה)\s+/, '')
+    .replace(/^the\s+/, '').replace(/[\s'"`׳״.,\-_&/()]+/g, '');
+}
+const NAMES = (() => {
+  const m = new Map(), rows = [];
+  for (const line of NAME_TABLE.split('\n')) {
+    const [t, en, al] = line.split(';'); if (!t || !en) continue;
+    const row = { s: t.trim(), n: en.trim() }; rows.push(row);
+    for (const a of [t, en.replace(/,?\s*(inc|corporation|corp|ltd|plc|co|company|incorporated|limited|n\.v|s\.a|holdings?)\.?$/i, ''), ...(al || '').split(',')]) {
+      const k = normName(a); if (k && !m.has(k)) m.set(k, row);
+    }
+  }
+  return { m, rows };
+})();
+const hasHeb = s => /[א-ת]/.test(s);
+// חיפוש בטבלה: התאמה מלאה, ואם אין, שמות שמתחילים במה שנכתב
+function lookupName(q) {
+  const k = normName(q); if (!k) return { hit: null, alts: [] };
+  const raw = k.length > 4 ? k.replace(/^ה/, '') : k;
+  for (const key of [k, raw]) if (NAMES.m.has(key)) return { hit: NAMES.m.get(key), alts: [] };
+  if (k.length < 3 || !hasHeb(k)) return { hit: null, alts: [] };
+  const seen = new Set(), alts = [];
+  for (const [a, row] of NAMES.m) if (hasHeb(a) === hasHeb(k) && a.startsWith(k) && !seen.has(row.s)) { seen.add(row.s); alts.push(row); }
+  return alts.length === 1 ? { hit: alts[0], alts: [] } : { hit: null, alts: alts.slice(0, 5) };
+}
+// רשימת בחירה כשיותר מחברה אחת מתאימה
+function showPicks(list, lead) {
+  const m = $('goMsg'); m.className = 'msg';
+  m.innerHTML = `<span>${esc(lead)}</span><span class="picks">${list.map(r => `<button type="button" class="pick" data-sym="${esc(r.s)}">${esc(r.n)} <b dir="ltr">${esc(r.s)}</b></button>`).join('')}</span>`;
+  for (const b of m.querySelectorAll('.pick')) b.addEventListener('click', () => { $('q').value = b.dataset.sym; $('goForm').requestSubmit ? $('goForm').requestSubmit() : $('goBtn').click(); });
+}
+
+/* ---------- ניתוח אוטומטי לפי שם החברה ---------- */
+const SECTOR_CODES = { it: 'טכנולוגיית מידע', comm: 'שירותי תקשורת', health: 'בריאות', financials: 'פיננסים', discretionary: 'צרכנות מחזורית', staples: 'צרכנות בסיסית', industrials: 'תעשייה', energy: 'אנרגיה', utilities: 'תשתיות', realestate: 'נדל״ן', materials: 'חומרי גלם' };
+// שמות סקטור נקיים, כמו שמחזירים FMP ותקן GICS
+const SECTOR_NAMES = { 'technology': 'it', 'information technology': 'it', 'communication services': 'comm', 'communications': 'comm', 'healthcare': 'health', 'health care': 'health', 'financial services': 'financials', 'financials': 'financials', 'financial': 'financials', 'consumer cyclical': 'discretionary', 'consumer discretionary': 'discretionary', 'consumer defensive': 'staples', 'consumer staples': 'staples', 'industrials': 'industrials', 'energy': 'energy', 'utilities': 'utilities', 'real estate': 'realestate', 'basic materials': 'materials', 'materials': 'materials' };
+// לפי הענף, מהספציפי לכללי
+const INDUSTRY_RULES = [
+  ['realestate', /\breit\b|real estate/],
+  ['utilities', /utilit|electric services|electric & other services|cogeneration|water supply|natural gas distribution|gas & other services|independent power|renewable util/],
+  ['energy', /oil|gas e&p|petroleum|crude|drilling|\bcoal\b|natural gas transmission|uranium|pipeline/],
+  ['health', /pharm|biotech|drug manufacturers|medical|health|diagnostic|surgical|hospital|biological|in vitro|life sciences|dental|ophthalmic|electromedical/],
+  ['financials', /\bbank|insurance|capital markets|asset management|credit services|financ|brokers|financial exchanges|savings institution|investment advice|mortgage|state commercial|national commercial/],
+  ['comm', /telecom|internet content|interactive media|entertainment|broadcast|advertising|publishing|cable|radiotelephone|telephone|motion picture|television|computer programming, data processing/],
+  ['it', /software|semiconductor|computer|electronic|information technology|it services|communication equipment|scientific & technical instruments|consumer electronics|data processing|solar/],
+  ['industrials', /machinery|aerospace|defense|airline|railroad|trucking|freight|construction & engineering|engineering & construction|electrical equipment|staffing|waste|security & protection|conglomerate|farm & heavy|tools|integrated freight|marine shipping|air courier|rental & leasing|specialty business|consulting/],
+  ['materials', /chemical|steel|metal|mining|gold|silver|copper|aluminum|paper|packaging|containers|building materials|lumber|agricultural inputs|plastics|glass|cement/],
+  ['staples', /beverage|food|tobacco|household|personal products|grocery|discount stores|farm products|packaged|confection|bottled|soap|cosmetic|perfume|cigarettes/],
+  ['discretionary', /retail|auto|apparel|restaurant|hotel|leisure|travel|furnish|footwear|gambling|gaming|resorts|catalog|mail-order|luxury|recreational|homebuild|home improvement|eating places|motor vehicle|textile|toys/],
+  ['industrials', /industrial|transport|shipping/]
+];
+// סקטורים של Alpha Vantage שאינם חד משמעיים, כשהענף לא עזר
+const AV_SECTOR = { 'technology': 'it', 'life sciences': 'health', 'finance': 'financials', 'manufacturing': 'industrials', 'trade & services': 'discretionary', 'energy & transportation': 'energy', 'real estate & construction': 'realestate' };
+function secCode(sector, industry, preferIndustry) {
+  const s = String(sector || '').toLowerCase().trim(), ind = String(industry || '').toLowerCase();
+  if (SECTOR_CODES[s]) return s;
+  if (!preferIndustry && SECTOR_NAMES[s]) return SECTOR_NAMES[s];
+  for (const [c, re] of INDUSTRY_RULES) if (ind && re.test(ind)) return c;
+  return SECTOR_NAMES[s] || AV_SECTOR[s] || null;
+}
+// מכפיל סקטור: מהטבלה, אחרת מכפיל שנמצא עם מקור, אחרת הממוצע של המדד
+function pickSector(code, rawName, pe) {
+  const sec = code && SECTOR_CODES[code], si = sec ? SECT.findIndex(x => x.n === sec) : -1;
+  if (si >= 0 && pos(SECT[si].m)) return { m: SECT[si].m, txt: `${sec}, מכפיל ${SECT[si].m} (${SECT[si].src})${code === 'realestate' ? '. בנדל״ן מכפיל רווח הוא מדד חלש, כי פחת על הנכסים מקטין את הרווח, אז כדאי לבדוק את התוצאה בזהירות' : ''}` };
+  const nm = rawName ? String(rawName).slice(0, 40) : 'הסקטור';
+  if (pe && pos(num(pe.value)) && num(pe.value) < 80) return { m: r1(num(pe.value)), txt: `${nm}, מכפיל ${r1(num(pe.value))} שנמצא ברשת`, source: pe.source, period: pe.period, est: true };
+  return { m: SECT[0].m, txt: `לא מצאתי מכפיל ל${nm === 'הסקטור' ? 'סקטור' : `סקטור ${nm}`}, אז השתמשתי בממוצע השוק (${SECT[0].m}). כדאי לתקן בעריכה`, est: true };
+}
+function parseHist(arr) {
+  if (!Array.isArray(arr)) return null;
+  const rows = arr.map(h => ({ y: parseInt(h && (h.year ?? h.y), 10), rev: num(h && (h.revenue ?? h.rev)), ni: num(h && (h.netIncome ?? h.ni)) }))
+    .filter(h => h.y > 1990 && h.y <= Y + 1 && (has(h.rev) || has(h.ni)));
+  const seen = new Set(), out = [];
+  for (const h of rows.sort((a, b) => a.y - b.y)) if (!seen.has(h.y)) { seen.add(h.y); out.push(h); }
+  return out.length ? out.slice(-5) : null;
+}
+
+// מצב: claude = חיפוש ברשת דרך Claude, prov = ספק נתונים עם מפתח, none = רק עריכה ידנית
+let MODE = window.claude ? 'wait' : 'prov', sampleApi = null, busy = false;
+function setMode(m) {
+  MODE = m;
+  const intro = $('goIntro');
+  if (m === 'claude') intro.textContent = 'Claude מחפש ברשת את הנתונים העדכניים ועונה על השאלות על העסק, עם מקור לכל דבר. לוקח דקה או שתיים, ועובד למי שמחובר ל־Claude, במכסת השימוש שלו.';
+  else if (m === 'prov') intro.textContent = 'כותבים שם באנגלית או טיקר של מניה שנסחרת בארה״ב. הנתונים מגיעים מספק נתונים, עם מפתח גישה חינמי ששומרים פעם אחת.';
+  else if (m === 'none') intro.textContent = 'בדיקה אוטומטית לא זמינה כאן. אפשר להכניס את הנתונים בעריכה, למטה.';
+  else intro.textContent = '';
+  if (m === 'none') $('editDet').open = true;
+  $('goBtn').disabled = m === 'none' || m === 'wait';
+  if (m === 'prov') { const k = store.get('sa.key.fmp') || store.get('sa.key.av') || store.get('sa.key'); $('keySaved').hidden = !k; $('keyBox').hidden = !!k; }
+  else { $('keySaved').hidden = true; $('keyBox').hidden = true; }
+}
+setMode(MODE);
+if (MODE === 'wait') (async () => {
+  try {
+    const sm = typeof window.claude.use === 'function' ? await window.claude.use('sample') : null;
+    const lim = sm ? await sm.limits() : null;
+    if (sm && lim && lim.webSearch) { sampleApi = sm; setMode('claude'); return; }
+  } catch (e) { /* נשארים בלי חיפוש */ }
+  setMode('none');
+})();
+
+function clearSources() { $('srcList').textContent = ''; $('srcDet').hidden = true; }
+function addSource(r) {
+  const li = document.createElement('li');
+  li.append(`${r.label}: ${r.shown}${r.period ? ` (${r.period})` : ''}`);
+  if (/^https:\/\//i.test(r.source || '')) {
+    li.append(' · ');
+    const a = document.createElement('a'); a.href = r.source; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    let host = r.source; try { host = new URL(r.source).hostname.replace(/^www\./, ''); } catch (e) {}
+    a.textContent = host; li.append(a);
+  }
+  if (r.why) { const w = document.createElement('span'); w.className = 'w'; w.textContent = r.why; li.append(w); }
+  $('srcList').append(li);
+  $('srcDet').hidden = false;
+  $('srcCount').textContent = String($('srcList').children.length);
+}
+function busyMsg(t) { const m = $('goMsg'); m.className = 'msg busy'; m.textContent = t; }
+function cleanQuery(s) { return String(s || '').replace(/[\u0000-\u001f<>{}`]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60); }
+function applyData(data, opts) {
+  for (const k of Object.keys(data)) if (!FMAP[k] || data[k] == null || data[k] === '' || (typeof data[k] === 'number' && !isFinite(data[k]))) delete data[k];
+  const n = setData(data, true); setQual({}, true);
+  for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
+  $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
+  for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
+  AUTO.on = true; HIST = opts.hist || null; ANALYST = opts.analyst || null; AUTO.light = []; AUTO.qwhy = {};
+  for (const n of document.querySelectorAll('.qauto')) n.remove();
+  return n;
+}
+function showResult() { run(); const r = $('report'); r.classList.remove('fresh'); void r.offsetWidth; r.classList.add('fresh'); r.scrollIntoView({ block: 'start' }); }
+
+/* --- Claude: שתי בקשות במקביל, מספרים ותשובות --- */
+const FETCH_KEYS = ['name', 'country', 'productRevenue', 'biotech', 'price', 'shares', 'insiderPct', 'revGrowth', 'revGrowth3y', 'profitYears', 'revTTM', 'revPeak', 'niTTM', 'niPeak', 'niRest', 'ni1', 'ni2', 'ni3', 'ni4', 'ni5', 'eps1', 'eps2', 'eps3', 'rev2', 'dilution', 'cash', 'debt'];
+const FETCH_DESC = {
+  name: 'company name in English (text)', country: '"us" if headquartered in the US or Canada, otherwise "other"', productRevenue: '"yes" if it already has revenue from its own product, else "no"', biotech: '"yes" if it is a biotech or drug developer, else "no"',
+  price: 'latest share price, USD', shares: 'diluted shares outstanding, millions', insiderPct: 'percent of shares held by insiders (e.g. 8 for 8%)',
+  revGrowth: 'revenue growth over the last 12 months vs the 12 months before, percent', revGrowth3y: 'analyst consensus average annual revenue growth for the next 3 years, percent',
+  profitYears: 'number of consecutive most recent fiscal years with positive net income', revTTM: 'revenue, trailing 12 months, USD millions', revPeak: 'highest annual revenue ever, USD millions',
+  niTTM: 'net income (GAAP), trailing 12 months, USD millions, negative if loss', niPeak: 'highest annual net income ever, USD millions', niRest: `expected net loss for the rest of fiscal year ${Y}, USD millions, only if it is losing money now`,
+  ni1: `analyst consensus net income for fiscal year ${Y + 1}, USD millions`, ni2: `same for fiscal year ${Y + 2}`, ni3: `same for fiscal year ${Y + 3}`, ni4: `same for fiscal year ${Y + 4}, only if available`, ni5: `same for fiscal year ${Y + 5}, only if available`,
+  eps1: `analyst consensus EPS for fiscal year ${Y + 1}, USD`, eps2: `same for fiscal year ${Y + 2}`, eps3: `same for fiscal year ${Y + 3}`,
+  rev2: `analyst consensus revenue for fiscal year ${Y + 2}, USD millions`, dilution: 'average yearly change in share count over the last 3 years, percent (negative if buybacks shrink it)',
+  cash: 'cash, equivalents and short-term investments, latest quarter, USD millions', debt: 'total debt, latest quarter, USD millions'
+};
+const QEN = {
+  oneTime: 'Recent and forecast net income are free of large one-time items (asset sales, big write-downs, legal settlements)',
+  noDependence: 'No single customer or contract makes up a large share (over about 20%) of revenue',
+  aiSafe: 'No new technology, including AI, credibly threatens to replace the main product',
+  founderStays: 'No recent or announced departure of a key CEO or founder who led the success',
+  cyclical: 'The business is not cyclical, or current earnings are not at a cyclical peak',
+  fcNotWorse: 'Consensus estimates for the next two years were not cut over the last three months',
+  predictable: 'Revenue and earnings have been steady and predictable, without large surprises',
+  noJump: 'Earnings growth does not come mainly from acquisitions',
+  noDivTrap: 'Dividends paid do not exceed earnings (payout ratio under 100%), or it pays no dividend',
+  leader: 'It has a clear competitive advantage (brand, technology, cost, network)',
+  momentum: 'Revenue growth has not stalled in the last few quarters',
+  noInsiderSale: 'No large insider selling in the last six months beyond routine planned sales',
+  insiderBuy: 'Insiders bought shares on the open market in the last six months',
+  product: 'Its product is expected to reach the market and earn revenue within two years',
+  noDilution: 'It has enough funding to reach profit without a large share issuance',
+  mgmt: 'Management has a proven track record in this field',
+  pStrongBS: 'Very strong balance sheet: much cash and little debt',
+  pHighMargin: 'Profit margins well above direct competitors'
+};
+const today = () => new Date().toISOString().slice(0, 10);
+function numbersPrompt(q) {
+  return `The user typed ${JSON.stringify(q)} to name a publicly traded company (a company name in any language, or a ticker). Identify the company and its main listing; if several match, pick the largest listed one. Search the web for current figures from reliable financial sources (company filings, exchanges, major financial data sites). Today is ${today()}.
+Return ONLY a JSON object, no prose:
+{"ticker":"<main ticker>","name":"<company name in English>","sector":"<its GICS sector as one of: it, comm, health, financials, discretionary, staples, industrials, energy, utilities, realestate, materials>","sectorName":"<its GICS sector in English>","sectorPE":{"value":<forward 12-month P/E of that sector in the S&P 500>,"source":"<https URL>","period":"<date>"},"history":[{"year":<fiscal year>,"revenue":<USD millions>,"netIncome":<USD millions>}],"fields":{"<key>":{"value":<number, or text where stated>,"period":"<date or fiscal period>","source":"<https URL of the page it came from>"}},"notes":"<one short sentence in Hebrew on anything uncertain, or empty>"}
+history: the last 4 completed fiscal years, oldest first.
+analysts: the current Wall Street analyst consensus for the stock, from one reliable source (for example a major financial data site): "analysts":{"rating":"<strong buy|buy|hold|sell|strong sell>","count":<number of analysts>,"strongBuy":<n>,"buy":<n>,"hold":<n>,"sell":<n>,"strongSell":<n>,"target":<average 12-month price target in USD>,"targetLow":<lowest>,"targetHigh":<highest>,"date":"<date>","source":"<https URL>"}. Leave out any part you did not find.
+All money in US dollars. If the company reports in another currency, convert at the current exchange rate and say so in notes.
+Fields (use exactly these keys; leave a key out if you did not find a reliable figure; never invent numbers):
+${FETCH_KEYS.map(k => `- ${k}: ${FETCH_DESC[k]}`).join('\n')}
+If no listed company matches, return {"error":"not_found"}.`;
+}
+function answersPrompt(q) {
+  return `The user typed ${JSON.stringify(q)} to name a publicly traded company (a company name in any language, or a ticker). Identify it; if several match, pick the largest listed one. Today is ${today()}.
+Search the web (recent news, filings, analyst coverage, insider-trading records) and judge each statement below about this company: "yes" if true, "no" if false, "unknown" if you found no reliable evidence. Do not guess; prefer "unknown".
+Return ONLY a JSON object, no prose:
+{"ticker":"<main ticker>","answers":{"<id>":{"a":"yes|no|unknown","why":"<one short sentence in Hebrew>","source":"<https URL>"}}}
+Statements:
+${Object.entries(QEN).map(([k, t]) => `- ${k}: ${t}`).join('\n')}
+If no listed company matches, return {"error":"not_found"}.`;
+}
+const sameT = (a, b) => String(a || '').toUpperCase().replace(/^[A-Z]+:/, '').split('.')[0] === String(b || '').toUpperCase().replace(/^[A-Z]+:/, '').split('.')[0];
+async function goClaude(q0) {
+  const msg = $('goMsg');
+  const nm = lookupName(q0);
+  if (!nm.hit && nm.alts.length) return showPicks(nm.alts, 'כמה חברות מתאימות לשם הזה. בחרו אחת:');
+  const q = nm.hit ? `${nm.hit.n} (${nm.hit.s})` : q0;
+  busyMsg(`מחפש נתונים על ${q}. זה לוקח דקה או שתיים…`);
+  const pNum = sampleApi.json(numbersPrompt(q), { webSearch: true, modelTier: 'default' });
+  const pAns = sampleApi.json(answersPrompt(q), { webSearch: true, modelTier: 'default' });
+  pAns.catch(() => {});
+  let out;
+  try { out = await pNum; } catch (e) { return claudeErr(e); }
+  if (!out || typeof out !== 'object' || out.error || !out.fields || typeof out.fields !== 'object') return say(msg, hasHeb(q0) ? `לא מצאתי חברה בשם "${q0}". נסו לכתוב את השם באנגלית, או את הטיקר.` : `לא מצאתי חברה בשם "${q0}". נסו שם אחר או טיקר.`, false);
+  const data = {}; clearSources();
+  for (const k of FETCH_KEYS) {
+    const it = out.fields[k]; if (!it || typeof it !== 'object') continue;
+    const f = FMAP[k]; let v = it.value, shown;
+    if (f.t === 'text') { if (typeof v !== 'string' || !v.trim()) continue; v = v.trim().slice(0, 80); shown = v; }
+    else if (f.t === 'yn') { v = yn(v); if (!v) continue; shown = v === 'yes' ? 'כן' : 'לא'; }
+    else if (f.t === 'sel') { v = String(v).toLowerCase() === 'us' ? 'us' : String(v).toLowerCase() === 'other' ? 'other' : ''; if (!v) continue; shown = v === 'us' ? 'ארה״ב או קנדה' : 'אחרת'; }
+    else { v = num(v); if (v == null) continue; shown = String(r1(v)) + (f.u ? ' ' + f.u : ''); }
+    data[k] = v;
+    addSource({ label: f.l, shown, period: typeof it.period === 'string' ? it.period.slice(0, 40) : '', source: typeof it.source === 'string' ? it.source.trim() : '' });
+  }
+  if (!data.name && typeof out.name === 'string') data.name = out.name.slice(0, 80);
+  const sc = pickSector(secCode(out.sector, '', false) || secCode(out.sectorName, '', false), typeof out.sectorName === 'string' ? out.sectorName : '', out.sectorPE && typeof out.sectorPE === 'object' ? out.sectorPE : null);
+  data.sectorMult = sc.m;
+  addSource({ label: 'סקטור', shown: sc.txt, period: sc.period ? String(sc.period).slice(0, 40) : '', source: typeof sc.source === 'string' ? sc.source : '' });
+  const ticker = typeof out.ticker === 'string' ? out.ticker.trim().toUpperCase().slice(0, 15) : '';
+  const an = parseAnalyst(out.analysts);
+  const n = applyData(data, { ticker, hist: parseHist(out.history), analyst: an });
+  if (an) addSource({ label: 'המלצות אנליסטים', shown: anSummary(an), period: an.date, source: an.src });
+  const note = typeof out.notes === 'string' && out.notes.trim() ? out.notes.trim().slice(0, 200) : '';
+  if (note) addSource({ label: 'הערה', shown: note });
+  if (!n) return say(msg, 'לא נמצאו נתונים אמינים. אפשר להכניס אותם בעריכה, למטה.', false);
+  showResult();
+  busyMsg(`נאספו ${n} נתונים${ticker ? ` על ${ticker}` : ''}. עכשיו בודק את השאלות על העסק…`);
+  let ans;
+  try { ans = await pAns; } catch (e) { ans = null; }
+  if (!ans || typeof ans !== 'object' || !ans.answers || typeof ans.answers !== 'object' || (ticker && ans.ticker && !sameT(ans.ticker, ticker))) {
+    say(msg, `נאספו ${n} נתונים. את השאלות על העסק לא הצלחתי לבדוק, אז המסקנה מבוססת על המספרים.`, true); run(); return;
+  }
+  const qa = {}; let k = 0;
+  for (const [id, it] of Object.entries(ans.answers)) {
+    if (!QEN[id] || !it || typeof it !== 'object') continue;
+    const a = yn(it.a) || 'unk'; if (a === 'unk') continue;
+    qa[id] = a; k++;
+    const qq = CONFIG.questions.find(x => x.id === id);
+    document.querySelector(`[data-q="${id}"]`)?.classList.add('est');
+    addSource({ label: 'שאלה', shown: `${qq.text}: ${a === 'yes' ? 'כן' : 'לא'}`, source: typeof it.source === 'string' ? it.source.trim() : '', why: typeof it.why === 'string' ? it.why.trim().slice(0, 160) : '' });
+  }
+  setQual(qa, false);
+  say(msg, `נאספו ${n} נתונים ו־${k} תשובות על העסק. התשובות הן הערכה של Claude לפי מה שמצא, והמקורות מופיעים למטה.`, true);
+  run();
+}
+function claudeErr(e) {
+  const c = e && e.code, msg = $('goMsg');
+  if (c === 'not_granted') { sampleApi = null; setMode('none'); say(msg, 'בלי אישור לחיפוש אי אפשר לאסוף נתונים אוטומטית. אפשר להכניס אותם בעריכה, למטה.', false); }
+  else say(msg, c === 'rate_limited' ? 'הגעתם למגבלת השימוש ב־Claude כרגע. נסו שוב מאוחר יותר.' : 'החיפוש נכשל. אפשר לנסות שוב.', false);
+}
+
+/* --- ספק נתונים עם מפתח: מחוץ ל־Claude --- */
+// מוציא את המפתח מכל טקסט שהודבק: כתובת מלאה, שורה עם הסבר או המפתח עצמו
+function cleanKey(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const m = s.match(/api_?key=([^&\s"'<>#]+)/i);
+  if (m) { try { return decodeURIComponent(m[1]).trim(); } catch (e) { return m[1].trim(); } }
+  const runs = (s.match(/[A-Za-z0-9]{16,}/g) || []).sort((a, b) => b.length - a.length);
+  if (runs.length) return runs[0];
+  return /^[A-Za-z0-9_-]{8,64}$/.test(s) ? s : '';
+}
+const keyTail = k => '…' + String(k).slice(-4);
+function guessProv(raw) { return /alphavantage/i.test(raw) ? 'av' : /financialmodelingprep/i.test(raw) ? 'fmp' : null; }
+const PROVS = ['fmp', 'av'], PROV_NAME = { fmp: 'Financial Modeling Prep', av: 'Alpha Vantage' };
+// מפתח נפרד לכל ספק. גרסאות קודמות שמרו מפתח אחד בשם sa.key
+(function migrateKey() {
+  const k = cleanKey(store.get('sa.key'));
+  if (k) { const p = store.get('sa.prov') === 'av' ? 'av' : 'fmp'; if (!store.get('sa.key.' + p)) store.set('sa.key.' + p, k); }
+  store.set('sa.key', null);
+})();
+const keyOf = p => cleanKey(store.get('sa.key.' + p));
+function showKeySaved() {
+  const ps = PROVS.filter(keyOf);
+  $('keyTail').textContent = ps.length ? ': ' + ps.map(p => `${PROV_NAME[p]} (מסתיים ב־${keyTail(keyOf(p))})`).join(', ') : '';
+}
+// סוג התקלה: מפתח לא תקין, מניה שלא כלולה בתוכנית החינמית, מכסה יומית, רשת, או אחר
+function errKind(e) {
+  const st = e && e.status, t = String(e && e.message || e);
+  if (st === 402) return 'premium';
+  if (st === 429) return 'limit';
+  if (st === 401 || st === 403 || /invalid api ?key|apikey is invalid/i.test(t)) return 'auth';
+  if (e && e.name === 'TypeError') return 'net';
+  return 'other';
+}
+function keyHint() { const k = keyOf($('prov').value); $('apiKey').placeholder = k ? `שמור מפתח שמסתיים ב־${keyTail(k)}. הדבקה כאן תחליף אותו` : ''; }
+function openKeyBox(p) { $('prov').value = p; provLink(); keyHint(); $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').value = ''; $('apiKey').focus(); }
+function sayKeyBtn(text, p) {
+  const el = $('goMsg'); say(el, text, false);
+  const w = document.createElement('span'); w.className = 'picks';
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'pick'; b.textContent = `הוספת מפתח חינמי של ${PROV_NAME[p]}`;
+  b.addEventListener('click', () => openKeyBox(p));
+  w.append(b); el.append(w);
+}
+// הסבר בעברית כשאף ספק לא החזיר נתונים
+function explainFail(sym, fails, keys, err, tp, why = {}) {
+  const msg = $('goMsg');
+  // התשובה המקורית של הספק, בסוגריים בסוף, כדי שיהיה אפשר להבין מה קרה
+  const said = p => why[p] ? ` (התשובה של ${PROV_NAME[p]}: ${why[p]})` : '';
+  if (tp && fails[tp] === 'auth') { openKeyBox(tp); return say(msg, `${PROV_NAME[tp]} לא קיבל את המפתח שהודבק (${keyTail(keys[tp])}). בדקו שהעתקתם את המפתח הנכון ושבחרתם את הספק הנכון.`, false); }
+  if (fails.fmp === 'premium') {
+    const head = `המניה ${sym} לא כלולה בתוכנית החינמית של Financial Modeling Prep, שפתוחה רק לכמה עשרות מניות גדולות.`;
+    if (!keys.av) return sayKeyBtn(`${head} Alpha Vantage נותן מפתח חינמי שפתוח לכל המניות האמריקאיות, עד 25 בקשות ביום (בערך 5 ניתוחים). אחרי שמוסיפים אותו, האתר עובר אליו לבד כשצריך.`, 'av');
+    if (fails.av === 'limit') return say(msg, `${head} מפתח Alpha Vantage שמור, אבל הוא הגיע למגבלת הבקשות שלו, ולכן אפשר לנסות שוב מחר. בתוכנית החינמית שלו יש 25 בקשות ביום, וכל ניתוח דרכו משתמש ב־5 בקשות.${said('av')}`, false);
+    if (fails.av === 'auth') return sayKeyBtn(`${head} מפתח Alpha Vantage השמור לא התקבל, ולכן כדאי להדביק אותו מחדש.${said('av')}`, 'av');
+    if (fails.av === 'empty') return say(msg, `${head} גם Alpha Vantage לא החזיר נתונים על ${sym}. בדקו שהטיקר נכון, או הכניסו את הנתונים בעריכה, למטה.`, false);
+    return say(msg, `${head} מפתח Alpha Vantage שמור, אבל הבקשה אליו נכשלה, ולכן אי אפשר לנתח את המניה כרגע. אפשר לנסות שוב בעוד כמה דקות.${said('av')}`, false);
+  }
+  const tried = PROVS.filter(p => fails[p]);
+  if (tried.length && tried.every(p => fails[p] === 'limit')) {
+    const other = PROVS.find(p => !keys[p]);
+    const t = `נגמרה המכסה היומית של ${tried.map(p => PROV_NAME[p]).join(' ושל ')}. אפשר לנסות שוב מחר`;
+    return other ? sayKeyBtn(`${t}, או להוסיף מפתח חינמי של הספק השני.${tried.map(said).join('')}`, other) : say(msg, t + '.' + tried.map(said).join(''), false);
+  }
+  const auth = tried.find(p => fails[p] === 'auth');
+  if (auth && tried.every(p => fails[p] === 'auth')) { openKeyBox(auth); return say(msg, `${PROV_NAME[auth]} לא קיבל את המפתח השמור (${keyTail(keys[auth])}). הדביקו אותו מחדש, ואז לחצו שוב על נתח.`, false); }
+  if (fails.av === 'premium' && !keys.fmp) return say(msg, `המניה ${sym} לא זמינה בתוכנית החינמית של Alpha Vantage.`, false);
+  say(msg, 'משיכת הנתונים נכשלה' + (tried.map(said).join('') || `: ${String(err && err.message || err).slice(0, 160)}`), false);
+}
+const PROV_URL = { fmp: 'https://site.financialmodelingprep.com/developer/docs', av: 'https://www.alphavantage.co/support/#api-key' };
+const US_EX = /^(NASDAQ|NYSE|AMEX|NYSE ?AMERICAN|NYSE ?ARCA|BATS|NMS|NGM|NCM|NYQ)/i;
+// שם החברה בלי סיומות כמו Inc או Corporation
+const baseName = n => normName(String(n || '').replace(/[,.]?\s*\b(inc|incorporated|corporation|corp|company|co|ltd|limited|plc|holdings?|group|n\.?v|s\.?a|class [abc]|platforms|technologies)\b\.?/gi, ' '));
+// מחזיר {m} כשיש התאמה אחת ברורה, או {alts} כשכמה חברות מתאימות
+function pickMatch(q, list) {
+  const Q = q.toUpperCase().trim(), K = normName(q);
+  const L = list.filter(r => r && r.s);
+  const sym = L.find(r => r.s.toUpperCase() === Q);
+  if (sym) return { m: sym };
+  const seen = new Set(), U = [];
+  for (const r of L) { if (!r.us) continue; const b = baseName(r.n) || r.s; if (seen.has(b)) continue; seen.add(b); U.push(r); }
+  if (!U.length) return { m: null };
+  const exact = U.filter(r => baseName(r.n) === K);
+  if (exact.length === 1) return { m: exact[0] };
+  const pre = U.filter(r => baseName(r.n).startsWith(K));
+  if (pre.length === 1) return { m: pre[0] };
+  const pool = exact.length ? exact : pre.length ? pre : U;
+  return pool.length === 1 ? { m: pool[0] } : { m: null, alts: pool.slice(0, 5).map(r => ({ s: r.s, n: r.n || r.s })) };
+}
+async function resolveTicker(q, prov, key) {
+  if (prov === 'av') {
+    const j = await getJSON(`https://www.alphavantage.co/query?function=SYMBOL_SEARCH&keywords=${encodeURIComponent(q)}&apikey=${encodeURIComponent(key)}`);
+    return pickMatch(q, ((j && j.bestMatches) || []).map(r => ({ s: r['1. symbol'], n: r['2. name'], us: r['4. region'] === 'United States' && !/\./.test(r['1. symbol'] || '') })));
+  }
+  const u = (ep) => `https://financialmodelingprep.com/stable/${ep}?query=${encodeURIComponent(q)}&apikey=${encodeURIComponent(key)}`;
+  const rs = await Promise.allSettled([getJSON(u('search-symbol')), getJSON(u('search-name'))]);
+  if (rs.every(r => r.status === 'rejected')) throw rs[0].reason;
+  const all = rs.flatMap(r => r.status === 'fulfilled' && Array.isArray(r.value) ? r.value : []);
+  return pickMatch(q, all.map(r => ({ s: r.symbol, n: r.name, us: US_EX.test(r.exchange || r.exchangeShortName || '') || r.currency === 'USD' })));
+}
+function parseAnalyst(a) {
+  if (!a || typeof a !== 'object') return null;
+  const src = typeof a.source === 'string' && /^https:\/\//.test(a.source.trim()) ? a.source.trim() : '';
+  const r = normAnalyst({ sb: a.strongBuy, b: a.buy, h: a.hold, s: a.sell, ss: a.strongSell, cons: a.rating, n: a.count, target: a.target, low: a.targetLow, high: a.targetHigh, src, date: typeof a.date === 'string' ? a.date : '' });
+  return r;
+}
+/* --- תשובות אוטומטיות לשאלות העסק, לפי נתוני הספק --- */
+// שאלות שאין נתונים שעונים עליהן במסלול הזה: נשארות פתוחות ונחשבות פחות
+const LIGHT_PROV = ['competence', 'noDependence', 'aiSafe', 'founderStays', 'mgmt', 'fcNotWorse', 'noInsiderSale', 'insiderBuy'];
+const CYC_CODES = ['energy', 'materials', 'industrials', 'discretionary', 'financials'];
+const CYC_IND = /semiconductor|auto|steel|chemical|airline|homebuild|oil|gas|mining|metal|aluminum|copper|shipping|trucking|paper|lumber/i;
+const pc = v => (v * 100).toFixed(0) + '%';
+function autoAnswers(f, d, code) {
+  const out = {}, put = (id, a, why) => { out[id] = { a, why }; };
+  if (!f) return out;
+  const niA = f.niA, rev0 = (f.revs || [])[0];
+  // רווח חד־פעמי: יחס הרווח הנקי לרווח התפעולי
+  if (pos(f.opInc) && has(niA)) {
+    const r = niA / f.opInc;
+    if (r > 1.1) put('oneTime', 'no', `הרווח הנקי גבוה מהרווח התפעולי (פי ${r.toFixed(1)}), כנראה בגלל רווח חד־פעמי`);
+    else if (r < 0.4) put('oneTime', 'no', `הרווח הנקי הוא רק ${pc(r)} מהרווח התפעולי, כנראה בגלל הוצאה חד־פעמית`);
+    else put('oneTime', 'yes', `הרווח הנקי הוא ${pc(r)} מהרווח התפעולי, יחס רגיל`);
+  }
+  // מחזוריות: לפי הסקטור והענף, ואם הרווח האחרון בשיא חריג
+  const nis = (f.nis || []).filter(has);
+  const cyc = CYC_CODES.includes(code) || CYC_IND.test(f.industry || '');
+  if (!cyc) put('cyclical', 'yes', `הענף (${SECTOR_CODES[code] || f.industry || 'לא ידוע'}) לא נחשב מחזורי`);
+  else if (nis.length >= 3 && has(niA)) {
+    const peak = Math.max(...nis), avg = nis.reduce((a, b) => a + b, 0) / nis.length;
+    if (niA > 0 && niA >= 0.9 * peak && avg > 0 && niA > 1.5 * avg) put('cyclical', 'no', `ענף מחזורי, והרווח האחרון בשיא של ${nis.length} השנים, פי ${(niA / avg).toFixed(1)} מהממוצע`);
+    else put('cyclical', 'yes', `ענף מחזורי, אבל הרווח האחרון לא בשיא חריג של ${nis.length} השנים`);
+  }
+  // הכנסות ורווחים צפויים
+  const revs = (f.revs || []).filter(pos);
+  if (revs.length >= 4) {
+    let drop = 0; for (let i = 0; i < revs.length - 1; i++) drop = Math.max(drop, 1 - revs[i] / revs[i + 1]);
+    const loss = nis.some(v => v <= 0);
+    if (drop <= 0.1 && !loss) put('predictable', 'yes', `ב־${revs.length} השנים האחרונות ההכנסות לא ירדו ביותר מ־10% והיה רווח בכל שנה`);
+    else if (drop > 0.2 || loss) put('predictable', 'no', loss ? 'היו שנים של הפסד בשנים האחרונות' : `ההכנסות ירדו ב־${pc(drop)} באחת השנים האחרונות`);
+  }
+  // צמיחה מרכישות: גידול במוניטין
+  if (pos(f.assets) && f.gwY) {
+    const g = (f.gw0 || 0) - (f.gw2 || 0);
+    if (g > 0.1 * f.assets) put('noJump', 'no', `המוניטין גדל ב־${mil(g)} מאז ${f.gwY}, סימן לרכישות גדולות`);
+    else put('noJump', 'yes', `המוניטין כמעט לא גדל מאז ${f.gwY}, אז הצמיחה לא נובעת מרכישות`);
+  }
+  // דיבידנד מול רווח
+  const eps0 = has(niA) && pos(d.shares) ? niA / d.shares : null;
+  const payout = pos(f.payout) ? f.payout : pos(f.divPS) && pos(eps0) ? f.divPS / eps0 : null;
+  if (f.divPS === 0) put('noDivTrap', 'yes', 'החברה לא מחלקת דיבידנד');
+  else if (payout != null) put('noDivTrap', payout <= 1 ? 'yes' : 'no', `הדיבידנד הוא ${pc(payout)} מהרווח`);
+  // יתרון תחרותי: שולי רווח גבוהים וחברה גדולה
+  const margin = pos(rev0) && has(niA) ? niA / rev0 : null;
+  if (margin != null) {
+    const mc = pos(d.price) && pos(d.shares) ? d.price * d.shares : null;
+    if (margin >= 0.2 && mc != null && mc >= 10000) put('leader', 'yes', `שולי רווח נקי של ${pc(margin)} ושווי שוק של ${mil(mc)}`);
+    else if (margin < 0.05) put('leader', 'no', `שולי רווח נקי של ${pc(margin)} בלבד`);
+    put('pHighMargin', margin >= 0.25 ? 'yes' : 'no', `שולי רווח נקי של ${pc(margin)}. אין כאן נתוני מתחרים, אז הסף הוא 25%`);
+  }
+  // קצב הצמיחה ברבעונים האחרונים
+  const q = f.qRev || [];
+  if (q.length >= 8 && q.every(pos)) {
+    const g1 = (q[0] + q[1]) / (q[4] + q[5]) - 1, g2 = (q[2] + q[3]) / (q[6] + q[7]) - 1;
+    put('momentum', g1 >= 0 && g1 >= g2 - 0.1 ? 'yes' : 'no', `בשני הרבעונים האחרונים ההכנסות השתנו ב־${pc(g1)} לעומת אשתקד, מול ${pc(g2)} בשניים שלפניהם`);
+  }
+  // מאזן
+  if (has(d.cash) && has(d.debt)) {
+    const de = pos(f.equity) ? d.debt / f.equity : null;
+    if (d.cash >= d.debt && (de == null || de < 0.5)) put('pStrongBS', 'yes', `מזומן של ${mil(d.cash)} מול חוב של ${mil(d.debt)}`);
+    else put('pStrongBS', 'no', `חוב של ${mil(d.debt)} מול מזומן של ${mil(d.cash)}`);
+  }
+  // חברה בשלב מוקדם
+  if (has(d.dilution) && d.productRevenue === 'no') {
+    const dw = d.dilution < 0 ? `מספר המניות קטן ב־${-d.dilution}% בשנה` : `מספר המניות גדל ב־${d.dilution}% בשנה`;
+    if (d.dilution <= 5) put('noDilution', 'yes', dw); else if (d.dilution > 10) put('noDilution', 'no', dw);
+  }
+  return out;
+}
+function markAuto(id, why) {
+  const el = document.querySelector(`[data-q="${id}"]`); if (!el) return;
+  el.classList.add('est');
+  let n = el.querySelector('.qauto'); if (!n) { n = document.createElement('small'); n.className = 'qauto'; el.querySelector('span').append(n); }
+  n.textContent = 'מוערך אוטומטית: ' + why;
+}
+$('quals').addEventListener('change', e => { const el = e.target.closest('[data-q]'); if (el && AUTO.qwhy) { delete AUTO.qwhy[el.dataset.q]; el.classList.remove('est'); el.querySelector('.qauto')?.remove(); } });
+$('premQs').addEventListener('change', e => { const el = e.target.closest('[data-q]'); if (el && AUTO.qwhy) { delete AUTO.qwhy[el.dataset.q]; el.classList.remove('est'); el.querySelector('.qauto')?.remove(); } });
+
+async function goProv(q) {
+  const msg = $('goMsg'), raw = $('apiKey').value;
+  if (raw.trim()) { const g = guessProv(raw); if (g) { $('prov').value = g; provLink(); } }
+  const tp = $('prov').value, typed = cleanKey(raw);
+  if (raw.trim() && !typed) { $('apiKey').focus(); return say(msg, 'לא מצאתי מפתח בטקסט שהודבק. המפתח הוא רצף ארוך של אותיות ומספרים באנגלית.', false); }
+  const keys = {}; for (const p of PROVS) keys[p] = keyOf(p);
+  if (typed) keys[tp] = typed;
+  // קודם Financial Modeling Prep (250 בקשות ביום), ו־Alpha Vantage כגיבוי למניות שלא בתוכנית החינמית. מפתח שהודבק עכשיו נוסה ראשון
+  const avail = (typed ? [tp, ...PROVS.filter(p => p !== tp)] : PROVS).filter(p => keys[p]);
+  if (!avail.length) { $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').focus(); return say(msg, 'הדביקו מפתח גישה חינמי מהספק, ואז לחצו שוב על נתח.', false); }
+  busyMsg('מחפש את החברה…');
+  try {
+    const nm = lookupName(q);
+    let m = nm.hit;
+    if (!m && nm.alts.length) return showPicks(nm.alts, 'כמה חברות מתאימות לשם הזה. בחרו אחת:');
+    if (!m && hasHeb(q)) return say(msg, `השם "${q}" לא נמצא ברשימת השמות בעברית. נסו לכתוב אותו באנגלית, או את הטיקר.`, false);
+    if (!m) {
+      let r = null, lastE = null;
+      for (const p of avail) { try { r = await resolveTicker(q, p, keys[p]); break; } catch (e) { lastE = e; if (errKind(e) === 'net') throw e; } }
+      if (!r) throw lastE;
+      if (r.alts) return showPicks(r.alts, `כמה חברות מתאימות ל־"${q}". בחרו אחת:`);
+      m = r.m;
+    }
+    if (!m) return say(msg, `לא מצאתי מניה אמריקאית בשם "${q}". נסו את השם באנגלית או את הטיקר.`, false);
+    const fails = {}, why = {}; let data = null, prov = null, lastErr = null;
+    for (const p of avail) {
+      busyMsg(fails.fmp === 'premium' ? `${m.s} לא בתוכנית החינמית של Financial Modeling Prep. מושך מ־Alpha Vantage…` : `מושך נתונים על ${m.s}…`);
+      try { data = p === 'av' ? await fetchAV(m.s, keys[p]) : await fetchFMP(m.s, keys[p]); prov = p; break; }
+      catch (e) { fails[p] = e && e.noData ? 'empty' : errKind(e); lastErr = e; if (e && e.status) why[p] = String(e.message || '').replace(/\s+/g, ' ').slice(0, 220); if (fails[p] === 'net') throw e; }
+    }
+    // מפתח שהודבק נשמר אם הספק קיבל אותו, גם אם המניה עצמה לא הייתה זמינה אצלו
+    const keyOk = typed && (prov === tp || ['premium', 'limit', 'empty', 'other'].includes(fails[tp]));
+    if (keyOk) { store.set('sa.key.' + tp, typed); $('apiKey').value = ''; }
+    if (!data) { if (keyOk || (!typed && PROVS.some(keyOf))) { $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved(); } return explainFail(m.s, fails, keys, lastErr, typed ? tp : null, why); }
+    store.set('sa.prov', prov); $('apiKey').value = ''; $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved();
+    const analyst = data._analyst; delete data._analyst;
+    const hist = data._hist, rawSec = data._sector, rawInd = data._industry, ests = data._est || [], ttm = data._ttm, facts = data._facts; delete data._facts; delete data._hist; delete data._sector; delete data._industry; delete data._est; delete data._ttm;
+    const scode = secCode(rawSec, rawInd, prov === 'av');
+    const sc = pickSector(scode, rawSec || rawInd, null); data.sectorMult = sc.m;
+    if (!data.productRevenue && has(data.revTTM)) data.productRevenue = data.revTTM > 0 ? 'yes' : 'no';
+    clearSources();
+    const n = applyData(data, { ticker: m.s, hist, analyst });
+    if (analyst) addSource({ label: 'המלצות אנליסטים', shown: anSummary(analyst) });
+    addSource({ label: 'מקור הנתונים', shown: PROV_NAME[prov] + (fails.fmp === 'premium' ? `, כי ${m.s} לא כלולה בתוכנית החינמית של Financial Modeling Prep` : ''), source: prov === 'av' ? 'https://www.alphavantage.co' : 'https://site.financialmodelingprep.com' });
+    addSource({ label: 'סקטור', shown: sc.txt });
+    addSource({ label: 'הכנסות ורווח היום', shown: ttm ? 'ארבעת הרבעונים האחרונים' : 'הדוח השנתי האחרון (דוחות רבעוניים לא זמינים בתוכנית הזו)' });
+    for (const [k, basis] of ests) if (FMAP[k] && $('f-' + k).value !== '') addSource({ label: 'הערכה', shown: `${FMAP[k].l}: ${basis}` });
+    const aa = autoAnswers(facts, data, scode), qa = {};
+    const tl = data.productRevenue === 'no' ? 's' : growthType(data).t === 'growth' ? 'g' : 'v';
+    for (const [id, it] of Object.entries(aa)) { const qq = CONFIG.questions.find(x => x.id === id); if (!qq.types.includes(tl)) continue; qa[id] = it.a; AUTO.qwhy[id] = it.why; markAuto(id, it.why); addSource({ label: 'מוערך אוטומטית', shown: `${qq.text}: ${it.a === 'yes' ? 'כן' : 'לא'}. ${it.why}` }); }
+    setQual(qa, false);
+    AUTO.light = LIGHT_PROV.slice();
+    const IMPORTANT = ['price', 'shares', 'revGrowth', 'revGrowth3y', 'profitYears', 'niTTM', 'ni1', 'ni2', 'ni3', 'eps1', 'eps2', 'rev2', 'cash', 'debt', 'insiderPct', 'dilution'];
+    const miss = IMPORTANT.filter(k => $('f-' + k).value === '').map(k => FMAP[k].l);
+    addSource({ label: 'חסר', shown: (miss.length ? `${miss.join(', ')}. ` : '') + 'שאלות שרק אדם יכול לענות עליהן, כמו איום טכנולוגי או תלות בלקוח, נשארו פתוחות. אפשר להשלים הכול בעריכה.' });
+    const na = Object.keys(aa).length;
+    const via = fails.fmp === 'premium' ? ` הנתונים הגיעו מ־Alpha Vantage, כי ${m.s} לא כלולה בתוכנית החינמית של Financial Modeling Prep.` : typed && fails[tp] === 'auth' ? ` ${PROV_NAME[tp]} לא קיבל את המפתח שהודבק, ולכן הנתונים הגיעו מ־${PROV_NAME[prov]}.` : '';
+    say(msg, `נאספו ${n} נתונים על ${data.name || m.s} (${m.s}), ו־${na} שאלות על העסק נענו אוטומטית לפי הדוחות. אפשר לתקן כל תשובה בעריכה.${via}`, true);
+    showResult();
+  } catch (e) {
+    const t = String(e && e.message || e), k = errKind(e);
+    if (k === 'auth') { $('keyBox').hidden = false; $('keySaved').hidden = true; return say(msg, 'הספק לא קיבל את המפתח. בדקו שהעתקתם את המפתח הנכון ושבחרתם את הספק הנכון.', false); }
+    if (k === 'limit') return say(msg, 'נגמרה המכסה היומית של הספק. אפשר לנסות שוב מחר.', false);
+    say(msg, k === 'net' ? 'החיבור לספק נכשל. בדקו את החיבור לרשת ונסו שוב.' : 'משיכת הנתונים נכשלה: ' + t.slice(0, 160), false);
+  }
+}
+$('prov').value = store.get('sa.prov') || 'fmp';
+showKeySaved();
+const provLink = () => { $('provLink').href = PROV_URL[$('prov').value]; };
+provLink(); $('prov').addEventListener('change', () => { provLink(); keyHint(); });
+$('keyEdit').addEventListener('click', () => { keyHint(); $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').focus(); });
+$('keyDel').addEventListener('click', () => { for (const p of PROVS) store.set('sa.key.' + p, null); store.set('sa.key', null); $('keySaved').hidden = true; $('keyBox').hidden = false; say($('goMsg'), 'המפתחות נמחקו מהדפדפן הזה.', true); });
+
+$('goForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (busy || MODE === 'none' || MODE === 'wait') return;
+  const q = cleanQuery($('q').value);
+  if (!q) { $('q').focus(); return say($('goMsg'), 'כתבו שם של חברה או טיקר.', false); }
+  busy = true; $('goBtn').disabled = true;
+  try { if (MODE === 'claude') await goClaude(q); else await goProv(q); }
+  finally { busy = false; $('goBtn').disabled = MODE === 'none'; }
+});
+
+run();
+}</script>
+</body>
+</html>
