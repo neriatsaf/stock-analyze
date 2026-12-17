@@ -1,0 +1,288 @@
+/* מנתח המניות: שכבה אישית (רשימת מעקב, היסטוריה, השוואה לניתוח הקודם, קישור ישיר)
+   גרסה 0.1.0. קובץ עצמאי. נטען אחרי הסקריפט הראשי ומחובר אליו בשלוש שורות (ראו README).
+   כל ערך שמגיע מבחוץ עובר esc לפני שהוא נכנס ל־HTML. */
+(function () {
+  'use strict';
+  const VERSION = '0.1.0';
+  const KEY = 'sa4.personal';
+  const MAX_HIST = 20;        // ניתוחים שמורים לכל מניה
+  const MAX_TICKERS = 150;    // מניות שמורות לכל היותר
+  const DEDUPE_MS = 15 * 60e3; // ניתוח של אותה מניה תוך רבע שעה מחליף את הקודם
+  const BIG_CHANGE = 0.10;    // שינוי של 10% בשווי ההוגן מסומן
+
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fin = v => typeof v === 'number' && isFinite(v);
+  const n = v => fin(v) ? v : null;
+  const ltr = s => `<bdi dir="ltr" class="num">${esc(s)}</bdi>`;
+  const money = v => fin(v) ? ltr((v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) : '—';
+  const pctS = (v, d = 0) => fin(v) ? ltr((v * 100).toFixed(d) + '%') : '—';
+  const dateS = iso => { const d = new Date(iso); return isNaN(d) ? '—' : ltr(d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: '2-digit' })); };
+  const normT = t => String(t || '').toUpperCase().replace(/[^A-Z0-9.\-]/g, '').slice(0, 12);
+  const T_RE = /^[A-Z][A-Z0-9.\-]{0,11}$/;
+  const $ = id => document.getElementById(id);
+
+  /* ---------- אחסון ---------- */
+  // מתאם: load() מחזיר { [ticker]: entry }, put(entry), del(ticker), clear()
+  function localAdapter() {
+    const read = () => { try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); return o && typeof o === 'object' ? (o.items || {}) : {}; } catch (e) { return {}; } };
+    const write = items => { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, items })); return true; } catch (e) { return false; } };
+    let ok = true; try { localStorage.setItem(KEY + '.t', '1'); localStorage.removeItem(KEY + '.t'); } catch (e) { ok = false; }
+    return {
+      kind: ok ? 'local' : 'memory',
+      async load() { return read(); },
+      async put(e) { const it = read(); it[e.t] = e; if (!write(it)) throw new Error('save'); },
+      async del(t) { const it = read(); delete it[t]; write(it); },
+      async clear() { write({}); }
+    };
+  }
+  // לדף ב־Claude: מסמך פרטי לכל מניה תחת data/users/<id>. דורש הצהרה על db ו־user בדף.
+  async function claudeDbAdapter() {
+    if (!window.claude || typeof window.claude.use !== 'function') return null;
+    const wait = (pr, ms) => Promise.race([pr, new Promise(r => setTimeout(() => r(null), ms))]);
+    const [db, user] = await wait(Promise.all([window.claude.use('db'), window.claude.use('user')]), 8000).then(x => x || [null, null], () => [null, null]);
+    if (!db || !user) return null;
+    const id = await wait(Promise.resolve(user.id()), 8000).catch(() => null);
+    if (!id) return null;
+    const col = 'data/users/' + id;
+    return {
+      kind: 'claude',
+      async load() { const s = await db.collection(col).get(); const o = {}; for (const d of s.docs) { const v = d.data(); if (v && v.t) o[v.t] = JSON.parse(JSON.stringify(v)); } return o; },
+      async put(e) { await db.doc(col + '/' + e.t).set(e); },
+      async del(t) { await db.doc(col + '/' + t).delete(); },
+      async clear() { const s = await db.collection(col).get(); for (const d of s.docs) await db.doc(col + '/' + d.id).delete(); }
+    };
+  }
+
+  /* ---------- מצב ---------- */
+  const S = { items: {}, store: null, ready: false, ctx: null, last: null, clearArm: 0, open: null, opts: {} };
+
+  function recordOf(res, ctx) {
+    const d = res.d || {}, v = res.val || {};
+    return {
+      at: new Date().toISOString(),
+      price: n(d.price), fair: n(v.fair), target: n(v.target), tYear: fin(v.tYear) ? v.tYear : fin(v.yrs) && fin(ctx.Y) ? Math.round(ctx.Y + v.yrs) : null,
+      annual: n(v.annual), h: n(v.h), mult: n(v.mult), score: n(res.score),
+      verdict: res.verdict ? String(res.verdict.v || '') : '', vc: res.verdict ? String(res.verdict.c || '') : '',
+      type: String(res.type || ''), risk: String(res.risk || ''),
+      src: String(ctx.mode || ''), ver: String(ctx.ver || '')
+    };
+  }
+
+  async function persist(e) {
+    try { await S.store.put(e); } catch (err) { S.saveFailed = true; }
+  }
+  function trim() {
+    const ks = Object.keys(S.items);
+    if (ks.length <= MAX_TICKERS) return [];
+    const drop = ks.filter(k => !S.items[k].watch).sort((a, b) => lastAt(S.items[a]) - lastAt(S.items[b])).slice(0, ks.length - MAX_TICKERS);
+    drop.forEach(k => delete S.items[k]);
+    return drop;
+  }
+  const lastAt = e => { const h = e.hist || []; return h.length ? Date.parse(h[h.length - 1].at) || 0 : 0; };
+  const latest = e => (e && e.hist && e.hist.length) ? e.hist[e.hist.length - 1] : null;
+  // הניתוח הקודם: האחרון שנשמר לפני יותר מרבע שעה
+  function previous(e, now) {
+    const h = (e && e.hist) || [];
+    for (let i = h.length - 1; i >= 0; i--) if (now - (Date.parse(h[i].at) || 0) > DEDUPE_MS) return h[i];
+    return null;
+  }
+
+  /* ---------- ממשק ציבורי ---------- */
+  // נקרא אחרי ניתוח חדש מנתונים שנאספו אוטומטית (לא אחרי כל שינוי ידני)
+  async function saved(res, other, ctx) {
+    if (!res || !res.type || !ctx || !ctx.auto) return;
+    const t = normT(ctx.ticker || (res.d && res.d.ticker));
+    if (!T_RE.test(t)) return;
+    await whenReady();
+    const rec = recordOf(res, ctx);
+    const e = S.items[t] || { t, name: '', watch: false, hist: [] };
+    e.name = String((res.d && res.d.name) || e.name || '').slice(0, 80);
+    S.prevForReport = { t, rec: previous(e, Date.now()) };
+    const last = latest(e);
+    if (last && Date.now() - (Date.parse(last.at) || 0) < DEDUPE_MS) e.hist[e.hist.length - 1] = rec; else e.hist.push(rec);
+    if (e.hist.length > MAX_HIST) e.hist = e.hist.slice(-MAX_HIST);
+    S.items[t] = e;
+    for (const k of trim()) S.store.del(k).catch(() => {});
+    await persist(e);
+    S.current = t; S.lastRes = res;
+    decorate(); drawPanel();
+  }
+  // נקרא בסוף כל run(): מוסיף לדוח את שורת המעקב ואת ההשוואה לניתוח הקודם
+  function decorate(res) {
+    const rep = $('report');
+    if (!rep) return;
+    const old = rep.querySelector('.sap-bar'); if (old) old.remove();
+    if (res !== undefined) S.lastRes = res;
+    const r = S.lastRes, t = S.current;
+    if (!r || !r.type || !t || !S.ready) return;
+    const rt = normT(r.d && r.d.ticker);
+    if (rt && rt !== t) return;
+    const e = S.items[t];
+    const box = document.createElement('div');
+    box.className = 'sap-bar';
+    let html = '';
+    const p = S.prevForReport && S.prevForReport.t === t ? S.prevForReport.rec : null;
+    if (p) html += `<p class="sap-diff">${diffLine(p, latest(e))}</p>`;
+    html += `<div class="actions"><button type="button" class="sm" data-sap="watch" data-t="${esc(t)}" aria-pressed="${e && e.watch ? 'true' : 'false'}">${e && e.watch ? '★ ברשימת המעקב' : '☆ הוספה לרשימת המעקב'}</button>`;
+    if (S.opts.links !== false && linkBase()) html += `<button type="button" class="sm" data-sap="link" data-t="${esc(t)}">העתקת קישור לניתוח</button>`;
+    html += `</div><div class="msg" data-sap-msg role="status"></div>`;
+    if (S.saveFailed) html += `<p class="small">לא הצלחתי לשמור בדפדפן הזה, ולכן ההיסטוריה לא תישמר.</p>`;
+    else if (S.store && S.store.kind === 'memory') html += `<p class="small">הדפדפן הזה לא מאפשר שמירה, ולכן ההיסטוריה תימחק כשתסגרו את הדף.</p>`;
+    box.innerHTML = html;
+    const disc = rep.querySelector('.disc');
+    disc ? rep.insertBefore(box, disc) : rep.appendChild(box);
+  }
+  function diffLine(p, c) {
+    if (!c) return '';
+    const parts = [`בניתוח הקודם, ב־${dateS(p.at)}: ${esc(p.verdict || '—')}, שווי הוגן ${money(p.fair)}.`];
+    const ch = [];
+    if (p.verdict && c.verdict && p.verdict !== c.verdict) ch.push(`המסקנה השתנתה ל${esc(c.verdict)}`);
+    if (fin(p.fair) && fin(c.fair) && p.fair > 0) {
+      const r = c.fair / p.fair - 1;
+      if (Math.abs(r) >= BIG_CHANGE) ch.push(`השווי ההוגן ${r > 0 ? 'עלה' : 'ירד'} ב־${pctS(Math.abs(r))}`);
+    }
+    if (fin(p.price) && fin(c.price) && p.price > 0) {
+      const r = c.price / p.price - 1;
+      if (Math.abs(r) >= BIG_CHANGE) ch.push(`המחיר ${r > 0 ? 'עלה' : 'ירד'} ב־${pctS(Math.abs(r))}`);
+    }
+    parts.push(ch.length ? `<b>${ch.join(', ')}.</b>` : 'אין שינוי גדול מאז.');
+    return parts.join(' ');
+  }
+
+  /* ---------- לוח המעקב ---------- */
+  function ensurePanel() {
+    let p = $('sapPanel');
+    if (p) return p;
+    p = document.createElement('section');
+    p.className = 'card'; p.id = 'sapPanel'; p.setAttribute('aria-label', 'המעקב שלי');
+    const rep = $('report');
+    if (rep && rep.parentNode) rep.parentNode.insertBefore(p, rep.nextSibling); else document.body.appendChild(p);
+    p.addEventListener('click', onClick);
+    return p;
+  }
+  function drawPanel() {
+    const p = ensurePanel();
+    const all = Object.values(S.items);
+    const w = all.filter(e => e.watch).sort((a, b) => a.t.localeCompare(b.t));
+    const recent = all.filter(e => latest(e)).sort((a, b) => lastAt(b) - lastAt(a)).slice(0, 10);
+    let h = `<h2 class="sap-h">המעקב שלי</h2>`;
+    if (!S.ready) { p.innerHTML = h + '<p class="small">טוען…</p>'; return; }
+    if (!all.length) { p.innerHTML = h + '<p class="small">כאן יופיעו המניות שתסמנו למעקב והניתוחים שעשיתם, עם תאריך, כדי שאפשר יהיה לראות מה השתנה.</p>'; return; }
+    if (w.length) {
+      h += `<p class="small">המחיר הוא המחיר ביום הניתוח, לא המחיר עכשיו.</p><div class="scroll"><table class="stack sap-t"><thead><tr><th>מניה</th><th>מסקנה</th><th>מחיר</th><th>שווי הוגן</th><th>פער</th><th>תאריך</th><th></th></tr></thead><tbody>`;
+      for (const e of w) {
+        const r = latest(e) || {};
+        const gap = fin(r.price) && fin(r.fair) && r.fair > 0 ? r.price / r.fair - 1 : null;
+        h += `<tr><td data-l="מניה"><b>${ltr(e.t)}</b> <span class="small">${esc(e.name)}</span></td><td data-l="מסקנה">${esc(r.verdict || '—')}</td><td data-l="מחיר">${money(r.price)}</td><td data-l="שווי הוגן">${money(r.fair)}</td><td data-l="פער">${gap == null ? '—' : (gap <= 0 ? `${pctS(-gap)} מתחת` : `${pctS(gap)} מעל`)}</td><td data-l="תאריך">${r.at ? dateS(r.at) : '—'}</td><td class="sap-act"><button type="button" class="sm" data-sap="again" data-t="${esc(e.t)}">נתח שוב</button> <button type="button" class="sm" data-sap="hist" data-t="${esc(e.t)}" aria-expanded="${S.open === e.t}">היסטוריה</button> <button type="button" class="sm" data-sap="watch" data-t="${esc(e.t)}">הסרה</button></td></tr>`;
+        if (S.open === e.t) h += `<tr class="sap-hrow"><td colspan="7">${histHTML(e)}</td></tr>`;
+      }
+      h += `</tbody></table></div>`;
+    } else h += `<p class="small">עוד אין מניות ברשימת המעקב. אפשר להוסיף מניה מהכפתור שמתחת לתוצאה.</p>`;
+    h += `<details class="more"><summary>ניתוחים אחרונים (${ltr(String(recent.length))})</summary><div class="in"><ul class="sap-rec">${recent.map(e => { const r = latest(e); return `<li><button type="button" class="link" data-sap="again" data-t="${esc(e.t)}">${ltr(e.t)}</button> ${esc(e.name)}: ${esc(r.verdict || '—')}, שווי הוגן ${money(r.fair)}, ${dateS(r.at)}${e.watch ? '' : ` <button type="button" class="link" data-sap="watch" data-t="${esc(e.t)}">הוספה למעקב</button>`}</li>`; }).join('')}</ul></div></details>`;
+    h += `<div class="actions"><button type="button" class="sm" data-sap="csv">הורדת ההיסטוריה כקובץ טבלה</button><button type="button" class="sm" data-sap="alerts">העתקת הרשימה להתראה</button><button type="button" class="sm" data-sap="clear">${Date.now() < S.clearArm ? 'לחצו שוב כדי למחוק הכול' : 'מחיקת הכול'}</button></div><div class="msg" data-sap-pmsg role="status"></div>`;
+    p.innerHTML = h;
+  }
+  function histHTML(e) {
+    const rows = (e.hist || []).slice().reverse();
+    return `<ul class="sap-rec">${rows.map((r, i) => { const prev = rows[i + 1]; const mark = prev && prev.verdict && r.verdict !== prev.verdict ? ' <b>(השתנה)</b>' : ''; return `<li>${dateS(r.at)}: ${esc(r.verdict || '—')}${mark}, מחיר ${money(r.price)}, שווי הוגן ${money(r.fair)}, תשואה צפויה ${pctS(r.annual, 1)} לשנה, ציון ${fin(r.score) ? ltr(String(r.score)) : '—'}${r.src === 'claude' ? ', נתונים מ־Claude' : ''}</li>`; }).join('')}</ul>`;
+  }
+
+  /* ---------- פעולות ---------- */
+  async function onClick(ev) {
+    const b = ev.target.closest('[data-sap]'); if (!b) return;
+    const a = b.dataset.sap, t = normT(b.dataset.t);
+    if (a === 'watch' && T_RE.test(t)) {
+      const e = S.items[t]; if (!e) return;
+      e.watch = !e.watch; await persist(e); decorate(); drawPanel();
+      msg(b, e.watch ? 'נוספה לרשימת המעקב.' : 'הוסרה מרשימת המעקב.', true);
+    } else if (a === 'again' && T_RE.test(t)) analyzeTicker(t);
+    else if (a === 'hist') { S.open = S.open === t ? null : t; drawPanel(); }
+    else if (a === 'link' && T_RE.test(t)) copy(linkBase() + '?t=' + encodeURIComponent(t), b);
+    else if (a === 'csv') exportCSV(b);
+    else if (a === 'alerts') copy(alertText(), b, 'הועתק. אפשר להדביק את זה בצ׳אט ולבקש התראה.');
+    else if (a === 'clear') {
+      if (Date.now() < S.clearArm) { S.clearArm = 0; S.items = {}; S.current = null; S.prevForReport = null; try { await S.store.clear(); } catch (e) {} decorate(); drawPanel(); }
+      else { S.clearArm = Date.now() + 5000; drawPanel(); setTimeout(() => { if (S.clearArm && Date.now() >= S.clearArm) { S.clearArm = 0; drawPanel(); } }, 5100); }
+    }
+  }
+  document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('#report [data-sap]'); if (b) onClick(ev); });
+  function msg(b, text, ok) {
+    const box = b.closest('.sap-bar, #sapPanel');
+    const el = box && box.querySelector('[data-sap-msg], [data-sap-pmsg]');
+    if (el) { el.className = 'msg ' + (ok ? 'ok' : 'bad'); el.textContent = text; }
+  }
+  async function copy(text, b, okText) {
+    try { await navigator.clipboard.writeText(text); msg(b, okText || 'הועתק.', true); }
+    catch (e) { msg(b, 'הדפדפן חסם את ההעתקה.', false); }
+  }
+  function analyzeTicker(t) {
+    const q = $('q'), f = $('goForm');
+    if (!q || !f) return;
+    q.value = t;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    f.requestSubmit ? f.requestSubmit() : $('goBtn') && $('goBtn').click();
+  }
+  function linkBase() {
+    if (typeof S.opts.links === 'string') return S.opts.links;
+    const l = window.location;
+    return l && l.protocol === 'https:' ? l.origin + l.pathname : '';
+  }
+  function alertText() {
+    const w = Object.values(S.items).filter(e => e.watch && latest(e) && fin(latest(e).fair));
+    if (!w.length) return 'אין מניות ברשימת המעקב עם שווי הוגן.';
+    return ['רשימת מעקב להתראה: להודיע לי כשהמחיר יורד מתחת לשווי ההוגן', ...w.map(e => { const r = latest(e); return `${e.t} | שווי הוגן ${r.fair.toFixed(2)} | מחיר ביום הניתוח ${fin(r.price) ? r.price.toFixed(2) : '—'} | נכון ל־${r.at.slice(0, 10)}`; })].join('\n');
+  }
+  function exportCSV(b) {
+    const cell = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? '"' + s.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1") + '"' : s; };
+    const head = ['ticker', 'name', 'watch', 'date', 'verdict', 'price', 'fair', 'target', 'target_year', 'annual_return', 'hurdle', 'multiple', 'score', 'type', 'risk', 'source', 'version'];
+    const lines = [head.join(',')];
+    for (const e of Object.values(S.items)) for (const r of e.hist || []) lines.push([e.t, e.name, e.watch ? 1 : 0, r.at, r.verdict, r.price, r.fair, r.target, r.tYear, r.annual, r.h, r.mult, r.score, r.type, r.risk, r.src, r.ver].map(cell).join(','));
+    const text = '\ufeff' + lines.join('\n');
+    try {
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+      const a = document.createElement('a'); a.href = url; a.download = `stock-history-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+      msg(b, 'הקובץ ירד.', true);
+    } catch (e) { copy(text, b, 'ההורדה נחסמה, אז העתקתי את הטבלה כטקסט.'); }
+  }
+
+  /* ---------- קישור ישיר: ?t=AAPL ---------- */
+  function deepLink() {
+    let t = '';
+    try { const raw = String(new URLSearchParams(window.location.search).get('t') || '').trim(); if (/^[A-Za-z][A-Za-z0-9.\-]{0,11}$/.test(raw)) t = raw.toUpperCase(); } catch (e) {}
+    if (!T_RE.test(t)) return;
+    const q = $('q'); if (q && !q.value) q.value = t;
+    let tries = 0;
+    const tick = () => { const b = $('goBtn'); if (b && !b.disabled && !b.hidden) return analyzeTicker(t); if (++tries < 60) setTimeout(tick, 500); };
+    setTimeout(tick, 300);
+  }
+
+  /* ---------- סגנון ---------- */
+  function style() {
+    if ($('sapStyle')) return;
+    const st = document.createElement('style'); st.id = 'sapStyle';
+    st.textContent = '.sap-bar{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}.sap-diff{margin:12px 0 0}.sap-h{font-size:20px;margin:0 0 8px}.sap-t td{vertical-align:middle}.sap-act{white-space:nowrap}.sap-act .sm{margin-block:2px}.sap-rec{margin:6px 0;padding-inline-start:20px}.sap-rec li{margin:6px 0}.sap-hrow td{background:var(--card2)}#sapPanel{margin-top:16px}@media (max-width:600px){.sap-act{white-space:normal}}';
+    document.head.appendChild(st);
+  }
+
+  /* ---------- אתחול ---------- */
+  let readyP = null;
+  const whenReady = () => readyP || init();
+  function init(opts) {
+    if (readyP) return readyP;
+    S.opts = opts || {};
+    style(); ensurePanel(); drawPanel();
+    readyP = (async () => {
+      let st = null;
+      if (S.opts.storage === 'claude' || (S.opts.storage == null && window.claude)) st = await claudeDbAdapter().catch(() => null);
+      S.store = st || localAdapter();
+      try { S.items = (await S.store.load()) || {}; } catch (e) { S.items = {}; }
+      for (const k of Object.keys(S.items)) { const e = S.items[k]; if (!e || !T_RE.test(e.t || '') || !Array.isArray(e.hist)) delete S.items[k]; }
+      S.ready = true; drawPanel(); decorate();
+    })();
+    if (S.opts.deepLink !== false) deepLink();
+    return readyP;
+  }
+
+  window.SAP = Object.freeze({ version: VERSION, init, saved, decorate, _state: S });
+})();

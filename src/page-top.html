@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>מנתח מניות</title>
+<meta name="claude:search" content="כלי בעברית לניתוח פנדמנטלי של מניה: כותבים שם חברה או טיקר, והכלי אוסף את הנתונים, עונה על שאלות על העסק ומציג מסקנה של קנייה, מעקב, ניתוח מעמיק או פסילה, עם גרפים של מחיר מול שווי הוגן, תשואה צפויה מול נדרשת, הכנסות ורווח לאורך השנים ומצב הבדיקות. עיצוב נקי ומינימלי, מותאם לטלפון ולמצב כהה.">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f5f5f7,#000);--card:light-dark(#fff,#1c1c1e);--card2:light-dark(#f5f5f7,#2c2c2e);--zone:var(--card2);
+--ink:light-dark(#1d1d1f,#f5f5f7);--mute:light-dark(#6e6e73,#98989d);--line:light-dark(#e5e5ea,#38383a);
+--blue:light-dark(#0071e3,#0a84ff);--blue2:var(--blue);--pass:light-dark(#1e8e3e,#30d158);--border:light-dark(#b25000,#ff9f0a);--fail:light-dark(#d70015,#ff453a);--fix:light-dark(#8944ab,#bf5af2);
+--rev:light-dark(#c7d6ee,#3a4a66);--shadow:0 1px 2px light-dark(#0000000d,#0000),0 10px 30px light-dark(#0000000f,#0000);--r:20px}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Noto Sans Hebrew",Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,h3{line-height:1.15;margin:0;letter-spacing:-.01em}
+p{margin:0}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+.num{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.small{font-size:14px;color:var(--mute)}
+.scroll{overflow-x:auto}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:2px}
+/* מבנה */
+header{max-width:760px;margin:0 auto;padding:56px 20px 8px;text-align:center}
+header h1{font-size:clamp(34px,7vw,48px);font-weight:700;letter-spacing:-.025em}
+header p{margin:10px auto 0;color:var(--mute);font-size:18px;max-width:30em}
+main{max-width:760px;margin:0 auto;padding:24px 16px 40px;display:grid;gap:20px}
+.card{background:var(--card);border-radius:var(--r);padding:24px;box-shadow:var(--shadow)}
+/* חיפוש */
+.search{display:flex;gap:8px;align-items:center;background:var(--card2);border-radius:16px;padding:6px;transition:box-shadow .2s}
+.search:focus-within{box-shadow:0 0 0 4px color-mix(in srgb,var(--blue) 25%,transparent)}
+.search input{flex:1;border:0;background:transparent;font-size:19px;padding:10px 12px;min-height:48px;box-shadow:none}
+.search input:focus-visible{outline:0}
+.search button{flex:none;min-width:96px;min-height:48px;font-size:17px}
+#goIntro{margin-top:12px}
+.keybox{margin-top:16px;background:var(--card2);border-radius:14px;padding:16px}
+.keybox[hidden],#keySaved[hidden],#srcDet[hidden]{display:none}
+.or{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px}
+.or .small{margin-inline-end:4px}
+/* טפסים */
+label,.lab{display:block;font-size:14px;color:var(--mute);margin-bottom:6px}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;min-height:44px;transition:border-color .2s,box-shadow .2s}
+.keybox input,.keybox select{background:var(--card)}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 22%,transparent)}
+textarea{min-height:150px;direction:ltr;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px}
+input.n{direction:ltr;text-align:right}
+button{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:8px 18px;border-radius:999px;border:0;background:var(--card2);color:var(--blue);cursor:pointer;transition:background .2s,transform .1s,opacity .2s}
+button:hover{background:color-mix(in srgb,var(--card2) 80%,var(--blue) 20%)}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.5;cursor:default;transform:none}
+button.main{background:var(--blue);color:#fff}
+button.stopb{background:var(--fail);color:#fff}
+button.main:hover{background:color-mix(in srgb,var(--blue) 88%,#000)}
+button.sm{min-height:36px;padding:4px 14px;font-size:14px}
+button.link{background:none;padding:0 4px;min-height:28px;min-width:28px;font-size:14px;font-weight:500}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.row>div{flex:1 1 180px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:36px;font-size:14px;font-weight:500}
+.demo-note{margin-top:14px;background:color-mix(in srgb,var(--border) 12%,transparent);color:var(--ink);border-radius:12px;padding:10px 14px;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.demo-note[hidden]{display:none}
+.msg{font-size:15px;margin-top:12px;min-height:1.2em}
+.msg:empty{margin-top:0;min-height:0}
+.msg.bad{color:var(--fail)}.msg.ok{color:var(--mute)}
+.msg.busy::before{content:"";display:inline-block;width:14px;height:14px;margin-inline-end:8px;vertical-align:-2px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--blue);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.srcs{margin:0;padding-inline-start:18px;color:var(--ink);font-size:14px}.srcs li{margin:6px 0}
+.srcs .w{display:block;color:var(--mute);font-size:13px}
+input.fetched,select.fetched{border-color:var(--border)}
+.qauto{display:block;color:var(--accent,var(--mute));margin-top:2px}
+.q.est{box-shadow:inset -3px 0 0 var(--border);padding-inline-start:10px}
+/* קיפולים */
+details.grp,details.more{border-top:1px solid var(--line)}
+details.grp>summary,details.more>summary{cursor:pointer;font-weight:600;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:10px;list-style:none}
+details>summary::-webkit-details-marker{display:none}
+details.grp>summary::after,details.more>summary::after{content:"";flex:none;width:8px;height:8px;border-inline-end:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);margin-top:-4px;transition:transform .2s}
+details[open].grp>summary::after,details[open].more>summary::after{transform:rotate(-135deg);margin-top:4px}
+details.grp>summary .small{font-weight:400;margin-inline-start:auto}
+details.grp>.in,details.more>.in{padding:0 0 18px;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+#editDet{padding:4px 24px}
+#editDet>summary{font-size:17px;min-height:56px;border:0}
+#editDet{border-top:0}
+.sub{font-size:20px;font-weight:700;margin:22px 0 6px}
+/* לשוניות כמו בקרת מקטעים */
+.tabs{display:flex;gap:2px;background:var(--card2);padding:2px;border-radius:10px;margin:8px 0 14px}
+.tabs button{flex:1;border-radius:8px;background:transparent;color:var(--ink);font-weight:500;min-height:36px;padding:4px 10px;font-size:14px}
+.tabs button[aria-selected=true]{background:var(--card);box-shadow:0 1px 3px #0000001f;font-weight:600}
+.pane[hidden]{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:14px;align-items:end}
+.f .lab{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.f .lab label{margin:0}
+.help{font-size:13px;color:var(--mute);margin-top:6px;background:var(--card2);border-radius:10px;padding:8px 10px}
+.help[hidden]{display:none}
+.inp-sign{display:flex;gap:6px}.inp-sign input{flex:1}
+button.sign{flex:none;min-width:44px;padding:0;font-size:20px;line-height:1;border-radius:12px}
+.q{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.q:last-child{border:0}
+.q[hidden]{display:none}
+.q small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+.seg{display:flex;background:var(--card2);border-radius:9px;padding:2px;gap:2px}
+.seg label{margin:0;padding:0 12px;min-height:34px;display:flex;align-items:center;cursor:pointer;font-size:14px;color:var(--ink);border-radius:7px;position:relative;transition:background .2s}
+.seg input{position:absolute;opacity:0;width:1px;min-height:0;height:1px}
+.seg label:has(input:checked){background:var(--card);box-shadow:0 1px 3px #0000001f;font-weight:600}
+.seg label:has(input:focus-visible){outline:2px solid var(--blue)}
+@media(max-width:560px){.q{grid-template-columns:minmax(0,1fr)}.seg label{flex:1;justify-content:center;min-height:40px}}
+.setg{font-size:15px;margin:16px 0 8px}
+.sect{min-width:420px}
+.sect td input{min-height:36px;padding:4px 8px}
+/* תוצאה */
+.empty{color:var(--mute);text-align:center;padding:28px 8px}
+.empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
+.hero{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start}
+.hero h2{font-size:clamp(26px,5vw,34px);font-weight:700;letter-spacing:-.02em}
+.tick{color:var(--mute);font-size:15px;margin-top:6px}
+.verdict{display:inline-block;font-size:17px;font-weight:700;padding:8px 18px;border-radius:999px;color:var(--mute);background:var(--card2)}
+.v-buy{color:var(--pass);background:color-mix(in srgb,var(--pass) 14%,transparent)}
+.v-watch{color:var(--border);background:color-mix(in srgb,var(--border) 14%,transparent)}
+.v-deep{color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent)}
+.v-out{color:var(--fail);background:color-mix(in srgb,var(--fail) 12%,transparent)}
+.lead{margin-top:16px;font-size:19px;line-height:1.45}
+.why{margin:10px 0 0;padding-inline-start:20px;color:var(--mute);font-size:15px}
+.why li{margin:4px 0}
+.note{margin-top:14px;font-size:14px;color:var(--mute);background:var(--card2);border-radius:12px;padding:10px 14px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:22px 0 4px}
+.kpi{background:var(--card2);border-radius:16px;padding:16px}
+.kpi b{display:block;font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.02em;margin:4px 0 2px}
+.kpi span{font-size:13px;color:var(--mute);display:block}
+.kpi span.num{display:inline;font-size:inherit;color:inherit}
+.ring{display:flex;gap:12px;align-items:center}
+.ring svg{flex:none}
+.cons{font-size:14px;color:var(--mute);margin-top:12px}
+.charts{display:grid;gap:14px;margin-top:22px}
+.chart{background:var(--card2);border-radius:16px;padding:16px}
+.chart h3{font-size:16px;font-weight:600;margin-bottom:12px}
+.chart .cap{font-size:13px;color:var(--mute);margin-top:10px}
+.hb{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:8px 10px;align-items:center;font-size:14px;margin:8px 0}
+.hb .tr{height:12px;background:color-mix(in srgb,var(--mute) 16%,transparent);border-radius:999px;overflow:hidden}
+.hb .tr i{display:block;height:100%;border-radius:999px;background:var(--blue);transition:width .5s ease}
+.hb .v{font-weight:600;min-width:4.5em;text-align:end}
+.hb.alt .tr i{background:var(--mute)}.hb.ok .tr i{background:var(--pass)}.hb.bad .tr i{background:var(--fail)}.hb.mid .tr i{background:var(--border)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-bottom:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px;vertical-align:-1px}
+.cols svg{display:block;width:100%;height:auto;direction:ltr}
+.cols text{font-size:11px;fill:var(--mute);font-family:inherit}
+.stbar{display:flex;height:14px;border-radius:999px;overflow:hidden;gap:2px;background:transparent}
+.stbar i{display:block;height:100%}
+.ckl{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:2px}
+.ckl li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.ckl li>span:nth-child(2){word-break:normal;overflow-wrap:normal;hyphens:none}
+.ckl li:last-child{border:0}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;background:var(--mute)}
+.d-pass{background:var(--pass)}.d-border{background:var(--border)}.d-fail{background:var(--fail)}.d-na,.d-skip,.d-info{background:color-mix(in srgb,var(--mute) 45%,transparent)}
+.ckl .val{grid-column:2;color:var(--mute);text-align:start;font-size:13px}
+.ckl .thr{grid-column:2;color:var(--mute);text-align:start;font-size:12px;opacity:.85}
+bdi.num{direction:ltr;unicode-bidi:isolate}
+.calc{background:var(--card2);border-radius:14px;padding:6px 16px;margin:0;list-style:none}
+.calc li{padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.calc li:last-child{border:0}
+.lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.lists h3{font-size:15px;margin-bottom:6px}
+.lists ul{margin:0;padding-inline-start:20px;font-size:15px}
+.lists li{margin:4px 0}
+.red{color:var(--fail);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:start;padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:500}
+.st{font-weight:600;white-space:nowrap}
+.s-pass{color:var(--pass)}.s-border{color:var(--border)}.s-fail{color:var(--fail)}.s-na,.s-info,.s-skip{color:var(--mute)}
+.ex{font-size:12px;color:var(--mute);margin-top:2px}
+.plan{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.plan div{background:var(--card2);border-radius:14px;padding:12px 16px;font-size:15px}
+.plan b{display:block;font-size:13px;color:var(--mute);font-weight:500;margin-bottom:2px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.disc{font-size:13px;color:var(--mute);margin-top:16px}
+.disc-top{font-size:13px;color:var(--mute);margin-top:6px;line-height:1.45}
+.kpi b.rng{font-size:20px}
+.srcs,td,.calc li,.why li,.ckl li{overflow-wrap:anywhere}
+.res{scroll-margin-top:12px}
+.res.fresh{animation:fade .35s ease}
+/* פס תחתון בטלפון */
+footer{max-width:760px;margin:0 auto;padding:0 20px 40px;font-size:13px;color:var(--mute);text-align:center}
+/* טלפון */
+@media(max-width:600px){
+body{font-size:16px}
+header{padding:32px 18px 0}
+header p{font-size:16px}
+main{padding:16px 12px 24px;gap:14px}
+.card{padding:18px 16px;border-radius:18px}
+#editDet{padding:2px 16px}
+.search input{font-size:17px}
+.search button{min-width:76px}
+.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.kpis .kpi:first-child{grid-column:1/-1}
+.kpi{padding:14px}.kpi b{font-size:26px}
+.lead{font-size:17px}
+.lists,.plan{grid-template-columns:minmax(0,1fr)}
+.hb{grid-template-columns:6.8em minmax(0,1fr) auto;font-size:13px}
+.chart{padding:14px 12px}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
+.grid .f:has(input:not(.n)),.grid .f:has(select){grid-column:1/-1}
+#settings .grid{grid-template-columns:minmax(0,1fr)}
+.f .lab{min-height:2.6em;align-items:flex-end}
+button.link{min-width:36px;min-height:36px}
+.actions button{flex:1 1 auto}
+table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.stack td:first-child{padding-inline-start:0;font-weight:600}.stack td:first-child::before{display:none}
+footer{padding-bottom:96px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+.picks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pick{font:inherit;font-size:15px;padding:9px 14px;border-radius:12px;border:1px solid var(--line,#d2d2d7);background:var(--card,#fff);color:inherit;cursor:pointer}.pick b{font-weight:600;margin-inline-start:6px;opacity:.7}
+.deep{margin-top:18px;padding:16px 18px;border-radius:18px;background:var(--card2,var(--card));border:1px solid var(--line)}
+.deep h3{margin:0 0 6px}.deep h4{margin:14px 0 4px;font-size:15px}.deep p{margin:0;line-height:1.65}.deep .small{margin-top:8px}
+.deep a{color:var(--blue)}
+.analysts{margin-top:18px;padding:16px 18px;border-radius:18px;background:var(--card2,var(--card));border:1px solid var(--line)}
+.an-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.an-head h3{font-size:17px;margin:0}
+.an-head .verdict{font-size:15px;padding:5px 12px}
+.an-bar{display:flex;height:10px;border-radius:6px;overflow:hidden;margin-top:14px;gap:2px}
+.an-bar i{display:block;min-width:4px}
+.an-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:8px}
+.an-sum{margin:10px 0 0;font-size:15px}
+.an-rows{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:2px}
+.an-rows li{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+.an-rows li:last-child{border:0}
+.an-rows i{width:10px;height:10px;border-radius:3px;display:block}
+.an-rows b{font-weight:600}
+.an-t{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-top:14px}
+.an-t span{display:block;font-size:13px;color:var(--mute)}
+.an-t b{font-size:18px;font-weight:600}
+.analysts .small{margin-top:12px}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <h1>מנתח מניות</h1>
+  <p>כותבים שם של חברה, ומקבלים את המספרים, הבדיקות והמסקנה.</p>
+</header>
+
+<main>
+  <section class="card" aria-label="חיפוש חברה">
+    <form class="search" id="goForm" role="search" autocomplete="off">
+      <label for="q" class="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">שם החברה או הטיקר</label>
+      <input id="q" type="search" enterkeyhint="search" spellcheck="false" autocapitalize="off" placeholder="שם חברה בעברית או באנגלית, או טיקר" maxlength="60">
+      <button type="submit" class="main" id="goBtn">נתח</button>
+      <button type="button" class="stopb" id="stopBtn" hidden>עצור</button>
+    </form>
+    <p class="small" id="goIntro"></p>
+    <div class="keybox" id="keyBox" hidden>
+      <p class="small" style="color:var(--ink)">בפעם הראשונה צריך מפתח גישה חינמי מספק נתונים. נרשמים באתר הספק, מעתיקים את המפתח לכאן (אפשר גם את כל הכתובת או הטקסט, המפתח יזוהה לבד), והוא נשמר רק בדפדפן הזה.</p>
+      <p class="small" style="margin-top:8px">אפשר לשמור מפתח לכל אחד משני הספקים. ב־Financial Modeling Prep יש 250 בקשות ביום, אבל התוכנית החינמית פתוחה רק לכמה עשרות מניות גדולות. Alpha Vantage פתוח לכל המניות האמריקאיות, עד 25 בקשות ביום. כששני המפתחות שמורים, האתר עובר לבד לספק השני כשצריך.</p>
+      <div class="row" style="margin-top:12px">
+        <div><label for="prov">ספק</label><select id="prov"><option value="fmp">Financial Modeling Prep</option><option value="av">Alpha Vantage</option></select></div>
+        <div><label for="apiKey">מפתח גישה</label><input id="apiKey" class="n" type="password" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <p class="small" style="margin-top:10px"><a id="provLink" target="_blank" rel="noopener noreferrer">איפה מקבלים מפתח חינמי</a></p>
+    </div>
+    <p class="small" id="keySaved" hidden style="margin-top:8px">מפתחות שמורים בדפדפן הזה<span id="keyTail"></span>. <button type="button" class="link" id="keyEdit">הוספה או החלפה</button> <button type="button" class="link" id="keyDel">מחיקה</button></p>
+    <div class="msg" id="goMsg" role="status" aria-live="polite"></div>
+    <details class="more" id="srcDet" hidden style="margin-top:12px"><summary>מקורות ופרטים <span class="small" id="srcCount"></span></summary><div class="in">
+      <p class="small" style="margin-bottom:8px">נתונים מהרשת יכולים להיות ישנים או שגויים, ולכן כדאי לבדוק את המספרים החשובים לפני החלטה.</p>
+      <ul id="srcList" class="srcs"></ul>
+    </div></details>
+    <div id="demos" hidden></div>
+    <div class="demo-note" id="demoNote" hidden><span id="demoTxt"></span><button type="button" class="sm" id="clearBtn">ניקוי</button></div>
+    <input type="hidden" id="ticker">
+  </section>
+
+  <section class="card res" id="report" aria-live="polite" aria-label="התוצאה" tabindex="-1"></section>
+
+  <details class="card grp" id="editDet">
+    <summary>עריכת המספרים והתשובות <span class="small">לא חובה</span></summary>
+    <div class="in">
+      <p class="small">כל מה שנאסף מופיע כאן. אפשר לתקן כל מספר או תשובה, והתוצאה מתעדכנת מיד.</p>
+      <div class="tabs" role="tablist" aria-label="איך מכניסים נתונים">
+        <button type="button" role="tab" id="t-form" aria-controls="p-form" aria-selected="true">הקלדה</button>
+        <button type="button" role="tab" id="t-paste" aria-controls="p-paste" aria-selected="false" tabindex="-1">הדבקה</button>
+        <button type="button" role="tab" id="t-file" aria-controls="p-file" aria-selected="false" tabindex="-1">מקובץ</button>
+      </div>
+      <div class="pane" id="p-form" role="tabpanel" aria-labelledby="t-form">
+        <p class="small" style="margin-bottom:6px">סכומים במיליוני דולרים, מחירים בדולרים, אחוזים כמספר (25 = 25%). הפסד כותבים כמספר שלילי, או בכפתור ± שליד השדה.</p>
+        <div id="fields"></div>
+      </div>
+      <div class="pane" id="p-paste" role="tabpanel" aria-labelledby="t-paste" hidden>
+        <p class="small" style="margin-bottom:8px">מדביקים שורות בצורה <span class="num">price=42</span>, או אובייקט JSON. הכי קל להתחיל מהתבנית ולמלא אותה.</p>
+        <textarea id="pasteBox" spellcheck="false" aria-label="נתונים להדבקה"></textarea>
+        <div class="actions"><button type="button" class="main" id="pasteLoad">טען נתונים</button><button type="button" id="tplFill">הכנס תבנית לתיבה</button><button type="button" id="tplCopy">העתק תבנית</button></div>
+        <div class="msg" id="pasteMsg" role="status"></div>
+      </div>
+      <div class="pane" id="p-file" role="tabpanel" aria-labelledby="t-file" hidden>
+        <p class="small" style="margin-bottom:8px">קובץ JSON עם אותם מפתחות כמו בתבנית, או קובץ CSV: שורת כותרות ושורת ערכים, או שתי עמודות של מפתח וערך.</p>
+        <label for="fileIn">בחרו קובץ</label>
+        <input type="file" id="fileIn" accept=".json,.csv,.txt,application/json,text/csv">
+        <div class="msg" id="fileMsg" role="status"></div>
+      </div>
+
+      <h3 class="sub">שאלות על העסק</h3>
+      <p class="small" id="typeLine"></p>
+      <div class="row" style="margin:10px 0 6px">
+        <div><label for="typeSel">סוג החברה</label><select id="typeSel"><option value="auto">לפי הנתונים (מומלץ)</option><option value="value">חברה יציבה</option><option value="growth">חברת צמיחה</option><option value="startup">חברה בשלב מוקדם</option></select></div>
+      </div>
+      <p class="small">מוצגות רק השאלות שמתאימות לסוג החברה. תשובות שנאספו אוטומטית מסומנות בפס כתום.</p>
+      <div id="quals"></div>
+      <div id="premBox"><h3 class="setg">יתרונות שמעלים את המכפיל</h3><div id="premQs"></div></div>
+
+      <details class="grp" id="setDet" style="margin-top:18px">
+        <summary>הגדרות מתקדמות</summary>
+        <div class="in">
+          <p class="small">ברירות המחדל סבירות לרוב המקרים. כל שינוי מתעדכן בתוצאה מיד ונשמר רק בדפדפן שלכם.</p>
+          <div style="margin-top:10px"><label for="scen">תרחיש התוצאה הראשית</label><select id="scen"><option value="base">תחזיות האנליסטים כמו שהן</option><option value="cons">תרחיש שמרני, עם הורדה מהתחזיות</option></select></div>
+          <div id="settings"></div>
+          <div class="actions"><button type="button" class="sm" id="setReset">החזר לברירות המחדל</button></div>
+          <details class="grp" id="sectDet" style="margin-top:14px"><summary>טבלת מכפילי סקטור</summary><div class="in">
+            <p class="small">מכפיל רווח צפוי ל־12 חודשים. אפשר לעדכן מספרים ותאריכים, והשינוי נשמר רק בדפדפן שלכם.</p>
+            <div class="scroll"><table class="sect"><thead><tr><th>סקטור</th><th>מכפיל</th><th>מקור ותאריך</th></tr></thead><tbody id="sectBody"></tbody></table></div>
+            <div class="actions"><button type="button" class="sm" id="sectReset">החזר לערכים המקוריים</button></div>
+          </div></details>
+        </div>
+      </details>
+    </div>
+  </details>
+</main>
+<footer><span id="ver"></span>. כלי עזר לניתוח, לא ייעוץ השקעות.</footer>
