@@ -50,6 +50,7 @@ button:hover{background:color-mix(in srgb,var(--card2) 80%,var(--blue) 20%)}
 button:active{transform:scale(.97)}
 button:disabled{opacity:.5;cursor:default;transform:none}
 button.main{background:var(--blue);color:#fff}
+button.stopb{background:var(--fail);color:#fff}
 button.main:hover{background:color-mix(in srgb,var(--blue) 88%,#000)}
 button.sm{min-height:36px;padding:4px 14px;font-size:14px}
 button.link{background:none;padding:0 4px;min-height:28px;min-width:28px;font-size:14px;font-weight:500}
@@ -177,10 +178,6 @@ th{font-size:12px;color:var(--mute);font-weight:500}
 .res{scroll-margin-top:12px}
 .res.fresh{animation:fade .35s ease}
 /* פס תחתון בטלפון */
-.dock{position:fixed;inset-inline:12px;bottom:calc(10px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-radius:18px;padding:8px 8px 8px 14px;display:none;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 8px 30px #0000002e;z-index:5}
-.dock .verdict{font-size:15px;padding:5px 12px}
-.dock span{font-size:14px}
-@media(max-width:900px){.dock.on{display:flex}}
 footer{max-width:760px;margin:0 auto;padding:0 20px 40px;font-size:13px;color:var(--mute);text-align:center}
 /* טלפון */
 @media(max-width:600px){
@@ -210,6 +207,9 @@ footer{padding-bottom:96px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
 .picks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pick{font:inherit;font-size:15px;padding:9px 14px;border-radius:12px;border:1px solid var(--line,#d2d2d7);background:var(--card,#fff);color:inherit;cursor:pointer}.pick b{font-weight:600;margin-inline-start:6px;opacity:.7}
+.deep{margin-top:18px;padding:16px 18px;border-radius:18px;background:var(--card2,var(--card));border:1px solid var(--line)}
+.deep h3{margin:0 0 6px}.deep h4{margin:14px 0 4px;font-size:15px}.deep p{margin:0;line-height:1.65}.deep .small{margin-top:8px}
+.deep a{color:var(--blue)}
 .analysts{margin-top:18px;padding:16px 18px;border-radius:18px;background:var(--card2,var(--card));border:1px solid var(--line)}
 .an-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .an-head h3{font-size:17px;margin:0}
@@ -242,6 +242,7 @@ footer{padding-bottom:96px}
       <label for="q" class="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">שם החברה או הטיקר</label>
       <input id="q" type="search" enterkeyhint="search" spellcheck="false" autocapitalize="off" placeholder="שם חברה בעברית או באנגלית, או טיקר" maxlength="60">
       <button type="submit" class="main" id="goBtn">נתח</button>
+      <button type="button" class="stopb" id="stopBtn" hidden>עצור</button>
     </form>
     <p class="small" id="goIntro"></p>
     <div class="keybox" id="keyBox" hidden>
@@ -318,7 +319,6 @@ footer{padding-bottom:96px}
     </div>
   </details>
 </main>
-<div class="dock" id="dock"><div style="display:flex;gap:10px;align-items:center"><span class="verdict" id="dockV"></span><span id="dockT"></span></div><button type="button" class="sm main" id="dockBtn">לתוצאה</button></div>
 <footer><span id="ver"></span>. כלי עזר לניתוח, לא ייעוץ השקעות.</footer>
 <script>{
 const Y = new Date().getFullYear();
@@ -365,7 +365,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.6.11', currency: '$' },
+  meta: { version: '0.6.13', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -471,7 +471,7 @@ function num(s) {
 }
 function yn(v) { const s = String(v ?? '').trim(); return /^(yes|כן|true|1|y)$/i.test(s) ? 'yes' : /^(no|לא|false|0|n)$/i.test(s) ? 'no' : ''; }
 const AUTO = { on: false };
-let HIST = null, ANALYST = null, REVF = null, TTMY = null;
+let HIST = null, ANALYST = null, REVF = null, TTMY = null, DEEP = null;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
 
 /* ---------- הסברים לשדות ---------- */
@@ -612,7 +612,7 @@ const template = () => ['ticker=', ...CONFIG.fields.map(f => `${f.k}=`), ...CONF
 /* ---------- ספקי נתונים ---------- */
 const M = v => { const x = num(v); return x == null ? null : x / 1e6; };
 async function getJSON(url) {
-  const r = await fetch(url);
+  const r = await fetch(url, CTRL ? { signal: CTRL.signal } : undefined);
   if (!r.ok) { const e = new Error('הספק החזיר שגיאה ' + r.status); e.status = r.status; throw e; }
   const j = await r.json();
   if (j && !Array.isArray(j) && (j['Error Message'] || j.Note || j.Information)) {
@@ -769,7 +769,9 @@ let AV_GAP = 1100, AV_LAST = 0;
 const nap = ms => new Promise(r => setTimeout(r, ms));
 // כל בקשה ל־Alpha Vantage, כולל החיפוש, עוברת כאן: רווח של כשנייה מהבקשה הקודמת, וניסיון חוזר אחד כשהספק מבקש להאט
 async function avGet(u, again = true) {
+  const sig = CTRL && CTRL.signal;
   const w = AV_LAST + AV_GAP - Date.now(); if (w > 0) await nap(w);
+  if (sig && sig.aborted) { const e = new Error('נעצר'); e.name = 'AbortError'; throw e; }
   AV_LAST = Date.now();
   try { return await getJSON(u); }
   catch (e) { if (again && e && e.status === 429 && /second|minute|burst|sparingly|spreading/i.test(e.message)) { await nap(AV_GAP * 2); return avGet(u, false); } throw e; }
@@ -1101,12 +1103,13 @@ function toCheck(r) {
   const qt = r.q && Q_TEXT[r.id];
   return qt ? qt.ask : `${r.name} (חסרים נתונים)`;
 }
-// מספרים בתוך טקסט עברי: כל מספר מבודד בכיוון משמאל לימין, והטקסט סביבו נשאר מימין לשמאל
-const NUM_RE = /[$₪€]?[-−+]?\d[\d,]*(?:\.\d+)?%?/g;
+// מספרים ומילים באנגלית בתוך טקסט עברי: כל קטע כזה מבודד בכיוון משמאל לימין, והטקסט סביבו נשאר מימין לשמאל.
+// אות עברית שצמודה במקף למספר או למילה (כ-478, ב-13%, ו-iPad) מקבלת מקף עברי, כדי שהמקף לא ייקרא כסימן מינוס.
+const NUM_RE = /[A-Za-z][\w&.'’\/+-]*(?:[ \u00A0]+[$₪€]?[\w&.'’\/+$%-]*[A-Za-z0-9%])*|[$₪€]?[-−+]?\d[\d,]*(?:\.\d+)?%?/g;
 function B(s) {
-  s = String(s ?? '—');
+  s = String(s ?? '—').replace(/([\u05D0-\u05EA])[-–](?=\S)/g, '$1\u05BE');
   let out = '', i = 0;
-  for (const m of s.matchAll(NUM_RE)) { out += esc(s.slice(i, m.index)) + `<bdi class="num">${esc(m[0])}</bdi>`; i = m.index + m[0].length; }
+  for (const m of s.matchAll(NUM_RE)) { out += esc(s.slice(i, m.index)) + `<bdi dir="ltr" class="num">${esc(m[0])}</bdi>`; i = m.index + m[0].length; }
   return out + esc(s.slice(i));
 }
 const ST_ORDER = { fail: 0, border: 1, pass: 2, na: 3 };
@@ -1210,6 +1213,18 @@ function anSplit(a) {
   const [sb, b, h, se, ss] = a.counts, buy = sb + b, sell = se + ss;
   return `${buy} ממליצים לקנות, ${h} להחזיק, ${sell ? `${sell} למכור` : 'ואף אחד לא ממליץ למכור'}.`;
 }
+const DEEP_HE = { business: 'העסק ואיך הוא מרוויח', moat: 'יתרון תחרותי', growth: 'צמיחה ותחזיות', risks: 'סיכונים עיקריים', valuation: 'המחיר מול השווי ההוגן', change: 'מה ישנה את המסקנה', bottom: 'בשורה התחתונה' };
+function deepHTML(d) {
+  if (!DEEP || (d.ticker && DEEP.ticker && !sameT(DEEP.ticker, d.ticker))) return '';
+  if (DEEP.wait) return '<section class="deep"><h3>ניתוח מקיף של Claude</h3><p class="small">Claude כותב עכשיו ניתוח מקיף של החברה, וזה לוקח עוד דקה או שתיים. התוצאות למעלה כבר סופיות.</p><button type="button" class="sm" id="deepStop" style="margin-top:10px">עצור את הניתוח הכתוב</button></section>';
+  if (DEEP.failed) return '<section class="deep"><h3>ניתוח מקיף של Claude</h3><p class="small">לא הצלחתי לכתוב את הניתוח הכתוב הפעם. אפשר לחפש את החברה שוב.</p></section>';
+  const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+  return `<section class="deep" dir="rtl"><h3>ניתוח מקיף של Claude</h3>
+    <p class="small">נכתב ב־${esc(DEEP.date)} לפי חיפוש באינטרנט. זו תוספת להסבר, והמסקנה למעלה נקבעת רק לפי כללי האתר.</p>
+    ${DEEP.sections.map(x => `<h4>${DEEP_HE[x.id]}</h4><p>${B(x.text)}</p>`).join('')}
+    ${DEEP.sources.length ? `<p class="small">מקורות: ${DEEP.sources.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title || host(x.url))}</a>`).join(' · ')}</p>` : ''}
+  </section>`;
+}
 function analystHTML(d) {
   const a = ANALYST; if (!a) return '';
   const up = a.target && pos(d.price) ? a.target / d.price - 1 : null;
@@ -1231,7 +1246,7 @@ function render(res, other) {
   $('typeLine').textContent = res.auto ? `לפי הנתונים זו ${TYPES[res.auto]}${res.x.typeWhy ? `: ${res.x.typeWhy}` : ''}.` : 'כדי לזהות את סוג החברה צריך צמיחת הכנסות, או לסמן שאין לה הכנסות ממוצר משלה.';
   if (!res.type) {
     $('report').innerHTML = `<p class="empty">${AUTO.on ? 'לא נמצאו מספיק נתונים כדי לנתח. אפשר להשלים אותם בעריכה, למטה.' : 'כתבו למעלה שם של חברה, והניתוח יופיע כאן.'}</p>`;
-    $('dock').classList.remove('on'); return;
+    return;
   }
   const title = d.name || d.ticker || 'החברה';
   const li = r => `<li${r.s === 'fail' ? ' class="red"' : ''}>${esc(r.name)}: ${N(r.v)}</li>`;
@@ -1270,6 +1285,7 @@ function render(res, other) {
       <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div><span>מתוך 100. המסקנה לא נקבעת לפי הציון</span></div>
     </div>
     ${analystHTML(d)}
+    ${deepHTML(d)}
     <p class="cons">${consName}: תשואה של ${N(pct(ov.annual))} לשנה, ${ov.pass == null ? 'אין מספיק נתונים' : ov.pass ? 'עדיין מעל הנדרש' : 'מתחת לנדרש'}.</p>
     ${notes.map(t => `<p class="note">${esc(t)}</p>`).join('')}
     ${chartsHTML(res, other)}
@@ -1293,9 +1309,6 @@ function render(res, other) {
     <div class="msg" id="copyMsg" role="status"></div>
     <p class="disc">כלי עזר לניתוח, לא ייעוץ השקעות. התוצאה טובה רק כמו הנתונים.</p>`;
   $('copyRep').addEventListener('click', () => copy(reportText(res, other), $('copyMsg')));
-  $('dockV').className = 'verdict ' + res.verdict.c; $('dockV').textContent = res.verdict.v;
-  $('dockT').innerHTML = `${esc(title)} · תשואה ${N(pct(v.annual))} לשנה`;
-  $('dock').classList.add('on');
 }
 function reportText(res, other) {
   const d = res.d, v = res.val, L = [];
@@ -1351,8 +1364,6 @@ $('setReset').addEventListener('click', () => { for (const k of Object.keys(DEF)
 document.addEventListener('input', e => { const t = e.target; t.classList && t.classList.remove('fetched'); if (!t.closest('main') || ['pasteBox', 'ticker', 'q', 'apiKey'].includes(t.id) || t.dataset.si != null || t.type === 'file') return; if (t.id === 'f-sectorMult') syncSectSel(); run(); });
 document.addEventListener('change', e => { const t = e.target; if (t.closest('main') && (t.type === 'radio' || (t.tagName === 'SELECT' && !['sectSel', 'prov'].includes(t.id)))) run(); });
 $('demos').addEventListener('click', e => { const b = e.target.closest('[data-demo]'); if (b) loadDemo(b.dataset.demo); });
-$('dockBtn').addEventListener('click', () => { $('report').scrollIntoView(); $('report').focus({ preventScroll: true }); });
-if ('IntersectionObserver' in window) new IntersectionObserver(es => { for (const e of es) $('dock').style.visibility = e.isIntersecting ? 'hidden' : ''; }, { threshold: 0.15 }).observe($('report'));
 
 const tabs = [...document.querySelectorAll('[role=tab]')];
 function selectTab(t) { for (const x of tabs) { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; $(x.getAttribute('aria-controls')).hidden = !on; } }
@@ -1604,6 +1615,12 @@ function pickSector(code, rawName, pe) {
   if (pe && pos(num(pe.value)) && num(pe.value) < 80) return { m: r1(num(pe.value)), txt: `${nm}, מכפיל ${r1(num(pe.value))} שנמצא ברשת`, source: pe.source, period: pe.period, est: true };
   return { m: SECT[0].m, txt: `לא מצאתי מכפיל ל${nm === 'הסקטור' ? 'סקטור' : `סקטור ${nm}`}, אז השתמשתי בממוצע השוק (${SECT[0].m}). כדאי לתקן בעריכה`, est: true };
 }
+function parseRevF(arr) {
+  if (!Array.isArray(arr)) return null;
+  const o = {};
+  for (const r of arr) { const y = parseInt(r && (r.year ?? r.y), 10), v = num(r && (r.revenue ?? r.rev)); if (y >= Y - 1 && y <= Y + 5 && pos(v)) o[y] = v; }
+  return Object.keys(o).length ? o : null;
+}
 function parseHist(arr) {
   if (!Array.isArray(arr)) return null;
   const rows = arr.map(h => ({ y: parseInt(h && (h.year ?? h.y), 10), rev: num(h && (h.revenue ?? h.rev)), ni: num(h && (h.netIncome ?? h.ni)) }))
@@ -1614,7 +1631,7 @@ function parseHist(arr) {
 }
 
 // מצב: claude = חיפוש ברשת דרך Claude, prov = ספק נתונים עם מפתח, none = רק עריכה ידנית
-let MODE = window.claude ? 'wait' : 'prov', sampleApi = null, busy = false;
+let MODE = window.claude ? 'wait' : 'prov', sampleApi = null, busy = false, RUN = 0, CTRL = null;
 function setMode(m) {
   MODE = m;
   const intro = $('goIntro');
@@ -1647,7 +1664,7 @@ function addSource(r) {
     let host = r.source; try { host = new URL(r.source).hostname.replace(/^www\./, ''); } catch (e) {}
     a.textContent = host; li.append(a);
   }
-  if (r.why) { const w = document.createElement('span'); w.className = 'w'; w.textContent = r.why; li.append(w); }
+  if (r.why) { const w = document.createElement('span'); w.className = 'w'; w.innerHTML = B(r.why); li.append(w); }
   $('srcList').append(li);
   $('srcDet').hidden = false;
   $('srcCount').textContent = String($('srcList').children.length);
@@ -1705,6 +1722,7 @@ function numbersPrompt(q) {
 Return ONLY a JSON object, no prose:
 {"ticker":"<main ticker>","name":"<company name in English>","sector":"<its GICS sector as one of: it, comm, health, financials, discretionary, staples, industrials, energy, utilities, realestate, materials>","sectorName":"<its GICS sector in English>","sectorPE":{"value":<forward 12-month P/E of that sector in the S&P 500>,"source":"<https URL>","period":"<date>"},"history":[{"year":<fiscal year>,"revenue":<USD millions>,"netIncome":<USD millions>}],"fields":{"<key>":{"value":<number, or text where stated>,"period":"<date or fiscal period>","source":"<https URL of the page it came from>"}},"notes":"<one short sentence in Hebrew on anything uncertain, or empty>"}
 history: the last 4 completed fiscal years, oldest first.
+revForecast: also add "revForecast":[{"year":<fiscal year>,"revenue":<analyst consensus revenue, USD millions>}] for every fiscal year after the last completed one that has a consensus, up to ${Y + 5}.
 analysts: the current Wall Street analyst consensus for the stock, from one reliable source (for example a major financial data site): "analysts":{"rating":"<strong buy|buy|hold|sell|strong sell>","count":<number of analysts>,"strongBuy":<n>,"buy":<n>,"hold":<n>,"sell":<n>,"strongSell":<n>,"target":<average 12-month price target in USD>,"targetLow":<lowest>,"targetHigh":<highest>,"date":"<date>","source":"<https URL>"}. Leave out any part you did not find.
 All money in US dollars. If the company reports in another currency, convert at the current exchange rate and say so in notes.
 Fields (use exactly these keys; leave a key out if you did not find a reliable figure; never invent numbers):
@@ -1713,16 +1731,17 @@ If no listed company matches, return {"error":"not_found"}.`;
 }
 function answersPrompt(q) {
   return `The user typed ${JSON.stringify(q)} to name a publicly traded company (a company name in any language, or a ticker). Identify it; if several match, pick the largest listed one. Today is ${today()}.
-Search the web (recent news, filings, analyst coverage, insider-trading records) and judge each statement below about this company: "yes" if true, "no" if false, "unknown" if you found no reliable evidence. Do not guess; prefer "unknown".
+Search the web (recent news, filings such as the 10-K and proxy statement, earnings-call remarks, analyst coverage and estimate revisions, insider-trading records such as Form 4) and judge EVERY statement below about this company: "yes" if true, "no" if false. Give your best judgment for each one even when the evidence is partial, and say in "why" what it rests on and how sure you are. Use "unknown" only when you found nothing at all that bears on it.
 Return ONLY a JSON object, no prose:
-{"ticker":"<main ticker>","answers":{"<id>":{"a":"yes|no|unknown","why":"<one short sentence in Hebrew>","source":"<https URL>"}}}
+{"ticker":"<main ticker>","answers":{"<id>":{"a":"yes|no|unknown","sure":"high|medium|low","why":"<one short sentence in Hebrew: the evidence>","source":"<https URL of the page you relied on, if any>"}}}
+In Hebrew text, join a one-letter prefix to a number or an English word with the Hebrew maqaf (־), as in כ־478, ב־13% or ו־iPad, never with a hyphen.
 Statements:
 ${Object.entries(QEN).map(([k, t]) => `- ${k}: ${t}`).join('\n')}
 If no listed company matches, return {"error":"not_found"}.`;
 }
 const sameT = (a, b) => String(a || '').toUpperCase().replace(/^[A-Z]+:/, '').split('.')[0] === String(b || '').toUpperCase().replace(/^[A-Z]+:/, '').split('.')[0];
 async function goClaude(q0) {
-  const msg = $('goMsg');
+  const msg = $('goMsg'), my = RUN;
   const nm = lookupName(q0);
   if (!nm.hit && nm.alts.length) return showPicks(nm.alts, 'כמה חברות מתאימות לשם הזה. בחרו אחת:');
   const q = nm.hit ? `${nm.hit.n} (${nm.hit.s})` : q0;
@@ -1731,7 +1750,8 @@ async function goClaude(q0) {
   const pAns = sampleApi.json(answersPrompt(q), { webSearch: true, modelTier: 'default' });
   pAns.catch(() => {});
   let out;
-  try { out = await pNum; } catch (e) { return claudeErr(e); }
+  try { out = await pNum; } catch (e) { return my === RUN ? claudeErr(e) : undefined; }
+  if (my !== RUN) return;
   if (!out || typeof out !== 'object' || out.error || !out.fields || typeof out.fields !== 'object') return say(msg, hasHeb(q0) ? `לא מצאתי חברה בשם "${q0}". נסו לכתוב את השם באנגלית, או את הטיקר.` : `לא מצאתי חברה בשם "${q0}". נסו שם אחר או טיקר.`, false);
   const data = {}; clearSources();
   for (const k of FETCH_KEYS) {
@@ -1750,7 +1770,7 @@ async function goClaude(q0) {
   addSource({ label: 'סקטור', shown: sc.txt, period: sc.period ? String(sc.period).slice(0, 40) : '', source: typeof sc.source === 'string' ? sc.source : '' });
   const ticker = typeof out.ticker === 'string' ? out.ticker.trim().toUpperCase().slice(0, 15) : '';
   const an = parseAnalyst(out.analysts);
-  const n = applyData(data, { ticker, hist: parseHist(out.history), analyst: an });
+  const n = applyData(data, { ticker, hist: parseHist(out.history), analyst: an, revF: parseRevF(out.revForecast) });
   if (an) addSource({ label: 'המלצות אנליסטים', shown: anSummary(an), period: an.date, source: an.src });
   const note = typeof out.notes === 'string' && out.notes.trim() ? out.notes.trim().slice(0, 200) : '';
   if (note) addSource({ label: 'הערה', shown: note });
@@ -1759,8 +1779,9 @@ async function goClaude(q0) {
   busyMsg(`נאספו ${n} נתונים${ticker ? ` על ${ticker}` : ''}. עכשיו בודק את השאלות על העסק…`);
   let ans;
   try { ans = await pAns; } catch (e) { ans = null; }
+  if (my !== RUN) return;
   if (!ans || typeof ans !== 'object' || !ans.answers || typeof ans.answers !== 'object' || (ticker && ans.ticker && !sameT(ans.ticker, ticker))) {
-    say(msg, `נאספו ${n} נתונים. את השאלות על העסק לא הצלחתי לבדוק, אז המסקנה מבוססת על המספרים.`, true); run(); return;
+    say(msg, `נאספו ${n} נתונים. את השאלות על העסק לא הצלחתי לבדוק, אז המסקנה מבוססת על המספרים.`, true); run(); goDeep(q, ticker); return;
   }
   const qa = {}; let k = 0;
   for (const [id, it] of Object.entries(ans.answers)) {
@@ -1769,12 +1790,57 @@ async function goClaude(q0) {
     qa[id] = a; k++;
     const qq = CONFIG.questions.find(x => x.id === id);
     document.querySelector(`[data-q="${id}"]`)?.classList.add('est');
-    addSource({ label: 'שאלה', shown: `${qq.text}: ${a === 'yes' ? 'כן' : 'לא'}`, source: typeof it.source === 'string' ? it.source.trim() : '', why: typeof it.why === 'string' ? it.why.trim().slice(0, 160) : '' });
+    addSource({ label: 'שאלה', shown: `${qq.text}: ${a === 'yes' ? 'כן' : 'לא'}`, source: typeof it.source === 'string' ? it.source.trim() : '', why: `${typeof it.why === 'string' ? it.why.trim().slice(0, 160) + ' ' : ''}(הערכת Claude${SURE_HE[it.sure] ? `, ${SURE_HE[it.sure]}` : ''})` });
   }
   setQual(qa, false);
-  say(msg, `נאספו ${n} נתונים ו־${k} תשובות על העסק. התשובות הן הערכה של Claude לפי מה שמצא, והמקורות מופיעים למטה.`, true);
-  run();
+  say(msg, `נאספו ${n} נתונים ו־${k} תשובות על העסק. התשובות הן הערכה של Claude לפי מה שמצא, והמקורות מופיעים למטה. אפשר לשנות כל תשובה בעריכה.`, true);
+  run(); goDeep(q, ticker);
 }
+const SURE_HE = { high: 'בביטחון גבוה', medium: 'בביטחון בינוני', low: 'בביטחון נמוך' };
+// ניתוח כתוב מקיף: רק בעמוד שבתוך Claude, אחרי שהאתר כבר חישב את המסקנה שלו
+function deepPrompt(q, s) {
+  return `Write a comprehensive investment analysis, in Hebrew (join a one-letter prefix to a number or an English word with the Hebrew maqaf ־, as in כ־478 or ב־13%, never with a hyphen), of the publicly traded company ${JSON.stringify(q)}. Today is ${today()}. Search the web for its latest filings, earnings, guidance and news.
+A stock-analysis site already computed the following with its own fixed rules. Do not change these numbers; discuss them:
+${JSON.stringify(s)}
+Return ONLY a JSON object, no prose:
+{"ticker":"<main ticker>","sections":[{"id":"business","text":"..."},{"id":"moat","text":"..."},{"id":"growth","text":"..."},{"id":"risks","text":"..."},{"id":"valuation","text":"..."},{"id":"change","text":"..."},{"id":"bottom","text":"..."}],"sources":[{"title":"<short>","url":"<https URL>"}]}
+Sections:
+- business: what the company sells, to whom, and how it makes money; main segments and their share of revenue.
+- moat: its competitive advantages and how durable they are, with evidence.
+- growth: what drives revenue and profit in the next 2-3 years, and how realistic the analysts' forecasts look.
+- risks: the 3-5 main risks, most serious first, each with why it matters for this company.
+- valuation: compare the site's fair value with the current price; say which assumptions drive it (the profit forecast, the sector multiple, the required return) and whether they look reasonable for this company. Mention the gap between adjusted and reported profit if it matters.
+- change: what concrete events or numbers would make the site's verdict better or worse.
+- bottom: two or three sentences that sum up, without giving personal investment advice.
+Each section: 2-5 plain sentences, no markdown, no lists, no English words inside Hebrew sentences except company and product names. Up to 8 sources, each a page you actually read. If no listed company matches, return {"error":"not_found"}.`;
+}
+function deepFacts() {
+  const d = readData(), r = analyze(d, readQual(), readSet()), v = r.val || {};
+  const st = x => ({ pass: 'pass', border: 'borderline', fail: 'fail', na: 'no data' })[x] || x;
+  return {
+    name: d.name, ticker: d.ticker, price: d.price, verdict: r.verdict && r.verdict.v, score: r.score, companyType: r.type, risk: r.risk,
+    fairValueToday: v.fair != null ? Math.round(v.fair * 100) / 100 : null, expectedAnnualReturnPct: v.annual != null ? Math.round(v.annual * 1000) / 10 : null,
+    requiredAnnualReturnPct: v.h != null ? Math.round(v.h * 1000) / 10 : null, sectorPE: d.sectorMult, netProfitNextYearMillionUSD: d.ni1, netProfitLast12MonthsMillionUSD: d.niTTM, revenueLast12MonthsMillionUSD: d.revTTM,
+    checks: r.rows.concat(r.qrows).filter(x => !x.info && x.s !== 'skip').map(x => ({ check: x.name, value: x.v, status: st(x.s) })).slice(0, 40)
+  };
+}
+async function goDeep(q, ticker) {
+  if (!sampleApi) return;
+  const msg = $('goMsg'), keep = msg.textContent, cls = msg.className, my = RUN;
+  DEEP = { ticker, wait: true }; run();
+  let out = null;
+  try { out = await sampleApi.json(deepPrompt(q, deepFacts()), { webSearch: true, modelTier: 'default' }); } catch (e) { out = null; }
+  if (my !== RUN || !DEEP || DEEP.ticker !== ticker) return;
+  const ok = out && typeof out === 'object' && Array.isArray(out.sections) && !(ticker && out.ticker && !sameT(out.ticker, ticker));
+  DEEP = ok ? {
+    ticker, date: today(),
+    sections: out.sections.filter(x => x && DEEP_HE[x.id] && typeof x.text === 'string' && x.text.trim()).map(x => ({ id: x.id, text: x.text.trim().slice(0, 1600) })),
+    sources: (Array.isArray(out.sources) ? out.sources : []).filter(x => x && typeof x.url === 'string' && /^https:\/\//i.test(x.url.trim())).slice(0, 8).map(x => ({ title: String(x.title || '').trim().slice(0, 80), url: x.url.trim() }))
+  } : { ticker, failed: true };
+  if (ok && !DEEP.sections.length) DEEP = { ticker, failed: true };
+  run(); msg.className = cls; msg.textContent = keep;
+}
+
 function claudeErr(e) {
   const c = e && e.code, msg = $('goMsg');
   if (c === 'not_granted') { sampleApi = null; setMode('none'); say(msg, 'בלי אישור לחיפוש אי אפשר לאסוף נתונים אוטומטית. אפשר להכניס אותם בעריכה, למטה.', false); }
@@ -1969,7 +2035,7 @@ $('quals').addEventListener('change', e => { const el = e.target.closest('[data-
 $('premQs').addEventListener('change', e => { const el = e.target.closest('[data-q]'); if (el && AUTO.qwhy) { delete AUTO.qwhy[el.dataset.q]; el.classList.remove('est'); el.querySelector('.qauto')?.remove(); } });
 
 async function goProv(q) {
-  const msg = $('goMsg'), raw = $('apiKey').value;
+  const msg = $('goMsg'), raw = $('apiKey').value, my = RUN;
   if (raw.trim()) { const g = guessProv(raw); if (g) { $('prov').value = g; provLink(); } }
   const tp = $('prov').value, typed = cleanKey(raw);
   if (raw.trim() && !typed) { $('apiKey').focus(); return say(msg, 'לא מצאתי מפתח בטקסט שהודבק. המפתח הוא רצף ארוך של אותיות ומספרים באנגלית.', false); }
@@ -1986,7 +2052,8 @@ async function goProv(q) {
     if (!m && hasHeb(q)) return say(msg, `השם "${q}" לא נמצא ברשימת השמות בעברית. נסו לכתוב אותו באנגלית, או את הטיקר.`, false);
     if (!m) {
       let r = null, lastE = null;
-      for (const p of avail) { try { r = await resolveTicker(q, p, keys[p]); break; } catch (e) { lastE = e; if (errKind(e) === 'net') throw e; } }
+      for (const p of avail) { try { r = await resolveTicker(q, p, keys[p]); break; } catch (e) { if (my !== RUN) return; lastE = e; if (errKind(e) === 'net') throw e; } }
+      if (my !== RUN) return;
       if (!r) throw lastE;
       if (r.alts) return showPicks(r.alts, `כמה חברות מתאימות ל־"${q}". בחרו אחת:`);
       m = r.m;
@@ -1997,6 +2064,7 @@ async function goProv(q) {
       busyMsg(fails.fmp === 'premium' ? `${m.s} לא בתוכנית החינמית של Financial Modeling Prep. מושך מ־Alpha Vantage…` : `מושך נתונים על ${m.s}…`);
       try { data = p === 'av' ? await fetchAV(m.s, keys[p], fmpBase) : await fetchFMP(m.s, keys[p]); prov = p; break; }
       catch (e) {
+        if (my !== RUN) return;
         fails[p] = e && e.noData ? 'empty' : errKind(e); lastErr = e;
         if (e && e.profile) fmpBase = e.profile;
         // התשובה של הספק בלי קישורים ובלי משפטי שיווק, עם שם הנתון שנכשל
@@ -2004,6 +2072,7 @@ async function goProv(q) {
         if (fails[p] === 'net') throw e;
       }
     }
+    if (my !== RUN) return;
     // מפתח שהודבק נשמר אם הספק קיבל אותו, גם אם המניה עצמה לא הייתה זמינה אצלו
     const keyOk = typed && (prov === tp || ['premium', 'limit', 'empty', 'other'].includes(fails[tp]));
     if (keyOk) { store.set('sa.key.' + tp, typed); $('apiKey').value = ''; }
@@ -2038,6 +2107,7 @@ async function goProv(q) {
     say(msg, `נאספו ${n} נתונים על ${data.name || m.s} (${m.s}), ו־${na} שאלות על העסק נענו אוטומטית לפי הדוחות. אפשר לתקן כל תשובה בעריכה.${via}`, true);
     showResult();
   } catch (e) {
+    if (my !== RUN) return;
     const t = String(e && e.message || e), k = errKind(e);
     if (k === 'auth') { $('keyBox').hidden = false; $('keySaved').hidden = true; return say(msg, 'הספק לא קיבל את המפתח. בדקו שהעתקתם את המפתח הנכון ושבחרתם את הספק הנכון.', false); }
     if (k === 'limit') return say(msg, 'נגמרה המכסה היומית של הספק. אפשר לנסות שוב מחר.', false);
@@ -2056,10 +2126,22 @@ $('goForm').addEventListener('submit', async e => {
   if (busy || MODE === 'none' || MODE === 'wait') return;
   const q = cleanQuery($('q').value);
   if (!q) { $('q').focus(); return say($('goMsg'), 'כתבו שם של חברה או טיקר.', false); }
-  busy = true; $('goBtn').disabled = true;
+  const my = ++RUN; CTRL = new AbortController();
+  busy = true; DEEP = null; busyUI(true);
   try { if (MODE === 'claude') await goClaude(q); else await goProv(q); }
-  finally { busy = false; $('goBtn').disabled = MODE === 'none'; }
+  finally { if (my === RUN) { busy = false; busyUI(false); } }
 });
+// עצירה: כל בקשה שעוד רצה מתבטלת, ותשובה שמגיעה אחרי העצירה לא משנה כלום
+function busyUI(on) { $('goBtn').hidden = on; $('stopBtn').hidden = !on; $('goBtn').disabled = MODE === 'none' || MODE === 'wait'; if (!on && document.activeElement === $('stopBtn')) $('q').focus(); }
+function stopRun() {
+  RUN++; if (CTRL) CTRL.abort(); CTRL = null;
+  const wasDeep = DEEP && DEEP.wait;
+  busy = false; busyUI(false);
+  if (wasDeep) { DEEP = null; run(); say($('goMsg'), 'הניתוח הכתוב נעצר. התוצאות למעלה נשארו, ואפשר לחפש חברה אחרת.', false); }
+  else say($('goMsg'), 'הניתוח נעצר. אפשר לחפש חברה אחרת.', false);
+}
+$('stopBtn').addEventListener('click', stopRun);
+$('report').addEventListener('click', e => { if (e.target && e.target.id === 'deepStop') stopRun(); });
 
 run();
 }</script>
