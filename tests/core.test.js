@@ -76,11 +76,11 @@ async function run({ now, mode, fmp, numbers, answers, q }) {
   const c = await run({ now: '2027-09-01T10:00:00Z', fmp: fmpMock(), q: 'NVDX' });
   ok(c.calc.some(t => /בעוד (1\.[5-9]\d?|2\.[0-4]\d?) שנים/.test(t)), 'discount years between 1.5 and 2.5', c.calc[0]);
 
-  // 2. מטבע זר: עוצרים עם הודעה ברורה
+  // 2. מטבע זר בלי שער המרה: עוצרים עם הודעה ברורה (ההמרה עצמה נבדקת ב־fx.test.js)
   const f = await run({ now: '2026-12-17T10:00:00Z', fmp: fmpMock({ cur: 'TWD' }), q: 'NVDX' });
-  ok(/TWD/.test(f.msg) && /לא ממיר/.test(f.msg) && !f.verdict, 'provider: foreign currency blocked', f.msg);
+  ok(/TWD/.test(f.msg) && /שער המרה/.test(f.msg) && !f.verdict, 'provider: foreign currency without a rate blocked', f.msg);
   const fc = await run({ now: '2026-12-17T10:00:00Z', mode: 'claude', numbers: numbersMock({ cur: 'TWD' }), answers: allYes('high'), q: 'TSM' });
-  ok(/TWD/.test(fc.msg) && !fc.verdict, 'claude: foreign currency blocked', fc.msg);
+  ok(/TWD/.test(fc.msg) && !fc.verdict, 'claude: foreign currency without a rate blocked', fc.msg);
 
   // 3. שווי: אין תוספת על צמיחה, שיא מחזור מוריד את השווי, וטווח במקום מספר אחד
   ok(!a.calc.some(t => /צמיחה גבוהה/.test(t)), 'no growth premium on multiple', a.calc);
