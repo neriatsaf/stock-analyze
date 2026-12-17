@@ -365,7 +365,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.6.10', currency: '$' },
+  meta: { version: '0.6.11', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -676,7 +676,7 @@ function noteEst(o, k, basis) { (o._est = o._est || []).push([k, basis]); }
 // תחזיות רווח של אנליסטים הן לרוב רווח מתואם (בלי הוצאות כמו הפחתות ותגמול במניות), גבוה מהרווח בדוחות.
 // משווים את התחזית לשנה שכבר דווחה מול הרווח בפועל, ומתאימים את התחזיות קדימה לאותו בסיס.
 const dayDiff = (a, b) => { const x = Date.parse(a), y = Date.parse(b); return isFinite(x) && isFinite(y) ? Math.abs(x - y) / 864e5 : Infinity; };
-function basisAdjust(o, ests, actuals) {
+function basisAdjust(o, ests, actuals, fromAdj) {
   for (const e of ests) {
     if (!pos(e.ni) || !e.date) continue;
     const a = actuals.find(r => pos(r.ni) && r.date && dayDiff(r.date, e.date) <= 20);
@@ -686,7 +686,9 @@ function basisAdjust(o, ests, actuals) {
     let n = 0;
     for (let i = 1; i <= 5; i++) if (pos(o['ni' + i])) { o['ni' + i] = o['ni' + i] * k; n++; }
     if (pos(o.rev2) && has(o.ni2)) { /* השוליים חושבו על הבסיס המותאם */ }
-    if (n) noteEst(o, 'ni1', `תחזית הרווח הותאמה לרווח שבדוחות: ב־${String(a.date).slice(0, 4)} התחזית הייתה ${mil(e.ni)} והרווח בפועל ${mil(a.ni)}, ולכן התחזיות קדימה הוכפלו ב־${k.toFixed(2)}`);
+    if (n) noteEst(o, 'ni1', fromAdj
+      ? `תחזית הרווח הותאמה לרווח שבדוחות: ב־${String(a.date).slice(0, 4)} הרווח המתואם, כפי שהאנליסטים מודדים אותו, היה ${mil(e.ni)} והרווח בדוחות ${mil(a.ni)}, ולכן התחזיות קדימה הוכפלו ב־${k.toFixed(2)}`
+      : `תחזית הרווח הותאמה לרווח שבדוחות: ב־${String(a.date).slice(0, 4)} התחזית הייתה ${mil(e.ni)} והרווח בפועל ${mil(a.ni)}, ולכן התחזיות קדימה הוכפלו ב־${k.toFixed(2)}`);
     return k;
   }
   return null;
@@ -831,6 +833,12 @@ async function fetchAV(t, key, base) {
     if (ests.length) {
       if (ests.some(e => has(e.ni))) noteEst(o, 'ni1', 'רווח צפוי חושב מתחזית הרווח למניה כפול מספר המניות היום');
       applyEstimates(o, ests, o.revTTM, i[0] ? fy(i[0]) : Y, actualsOf(o, i, 'netIncome'));
+      // כשהשנה שכבר דווחה כבר לא ברשימת התחזיות, משווים את הרווח המתואם שדווח (כפי שהאנליסטים מודדים) לרווח שבדוחות
+      if (o._basisK == null && ests.some(e => pos(e.ni)) && pos(o.shares)) {
+        const er = await softQ('EARNINGS');
+        const adj = ((er && er.annualEarnings) || []).map(r => ({ date: String(r.fiscalDateEnding || '').slice(0, 10), ni: pos(num(r.reportedEPS)) ? num(r.reportedEPS) * o.shares : null }));
+        if (adj.length) o._basisK = basisAdjust(o, adj, actualsOf(o, i, 'netIncome'), true);
+      }
     }
   } catch (e) { /* תחזיות לא זמינות במסלול הזה */ }
   return o;
@@ -957,7 +965,7 @@ const CHECKS = [
   { id: 'runway', name: 'מזומן עד הרווח', types: 'gs', must: 1, why: 'חברה שנגמר לה הכסף לפני שהיא מרוויחה נאלצת להנפיק מניות במחיר נמוך.', thr: () => `מזומן פי ${T.runPass} מסך ההפסדים הצפויים עד הרווח. פי 1 גבולי`,
     run: c => { if (!has(c.d.cash)) return NA; if (c.x.need <= 0) return c.x.first == null && !c.x.needKnown ? NA : { v: 'אין הפסדים צפויים', s: 'pass' }; const r = c.d.cash / c.x.need; return { v: `${mil(c.d.cash)} מול ${mil(c.x.need)}`, s: c.x.first == null ? 'fail' : r >= T.runPass ? 'pass' : r >= 1 ? 'border' : 'fail' }; } },
   { id: 'narrow', name: 'ההפסדים מצטמצמים', types: 'g', red: 1, why: 'הפסד שלא קטן משנה לשנה מראה שהעסק עוד לא מצא דרך להרוויח.', thr: () => 'כל שנה הפסד קטן יותר, עד רווח',
-    run: c => { const s = c.x.f; if (!has(s[0])) return NA; if (s[0] >= 0) return SKIP('לא מפסידה'); let ok = true, n = 0; for (let i = 1; i <= 5 && has(s[i]); i++) { n++; if (s[i] <= s[i - 1]) { ok = false; break; } if (s[i] > 0) break; } return n ? { v: ok ? 'מצטמצמים' : 'לא מצטמצמים', s: ok ? 'pass' : 'fail' } : NA; } },
+    run: c => { const s = c.x.f; if (!has(s[0])) return has(c.d.niTTM) && c.d.niTTM >= 0 ? SKIP('לא מפסידה') : NA; if (s[0] >= 0) return SKIP('לא מפסידה'); let ok = true, n = 0; for (let i = 1; i <= 5 && has(s[i]); i++) { n++; if (s[i] <= s[i - 1]) { ok = false; break; } if (s[i] > 0) break; } return n ? { v: ok ? 'מצטמצמים' : 'לא מצטמצמים', s: ok ? 'pass' : 'fail' } : NA; } },
   { id: 'margin', name: 'שולי רווח צפויים', types: 'g', info: 1, why: 'שוליים נמוכים מאוד לעומת הסקטור מעידים שהתחזית אולי אופטימית.', thr: () => 'להשוות למתחרים',
     run: c => pos(c.d.rev2) && has(c.d.ni2) ? { v: pct(c.d.ni2 / c.d.rev2), s: 'info' } : NA },
   { id: 'sprofit', name: 'רווח בתחזית', types: 's', must: 1, why: 'בלי רווח צפוי אין על מה לבסס הערכת שווי.', thr: () => 'יש שנה רווחית בתחזית ל־5 שנים',
@@ -1241,10 +1249,14 @@ function render(res, other) {
   ].filter(Boolean);
   const row = r => `<tr><td>${esc(r.name)}<div class="ex">${esc(r.why || '')}${r.must ? ' · חובה' : r.red ? ' · כישלון הוא סימן אזהרה' : ''}</div></td><td>${N(r.v)}</td><td>${B(r.thr || '')}</td><td class="st s-${r.s}">${r.bonus && r.s === 'na' ? 'זכות' : ST[r.s]}</td></tr>`;
   const notes = [];
-  if (AUTO.on) notes.push('הנתונים נאספו אוטומטית ועלולים לכלול טעויות. המקורות מופיעים למעלה, ואפשר לתקן כל מספר בעריכה.');
+  if (AUTO.on) notes.push(`הנתונים נאספו אוטומטית ועלולים לכלול טעויות. המקורות מופיעים למעלה, ואפשר לתקן כל מספר בעריכה. (גרסה ${CONFIG.meta.version})`);
   if (res.unknownKey) notes.push(`${res.unasked} שאלות על העסק לא נענו, ו־${res.unknownKey} מהן חשובות. בלי תשובות עליהן המסקנה לא תהיה יותר מ״מעקב״, והציון מחשב אותן כתשובה באמצע. אפשר לענות עליהן בעריכה.`);
   else if (res.unasked && !(res.lightOpen && res.lightOpen.length)) notes.push(`${res.unasked} שאלות על העסק לא נענו. אף אחת מהן לא חיונית, אבל אפשר לענות עליהן בעריכה.`);
   if (res.lightOpen && res.lightOpen.length) notes.push(`על ${res.lightOpen.length} שאלות אין נתונים שעונים עליהן, ולכן הן נשארו לבדיקה שלכם ומשפיעות על הציון רק מעט: ${res.lightOpen.join('; ')}.`);
+  // הפס "מצב הבדיקות" סופר כל בדיקה בלי נתונים; כאן מסבירים מה נכלל בו מעבר לשאלות שלמעלה
+  { const naAll = res.rows.concat(res.qrows).filter(r => !r.info && r.s !== 'skip' && !['pass', 'border', 'fail'].includes(r.s));
+    const nl = res.lightOpen ? res.lightOpen.length : 0, other = naAll.filter(r => !(r.q && r.light && !r.bonus));
+    if (other.length && naAll.length) notes.push(`בפס ״מצב הבדיקות״ ${naAll.length} בדיקות מסומנות כ״לא נבדקו״${nl ? `: ${nl} השאלות שלמעלה, ועוד ${other.length} שאין עליהן נתונים` : ' כי אין עליהן נתונים'}: ${other.map(r => Q_TEXT[r.id] ? Q_TEXT[r.id].short : r.name).join(', ')}.`); }
   $('report').innerHTML = `
     <div class="hero">
       <div><h2>${esc(title)}</h2><div class="tick">${d.ticker ? esc(d.ticker) + ' · ' : ''}${TYPES[res.type]} · סיכון ${res.risk} · מחיר ${N(money(d.price))}</div></div>
