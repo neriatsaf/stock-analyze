@@ -217,6 +217,12 @@ footer{padding-bottom:96px}
 .an-bar{display:flex;height:10px;border-radius:6px;overflow:hidden;margin-top:14px;gap:2px}
 .an-bar i{display:block;min-width:4px}
 .an-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:8px}
+.an-sum{margin:10px 0 0;font-size:15px}
+.an-rows{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:2px}
+.an-rows li{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+.an-rows li:last-child{border:0}
+.an-rows i{width:10px;height:10px;border-radius:3px;display:block}
+.an-rows b{font-weight:600}
 .an-t{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-top:14px}
 .an-t span{display:block;font-size:13px;color:var(--mute)}
 .an-t b{font-size:18px;font-weight:600}
@@ -359,7 +365,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.6.9', currency: '$' },
+  meta: { version: '0.6.10', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -465,7 +471,7 @@ function num(s) {
 }
 function yn(v) { const s = String(v ?? '').trim(); return /^(yes|כן|true|1|y)$/i.test(s) ? 'yes' : /^(no|לא|false|0|n)$/i.test(s) ? 'no' : ''; }
 const AUTO = { on: false };
-let HIST = null, ANALYST = null;
+let HIST = null, ANALYST = null, REVF = null, TTMY = null;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
 
 /* ---------- הסברים לשדות ---------- */
@@ -693,6 +699,7 @@ function applyEstimates(o, ests, lastRev, lastY, actuals) {
       if (has(e.ni) && !has(o['ni' + i])) o['ni' + i] = e.ni;
       if (has(e.eps) && !has(o['eps' + i])) o['eps' + i] = e.eps;
       if (i === 2 && has(e.rev) && !has(o.rev2)) o.rev2 = e.rev;
+      if (pos(e.rev)) { o._revF = o._revF || {}; if (!has(o._revF[e.year])) o._revF[e.year] = e.rev; }
     }
     // כשההכנסות הן של ארבעת הרבעונים האחרונים, מספר השנים נמדד מסוף הרבעון האחרון עד סוף שנת התחזית
     const n = o._ttm && o._ttmEnd && e.date && pos(lastRev) && lastRev === o.revTTM ? Math.round((Date.parse(e.date) - Date.parse(o._ttmEnd)) / 864e5 / 365.25 * 4) / 4 : e.year - lastY;
@@ -1112,10 +1119,12 @@ function trendData(d) {
   const rows = [];
   if (HIST && HIST.length) for (const h of HIST) rows.push({ y: String(h.y), rev: h.rev, ni: h.ni });
   else if (has(d.revTTM) || has(d.niTTM)) rows.push({ y: 'שנה אחרונה', rev: d.revTTM, ni: d.niTTM });
-  const lastY = HIST && HIST.length ? HIST[HIST.length - 1].y : Y;
+  let lastY = HIST && HIST.length ? HIST[HIST.length - 1].y : Y;
+  // השנה שכבר דווחה ברבעונים אבל עוד לא בדוח השנתי: ארבעת הרבעונים האחרונים
+  if (HIST && HIST.length && TTMY && TTMY > lastY && TTMY <= Y && (has(d.revTTM) || has(d.niTTM))) { rows.push({ y: String(TTMY), rev: d.revTTM, ni: d.niTTM }); lastY = TTMY; }
   for (let i = 1; i <= 5; i++) {
     const yy = Y + i; if (yy <= lastY) continue;
-    const ni = d['ni' + i], rev = i === 2 ? d.rev2 : null;
+    const ni = d['ni' + i], rev = i === 2 && has(d.rev2) ? d.rev2 : REVF && has(REVF[yy]) ? REVF[yy] : null;
     if (has(ni) || has(rev)) rows.push({ y: String(yy), rev, ni, f: true });
   }
   return rows;
@@ -1188,13 +1197,19 @@ function anSummary(a) {
   if (a.target) p.push(`מחיר יעד ממוצע ${money(a.target)}`);
   return p.join(', ');
 }
+// כמה ממליצים לקנות, להחזיק ולמכור
+function anSplit(a) {
+  const [sb, b, h, se, ss] = a.counts, buy = sb + b, sell = se + ss;
+  return `${buy} ממליצים לקנות, ${h} להחזיק, ${sell ? `${sell} למכור` : 'ואף אחד לא ממליץ למכור'}.`;
+}
 function analystHTML(d) {
   const a = ANALYST; if (!a) return '';
   const up = a.target && pos(d.price) ? a.target / d.price - 1 : null;
   const segs = [['sbuy', 'var(--pass)'], ['buy', 'color-mix(in srgb,var(--pass) 60%,transparent)'], ['hold', 'color-mix(in srgb,var(--mute) 45%,transparent)'], ['sell', 'color-mix(in srgb,var(--fail) 60%,transparent)'], ['ssell', 'var(--fail)']];
   const tot = a.counts.reduce((t, v) => t + v, 0);
   const bar = tot ? `<div class="an-bar" role="img" aria-label="${esc(segs.map(([k], i) => `${AN_HE[k]} ${a.counts[i]}`).join(', '))}">${segs.map(([k, c], i) => a.counts[i] ? `<i style="flex:${a.counts[i]};background:${c}"></i>` : '').join('')}</div>
-    <div class="an-leg">${segs.map(([k], i) => a.counts[i] ? `<span>${AN_HE[k]} ${a.counts[i]}</span>` : '').join('')}</div>` : '';
+    <p class="an-sum">${anSplit(a)}</p>
+    <ul class="an-rows">${segs.map(([k, c], i) => `<li><i style="background:${c}"></i><span>${AN_HE[k]}</span><b class="num">${a.counts[i]}</b></li>`).join('')}</ul>` : '<p class="small">הספק לא מסר כמה אנליסטים ממליצים על כל אפשרות, רק את ההמלצה הכללית.</p>';
   const tgt = a.target ? `<div class="an-t"><div><span>מחיר יעד ממוצע</span><b>${money(a.target)}</b></div>${up != null ? `<div><span>מול המחיר היום</span><b class="${up >= 0 ? 's-pass' : 's-fail'}">${up >= 0 ? '+' : ''}${pct(up)}</b></div>` : ''}${a.low && a.high ? `<div><span>טווח היעדים</span><b>${money(a.low)} עד ${money(a.high)}</b></div>` : ''}</div>` : '';
   const who = a.srcName || (a.src ? (() => { try { return new URL(a.src).hostname.replace(/^www\./, ''); } catch (e) { return ''; } })() : '');
   return `<section class="analysts">
@@ -1312,13 +1327,13 @@ function demoNote(text) { $('demoNote').hidden = !text; $('demoTxt').textContent
 function loadDemo(k) {
   const x = DEMOS[k];
   setData(x.d, true); $('ticker').value = ''; setQual(x.q, true); $('typeSel').value = 'auto';
-  AUTO.on = false; HIST = DEMO_HIST[k] || null; ANALYST = null; clearSources(); $('goMsg').textContent = ''; $('goMsg').className = 'msg';
+  AUTO.on = false; HIST = DEMO_HIST[k] || null; ANALYST = null; REVF = null; TTMY = null; clearSources(); $('goMsg').textContent = ''; $('goMsg').className = 'msg';
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   syncSectSel();
   demoNote(`מוצגת חברה מומצאת: ${x.d.name.replace('הדגמה: ', '')}. אפשר לשנות כל מספר בעריכה ולראות איך התוצאה משתנה.`);
   run();
 }
-$('clearBtn').addEventListener('click', () => { setData({}, true); setQual({}, true); $('ticker').value = ''; $('q').value = ''; $('typeSel').value = 'auto'; AUTO.on = false; HIST = null; ANALYST = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est'); $('goMsg').textContent = ''; $('goMsg').className = 'msg'; syncSectSel(); demoNote(''); run(); $('q').focus(); });
+$('clearBtn').addEventListener('click', () => { setData({}, true); setQual({}, true); $('ticker').value = ''; $('q').value = ''; $('typeSel').value = 'auto'; AUTO.on = false; HIST = null; ANALYST = null; REVF = null; TTMY = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est'); $('goMsg').textContent = ''; $('goMsg').className = 'msg'; syncSectSel(); demoNote(''); run(); $('q').focus(); });
 try { const s = JSON.parse(store.get('sa4.set') || 'null'); if (s) { for (const k of Object.keys(DEF)) if (typeof s[k] === 'number' && $('t-' + k)) $('t-' + k).value = s[k]; if (s.scen === 'cons') $('scen').value = 'cons'; } } catch (e) {}
 $('setReset').addEventListener('click', () => { for (const k of Object.keys(DEF)) if ($('t-' + k)) $('t-' + k).value = DEF[k]; $('scen').value = 'base'; run(); });
 document.addEventListener('input', e => { const t = e.target; t.classList && t.classList.remove('fetched'); if (!t.closest('main') || ['pasteBox', 'ticker', 'q', 'apiKey'].includes(t.id) || t.dataset.si != null || t.type === 'file') return; if (t.id === 'f-sectorMult') syncSectSel(); run(); });
@@ -1337,7 +1352,7 @@ $('tplFill').addEventListener('click', () => { $('pasteBox').value = template();
 $('tplCopy').addEventListener('click', () => copy(template(), $('pasteMsg')));
 function loadParsed(p, msgEl, where) {
   const n = setData(p.data, true); setQual(p.qual, true); syncSectSel(); demoNote('');
-  AUTO.on = false; HIST = null; ANALYST = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
+  AUTO.on = false; HIST = null; ANALYST = null; REVF = null; TTMY = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   say(msgEl, n ? `נטענו ${n} שדות${where}. אפשר לראות ולתקן אותם בלשונית ההקלדה.` : 'לא זוהה אף שדה. בדקו שהמפתחות כתובים כמו בתבנית.', n > 0);
   run();
 }
@@ -1633,7 +1648,7 @@ function applyData(data, opts) {
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
   for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-  AUTO.on = true; HIST = opts.hist || null; ANALYST = opts.analyst || null; AUTO.light = []; AUTO.qwhy = {};
+  AUTO.on = true; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; TTMY = opts.ttmY || null; AUTO.light = []; AUTO.qwhy = {};
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   return n;
 }
@@ -1983,13 +1998,14 @@ async function goProv(q) {
     if (!data) { if (keyOk || (!typed && PROVS.some(keyOf))) { $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved(); } return explainFail(m.s, fails, keys, lastErr, typed ? tp : null, why); }
     store.set('sa.prov', prov); $('apiKey').value = ''; $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved();
     const analyst = data._analyst; delete data._analyst;
+    const revF = data._revF || null, ttmY = data._ttmEnd ? effY(data._ttmEnd, null) : null; delete data._revF;
     const secAV = prov === 'av' && data._secAV, avMiss = data._avMiss || [], fromFmp = data._fromFmp; delete data._secAV; delete data._avMiss; delete data._fromFmp; delete data._ttmEnd; delete data._basisK;
     const hist = data._hist, rawSec = data._sector, rawInd = data._industry, ests = data._est || [], ttm = data._ttm, facts = data._facts; delete data._facts; delete data._hist; delete data._sector; delete data._industry; delete data._est; delete data._ttm;
     const scode = secCode(rawSec, rawInd, secAV);
     const sc = pickSector(scode, rawSec || rawInd, null); data.sectorMult = sc.m;
     if (!data.productRevenue && has(data.revTTM)) data.productRevenue = data.revTTM > 0 ? 'yes' : 'no';
     clearSources();
-    const n = applyData(data, { ticker: m.s, hist, analyst });
+    const n = applyData(data, { ticker: m.s, hist, analyst, revF, ttmY });
     if (analyst) addSource({ label: 'המלצות אנליסטים', shown: anSummary(analyst) });
     addSource({ label: 'מקור הנתונים', shown: PROV_NAME[prov] + (fails.fmp === 'premium' ? `, כי ${m.s} לא כלולה בתוכנית החינמית של Financial Modeling Prep` : ''), source: prov === 'av' ? 'https://www.alphavantage.co' : 'https://site.financialmodelingprep.com' });
     if (fromFmp) addSource({ label: 'פרטי החברה', shown: 'שם, סקטור ושווי שוק מ־Financial Modeling Prep, כי Alpha Vantage לא נתן אותם בתוכנית החינמית' });
