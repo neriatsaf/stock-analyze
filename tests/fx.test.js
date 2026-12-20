@@ -60,13 +60,13 @@ function valueCo() {
 }
 const claudeTSM = (o = {}) => ({
   ticker: 'TSM', name: 'Taiwan Semiconductor Manufacturing', sector: 'it', sectorName: 'Information Technology', sectorPE: { value: 16.2, source: 'https://example.com/pe', period: 'Dec 2026' },
-  fy1End: '2026-12-31', reportingCurrency: 'TWD', marketCap: 1555800,
+  fy1End: '2027-12-31', reportingCurrency: 'TWD', marketCap: 1555800,
   fx: o.noFx ? undefined : { usdPerUnit: 0.0315, date: '2026-12-17', source: 'https://example.com/fx' }, adrRatio: { value: 5, source: 'https://example.com/adr' },
   history: [{ year: 2023, fiscalYearEnd: '2023-12-31', revenue: 2162000, netIncome: 838000 }, { year: 2024, fiscalYearEnd: '2024-12-31', revenue: 2894000, netIncome: 1173000 }, { year: 2025, fiscalYearEnd: '2025-12-31', revenue: 3810000, netIncome: 1720000 }],
-  revForecast: [{ year: 2026, fiscalYearEnd: '2026-12-31', revenue: 4900000 }, { year: 2027, fiscalYearEnd: '2027-12-31', revenue: 5800000 }],
+  revForecast: [{ year: 2026, fiscalYearEnd: '2026-12-31', revenue: 5589904, netIncome: 2867997 }, { year: 2027, fiscalYearEnd: '2027-12-31', revenue: 7720999, netIncome: 3865501 }, { year: 2028, fiscalYearEnd: '2028-12-31', revenue: 9765628, netIncome: 4883711 }],
   fields: { name: { value: 'Taiwan Semiconductor' }, country: { value: 'other' }, productRevenue: { value: 'yes' }, biotech: { value: 'no' }, price: { value: 300 }, shares: { value: 25930 },
     insiderPct: { value: 6 }, revGrowth: { value: 31 }, revGrowth3y: { value: 20 }, profitYears: { value: 20 }, revTTM: { value: 3810000 }, revPeak: { value: 3810000 }, niTTM: { value: 1720000 }, niPeak: { value: 1720000 },
-    ni1: { value: 2300000 }, ni2: { value: 2700000 }, ni3: { value: 3100000 }, rev2: { value: 5800000 }, dilution: { value: 0 }, cash: { value: 2500000 }, debt: { value: 950000 } }
+    ni1: { value: 3865501 }, ni2: { value: 4883711 }, rev2: { value: 9765628 }, dilution: { value: 0 }, cash: { value: 2500000 }, debt: { value: 950000 } }
 });
 const allYes = (t, sure) => ({ ticker: t, answers: Object.fromEntries(['competence', 'oneTime', 'noDependence', 'aiSafe', 'founderStays', 'cyclical', 'fcNotWorse', 'predictable', 'noJump', 'noDivTrap', 'leader', 'momentum'].map(k => [k, { a: 'yes', sure }])) });
 
@@ -99,7 +99,7 @@ function page({ now = '2026-12-17T10:00:00Z', mode, fmp, numbers, answers, width
     const fl = calc.find(t => /^שווי הוגן היום/.test(t));
     return { errs, msg: $('goMsg').textContent, verdict: (d.querySelector('#report .verdict') || {}).textContent, report, fx: (d.querySelector('#report .fx-note') || {}).textContent || '',
       shares: fv('shares'), niTTM: fv('niTTM'), ni1: fv('ni1'), eps1: $('f-eps1').value, rev2: fv('rev2'), cash: fv('cash'), price: fv('price'),
-      fair: fl ? parseFloat(fl.replace(/,/g, '').match(/\$([\d.]+)/)[1]) : null, srcs: [...d.querySelectorAll('#srcList li')].map(x => x.textContent) };
+      cols: [...d.querySelectorAll('#report .cols rect title')].map(x => x.textContent), fair: fl ? parseFloat(fl.replace(/,/g, '').match(/\$([\d.]+)/)[1]) : null, srcs: [...d.querySelectorAll('#srcList li')].map(x => x.textContent) };
   };
   return { w, d, go };
 }
@@ -151,6 +151,16 @@ function page({ now = '2026-12-17T10:00:00Z', mode, fmp, numbers, answers, width
     ok(/TWD/.test(r.fx) && /example\.com/.test(r.fx), 'claude TSM: conversion note with source', r.fx);
     const r2 = await page({ mode: 'claude', numbers: claudeTSM({ noFx: true }), answers: allYes('TSM', 'high') }).go('TSM');
     ok(!r2.verdict && /שער המרה/.test(r2.msg), 'claude TSM: no rate stops', r2.msg);
+  }
+  // הגרף: השנה הנוכחית שעוד לא דווחה מופיעה כתחזית, והתחזיות מומרות פעם אחת בלבד (מספרי קונצנזוס של דצמבר 2026)
+  {
+    const r = await page({ mode: 'claude', numbers: claudeTSM(), answers: allYes('TSM', 'high') }).go('TSM');
+    const col = (y, k) => { const t = r.cols.find(c => c.startsWith(y + ' ' + k)); return t ? parseFloat(t.split(':').pop().replace(/[^\d.]/g, '')) : null; };
+    ok(r.cols.some(c => /^2026 הכנסות/.test(c)) && r.cols.some(c => /^2026 רווח/.test(c)), 'chart: current year 2026 shows as a forecast', r.cols);
+    ok(Math.abs(col(2027, 'הכנסות') - 242.4) < 2 && Math.abs(col(2027, 'רווח') - 121.4) < 2, 'chart: 2027 forecast = 7.72T and 3.87T TWD at 0.0314', [col(2027, 'הכנסות'), col(2027, 'רווח')]);
+    ok(r.cols.filter(c => /הכנסות/.test(c)).length <= 6, 'chart: at most 6 years', r.cols.length);
+    const p2 = page({ fmp: tsm() }), r2 = await p2.go('TSM');
+    ok(r2.cols.some(c => /^2026 הכנסות/.test(c)), 'chart (provider): current year 2026 shows as a forecast', r2.cols);
   }
   // 1. ניתוח חדש מנקה את התוצאה הקודמת, גם כשהוא נעצר
   {

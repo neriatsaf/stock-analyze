@@ -172,7 +172,7 @@ function num(s) {
 }
 function yn(v) { const s = String(v ?? '').trim(); return /^(yes|כן|true|1|y)$/i.test(s) ? 'yes' : /^(no|לא|false|0|n)$/i.test(s) ? 'no' : ''; }
 const AUTO = { on: false };
-let HIST = null, ANALYST = null, REVF = null, TTMY = null, DEEP = null, SANITY = [];
+let HIST = null, ANALYST = null, REVF = null, NIF = null, TTMY = null, DEEP = null, SANITY = [];
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
 
 /* ---------- הסברים לשדות ---------- */
@@ -402,7 +402,11 @@ function applyEstimates(o, ests, lastRev, lastY, actuals) {
       if (has(e.ni) && !has(o['ni' + i])) o['ni' + i] = e.ni;
       if (has(e.eps) && !has(o['eps' + i])) o['eps' + i] = e.eps;
       if (i === 2 && has(e.rev) && !has(o.rev2)) o.rev2 = e.rev;
+    }
+    // תחזיות לגרף, כולל השנה הנוכחית שעוד לא דווחה
+    if (i >= 0 && i <= 5) {
       if (pos(e.rev)) { o._revF = o._revF || {}; if (!has(o._revF[e.year])) o._revF[e.year] = e.rev; }
+      if (has(e.ni)) { o._niF = o._niF || {}; if (!has(o._niF[e.year])) o._niF[e.year] = e.ni; }
     }
     // כשההכנסות הן של ארבעת הרבעונים האחרונים, מספר השנים נמדד מסוף הרבעון האחרון עד סוף שנת התחזית
     const n = o._ttm && o._ttmEnd && e.date && pos(lastRev) && lastRev === o.revTTM ? Math.round((Date.parse(e.date) - Date.parse(o._ttmEnd)) / 864e5 / 365.25 * 4) / 4 : e.year - lastY;
@@ -487,8 +491,8 @@ function toUsd(o, fx, ticker, hint) {
   const rv0 = has(o.rev2) ? o.rev2 : o._revF ? Object.values(o._revF).find(has) : null;
   const niC = estCur(ni0, o.niTTM, r), rvC = estCur(rv0, o.revTTM, r), dropped = [];
   for (const k of ['revTTM', 'niTTM', 'revPeak', 'niPeak', 'cash', 'debt']) o[k] = x(o[k]);
-  if (niC === 'bad') { for (const i of [1, 2, 3, 4, 5]) delete o['ni' + i]; delete o.niRest; dropped.push('תחזיות הרווח'); }
-  else if (niC === 'rep') { for (const i of [1, 2, 3, 4, 5]) o['ni' + i] = x(o['ni' + i]); o.niRest = x(o.niRest); }
+  if (niC === 'bad') { for (const i of [1, 2, 3, 4, 5]) delete o['ni' + i]; delete o.niRest; delete o._niF; dropped.push('תחזיות הרווח'); }
+  else if (niC === 'rep') { for (const i of [1, 2, 3, 4, 5]) o['ni' + i] = x(o['ni' + i]); o.niRest = x(o.niRest); if (o._niF) for (const y of Object.keys(o._niF)) o._niF[y] = x(o._niF[y]); }
   if (rvC === 'bad') { delete o.rev2; delete o._revF; delete o.revGrowth3y; dropped.push('תחזיות ההכנסות'); }
   else if (rvC === 'rep') { o.rev2 = x(o.rev2); if (o._revF) for (const y of Object.keys(o._revF)) o._revF[y] = x(o._revF[y]); }
   else delete o.revGrowth3y; // צמיחה שחושבה מול הכנסות במטבע אחר
@@ -936,11 +940,14 @@ function trendData(d) {
   let lastY = HIST && HIST.length ? HIST[HIST.length - 1].y : Y;
   // השנה שכבר דווחה ברבעונים אבל עוד לא בדוח השנתי: ארבעת הרבעונים האחרונים
   if (HIST && HIST.length && TTMY && TTMY > lastY && TTMY <= Y && (has(d.revTTM) || has(d.niTTM))) { rows.push({ y: String(TTMY), rev: d.revTTM, ni: d.niTTM }); lastY = TTMY; }
-  for (let i = 1; i <= 5; i++) {
+  for (let i = 0; i <= 5; i++) {
     const yy = fyL(i); if (yy <= lastY) continue;
-    const ni = d['ni' + i], rev = i === 2 && has(d.rev2) ? d.rev2 : REVF && has(REVF[yy]) ? REVF[yy] : null;
+    const ni = i >= 1 && has(d['ni' + i]) ? d['ni' + i] : NIF && has(NIF[yy]) ? NIF[yy] : null;
+    const rev = i === 2 && has(d.rev2) ? d.rev2 : REVF && has(REVF[yy]) ? REVF[yy] : null;
     if (has(ni) || has(rev)) rows.push({ y: String(yy), rev, ni, f: true });
   }
+  // עד 6 שנים בגרף, כדי שהמספרים יישארו קריאים: השנים הישנות יורדות קודם
+  while (rows.length > 6 && rows.length > 2 && !rows[0].f && !rows[1].f) rows.shift();
   return rows;
 }
 function colsSVG(rows) {
@@ -1178,13 +1185,13 @@ function demoNote(text) { $('demoNote').hidden = !text; $('demoTxt').textContent
 function loadDemo(k) {
   const x = DEMOS[k];
   setData(x.d, true); $('ticker').value = ''; setQual(x.q, true); $('typeSel').value = 'auto';
-  AUTO.on = false; HIST = DEMO_HIST[k] || null; ANALYST = null; REVF = null; TTMY = null; clearSources(); $('goMsg').textContent = ''; $('goMsg').className = 'msg';
+  AUTO.on = false; HIST = DEMO_HIST[k] || null; ANALYST = null; REVF = null; NIF = null; TTMY = null; clearSources(); $('goMsg').textContent = ''; $('goMsg').className = 'msg';
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   syncSectSel();
   demoNote(`מוצגת חברה מומצאת: ${x.d.name.replace('הדגמה: ', '')}. אפשר לשנות כל מספר בעריכה ולראות איך התוצאה משתנה.`);
   run();
 }
-$('clearBtn').addEventListener('click', () => { setData({}, true); setQual({}, true); $('ticker').value = ''; $('q').value = ''; $('typeSel').value = 'auto'; AUTO.on = false; HIST = null; ANALYST = null; REVF = null; TTMY = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est'); $('goMsg').textContent = ''; $('goMsg').className = 'msg'; syncSectSel(); demoNote(''); run(); $('q').focus(); });
+$('clearBtn').addEventListener('click', () => { setData({}, true); setQual({}, true); $('ticker').value = ''; $('q').value = ''; $('typeSel').value = 'auto'; AUTO.on = false; HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est'); $('goMsg').textContent = ''; $('goMsg').className = 'msg'; syncSectSel(); demoNote(''); run(); $('q').focus(); });
 try { const s = JSON.parse(store.get('sa4.set') || 'null'); if (s) { for (const k of Object.keys(DEF)) if (typeof s[k] === 'number' && $('t-' + k)) $('t-' + k).value = s[k]; if (s.scen === 'cons') $('scen').value = 'cons'; } } catch (e) {}
 $('setReset').addEventListener('click', () => { for (const k of Object.keys(DEF)) if ($('t-' + k)) $('t-' + k).value = DEF[k]; $('scen').value = 'base'; run(); });
 document.addEventListener('input', e => { const t = e.target; t.classList && t.classList.remove('fetched'); if (!t.closest('main') || ['pasteBox', 'ticker', 'q', 'apiKey'].includes(t.id) || t.dataset.si != null || t.type === 'file') return; if (t.id === 'f-sectorMult') syncSectSel(); run(); });
@@ -1201,7 +1208,7 @@ $('tplFill').addEventListener('click', () => { $('pasteBox').value = template();
 $('tplCopy').addEventListener('click', () => copy(template(), $('pasteMsg')));
 function loadParsed(p, msgEl, where) {
   const n = setData(p.data, true); setQual(p.qual, true); syncSectSel(); demoNote('');
-  AUTO.on = false; HIST = null; ANALYST = null; REVF = null; TTMY = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
+  AUTO.on = false; HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   say(msgEl, n ? `נטענו ${n} שדות${where}. אפשר לראות ולתקן אותם בלשונית ההקלדה.` : 'לא זוהה אף שדה. בדקו שהמפתחות כתובים כמו בתבנית.', n > 0);
   run();
 }
@@ -1441,10 +1448,10 @@ function pickSector(code, rawName, pe) {
   if (pe && pos(num(pe.value)) && num(pe.value) < 80) return { m: r1(num(pe.value)), txt: `${nm}, מכפיל ${r1(num(pe.value))} שנמצא ברשת`, source: pe.source, period: pe.period, est: true };
   return { m: SECT[0].m, txt: `לא מצאתי מכפיל ל${nm === 'הסקטור' ? 'סקטור' : `סקטור ${nm}`}, אז השתמשתי בממוצע השוק (${SECT[0].m}). כדאי לתקן בעריכה`, est: true };
 }
-function parseRevF(arr) {
+function parseRevF(arr, key = 'revenue') {
   if (!Array.isArray(arr)) return null;
   const o = {};
-  for (const r of arr) { const y = effY(r && r.fiscalYearEnd, parseInt(r && (r.year ?? r.y), 10)), v = num(r && (r.revenue ?? r.rev)); if (y >= Y - 2 && y <= Y + 6 && pos(v)) o[y] = v; }
+  for (const r of arr) { const y = effY(r && r.fiscalYearEnd, parseInt(r && (r.year ?? r.y), 10)), v = num(r && (key === 'revenue' ? r.revenue ?? r.rev : r[key])); if (y >= Y - 2 && y <= Y + 6 && (key === 'revenue' ? pos(v) : has(v))) o[y] = v; }
   return Object.keys(o).length ? o : null;
 }
 function parseHist(arr) {
@@ -1512,7 +1519,7 @@ function applyData(data, opts) {
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
   for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-  AUTO.on = true; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; TTMY = opts.ttmY || null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; SANITY = opts.sanity || []; relabelFiscal();
+  AUTO.on = true; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; SANITY = opts.sanity || []; relabelFiscal();
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   return n;
 }
@@ -1560,7 +1567,7 @@ Return ONLY a JSON object, no prose:
 history: the last 4 completed fiscal years, oldest first.
 fy1End: also add "fy1End":"<YYYY-MM-DD>", the end date of FY1, the company's first fiscal year that ends after ${fyCut()}. Every forecast below is by the company's own fiscal years, counted from FY1.
 reportingCurrency: also add "reportingCurrency":"<ISO code of the currency of its financial statements, e.g. USD or TWD>" and "marketCap":<market capitalization, USD millions>.
-revForecast: also add "revForecast":[{"year":<fiscal year>,"fiscalYearEnd":"<YYYY-MM-DD>","revenue":<analyst consensus revenue, USD millions>}] for every fiscal year after the last completed one that has a consensus, up to four years after FY1.
+revForecast: also add "revForecast":[{"year":<fiscal year>,"fiscalYearEnd":"<YYYY-MM-DD>","revenue":<analyst consensus revenue, USD millions>,"netIncome":<analyst consensus net income, USD millions>}] for every fiscal year after the last completed one that has a consensus, including the current fiscal year if it is not reported yet, up to four years after FY1.
 analysts: the current Wall Street analyst consensus for the stock, from one reliable source (for example a major financial data site): "analysts":{"rating":"<strong buy|buy|hold|sell|strong sell>","count":<number of analysts>,"strongBuy":<n>,"buy":<n>,"hold":<n>,"sell":<n>,"strongSell":<n>,"target":<average 12-month price target in USD>,"targetLow":<lowest>,"targetHigh":<highest>,"date":"<date>","source":"<https URL>"}. Leave out any part you did not find.
 All money in US dollars, except: if the company reports in another currency, give every money field, history and revForecast in that reporting currency (millions), give shares as ordinary shares (millions), leave out eps1 to eps5, and also add "fx":{"usdPerUnit":<US dollars per one unit of the reporting currency, current>,"date":"<date>","source":"<https URL>"} and "adrRatio":{"value":<ordinary shares per US-listed share (ADR), 1 if the US listing is ordinary shares>,"source":"<https URL>"}. price and marketCap are always for the US listing, in US dollars.
 Fields (use exactly these keys; leave a key out if you did not find a reliable figure; never invent numbers):
@@ -1611,22 +1618,22 @@ async function goClaude(q0) {
   addSource({ label: 'סקטור', shown: sc.txt, period: sc.period ? String(sc.period).slice(0, 40) : '', source: typeof sc.source === 'string' ? sc.source : '' });
   const ticker = typeof out.ticker === 'string' ? out.ticker.trim().toUpperCase().slice(0, 15) : '';
   const an = parseAnalyst(out.analysts);
-  let hist = parseHist(out.history), revF = parseRevF(out.revForecast), mcap = num(out.marketCap), fxNote = null, fxMsg = '';
+  let hist = parseHist(out.history), revF = parseRevF(out.revForecast), niF = parseRevF(out.revForecast, 'netIncome'), mcap = num(out.marketCap), fxNote = null, fxMsg = '';
   // חברה שמדווחת במטבע אחר: Claude נותן את הסכומים במטבע הדוחות, והאתר ממיר ובודק את יחס המניות
   if (cur && cur !== 'USD') {
     const f = out.fx && typeof out.fx === 'object' ? out.fx : {};
     const fx = pos(num(f.usdPerUnit)) ? { rate: num(f.usdPerUnit), date: typeof f.date === 'string' ? f.date.slice(0, 20) : today(), src: /^https:\/\//i.test(f.source || '') ? String(f.source).replace(/^https:\/\/(www\.)?([^/]+).*$/i, '$2').slice(0, 40) : 'חיפוש ברשת' } : null;
-    const o = { ...data, _cur: cur, _hist: hist, _revF: revF, marketCap: mcap, _ordSh: data.shares };
+    const o = { ...data, _cur: cur, _hist: hist, _revF: revF, _niF: niF, marketCap: mcap, _ordSh: data.shares };
     delete o.shares;
     const cv = toUsd(o, fx, ticker, out.adrRatio && typeof out.adrRatio === 'object' ? out.adrRatio.value : null);
     if (!cv.ok) return say(msg, cv.msg, false);
-    hist = o._hist; revF = o._revF || null; mcap = o.marketCap;
+    hist = o._hist; revF = o._revF || null; niF = o._niF || null; mcap = o.marketCap;
     for (const k of Object.keys(data)) delete data[k];
     for (const [k, v] of Object.entries(o)) if (!k.startsWith('_') && k !== 'marketCap') data[k] = v;
     fxNote = cv.note; fxMsg = ' הסכומים הומרו לדולר מהמטבע שבו החברה מדווחת, והפירוט מופיע בראש התוצאה.';
     addSource({ label: 'המרת מטבע', shown: fxNote, source: /^https:\/\//i.test(f.source || '') ? String(f.source).trim() : '' });
   }
-  const n = applyData(data, { ticker, hist, analyst: an, revF, fx: fxNote, sanity: sanity(data, { mcap, hist, an, fd }) });
+  const n = applyData(data, { ticker, hist, analyst: an, revF, niF, fx: fxNote, sanity: sanity(data, { mcap, hist, an, fd }) });
   if (an) addSource({ label: 'המלצות אנליסטים', shown: anSummary(an), period: an.date, source: an.src });
   const note = typeof out.notes === 'string' && out.notes.trim() ? out.notes.trim().slice(0, 200) : '';
   if (note) addSource({ label: 'הערה', shown: note });
@@ -1960,14 +1967,14 @@ async function goProv(q) {
     const pyAvail = data._pyAvail; delete data._pyAvail; delete data._ordSh; delete data._cur;
     { const fd = fyDate(data._fyEndDate); if (!data._fyM && fd) setFiscal(fd.m); }
     const analyst = data._analyst; delete data._analyst;
-    const revF = data._revF || null, ttmY = data._ttmEnd ? effY(data._ttmEnd, null) : null; delete data._revF;
+    const revF = data._revF || null, niF = data._niF || null; delete data._niF; const ttmY = data._ttmEnd ? effY(data._ttmEnd, null) : null; delete data._revF;
     const secAV = prov === 'av' && data._secAV, avMiss = data._avMiss || [], fromFmp = data._fromFmp; delete data._secAV; delete data._avMiss; delete data._fromFmp; delete data._ttmEnd; delete data._basisK;
     const hist = data._hist, rawSec = data._sector, rawInd = data._industry, ests = data._est || [], ttm = data._ttm, facts = data._facts; delete data._facts; delete data._hist; delete data._sector; delete data._industry; delete data._est; delete data._ttm;
     const scode = secCode(rawSec, rawInd, secAV);
     const sc = pickSector(scode, rawSec || rawInd, null); data.sectorMult = sc.m;
     if (!data.productRevenue && has(data.revTTM)) data.productRevenue = data.revTTM > 0 ? 'yes' : 'no';
     clearSources();
-    const n = applyData(data, { ticker: m.s, hist, analyst, revF, ttmY, pyAvail, fx: fxNote });
+    const n = applyData(data, { ticker: m.s, hist, analyst, revF, niF, ttmY, pyAvail, fx: fxNote });
     if (fxNote) addSource({ label: 'המרת מטבע', shown: fxNote });
     if (analyst) addSource({ label: 'המלצות אנליסטים', shown: anSummary(analyst) });
     addSource({ label: 'מקור הנתונים', shown: PROV_NAME[prov] + (fails.fmp === 'premium' ? `, כי ${m.s} לא כלולה בתוכנית החינמית של Financial Modeling Prep` : ''), source: prov === 'av' ? 'https://www.alphavantage.co' : 'https://site.financialmodelingprep.com' });
@@ -2026,7 +2033,7 @@ function stopRun() {
 function clearResult() {
   setData({}, true); setQual({}, true); $('ticker').value = '';
   AUTO.on = false; AUTO.fx = null; AUTO.pyAvail = null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {};
-  HIST = null; ANALYST = null; REVF = null; TTMY = null; SANITY = [];
+  HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SANITY = [];
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   clearSources(); run();
