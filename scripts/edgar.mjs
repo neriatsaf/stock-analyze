@@ -1,0 +1,110 @@
+// מושך דוחות שנתיים מהמאגר החינמי של רשות ניירות הערך האמריקאית (SEC EDGAR) ושומר קובץ קטן לכל מניה ב־data/edgar.
+// רץ ב־GitHub Actions, כי הדפדפן לא יכול לפנות למאגר ישירות. שימוש:
+//   node scripts/edgar.mjs                 מעדכן עד MAX מניות שהקובץ שלהן ישן משבוע (מהגדולות לקטנות)
+//   node scripts/edgar.mjs AAPL MSFT NVDA  מעדכן את המניות האלה עכשיו
+import fs from 'node:fs';
+import path from 'node:path';
+
+const UA = 'StockAnalyze research bot research-bot@users.noreply.github.com';
+const OUT = 'data/edgar', TOP = Number(process.env.TOP || 1000), MAX = Math.min(1000, Number(process.env.MAX) || 150), STALE = 7 * 864e5;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let last = 0;
+async function get(url) {
+  // עד כ־5 בקשות בשנייה, מתחת לגבול של המאגר (10)
+  const w = last + 220 - Date.now(); if (w > 0) await sleep(w); last = Date.now();
+  for (let i = 0; i < 3; i++) {
+    const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Encoding': 'gzip, deflate' } });
+    if (r.ok) return r.json();
+    if (r.status === 404) return null;
+    await sleep(2000 * (i + 1));
+  }
+  throw new Error('failed ' + url);
+}
+// מושגים בדוחות, לפי סדר עדיפות
+const C = {
+  rev: ['Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax', 'RevenuesNetOfInterestExpense'],
+  ni: ['NetIncomeLoss', 'ProfitLoss', 'NetIncomeLossAvailableToCommonStockholdersBasic'],
+  ocf: ['NetCashProvidedByUsedInOperatingActivities', 'NetCashProvidedByUsedInOperatingActivitiesContinuingOperations'],
+  capex: ['PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets', 'PaymentsForCapitalImprovements', 'PaymentsToAcquireRealEstate'],
+  sbc: ['ShareBasedCompensation', 'AllocatedShareBasedCompensationExpense'],
+  dna: ['DepreciationDepletionAndAmortization', 'DepreciationAndAmortization', 'DepreciationAmortizationAndAccretionNet', 'Depreciation'],
+  opInc: ['OperatingIncomeLoss'],
+  intExp: ['InterestExpense', 'InterestExpenseNonoperating', 'InterestExpenseDebt', 'InterestAndDebtExpense'],
+  eq: ['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'],
+  ltd: ['LongTermDebt', 'LongTermDebtNoncurrent', 'LongTermDebtAndCapitalLeaseObligations'],
+  ltdCur: ['LongTermDebtCurrent', 'LongTermDebtAndCapitalLeaseObligationsCurrent'],
+  std: ['ShortTermBorrowings', 'CommercialPaper'],
+  cash: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents', 'Cash'],
+  sti: ['ShortTermInvestments', 'MarketableSecuritiesCurrent', 'AvailableForSaleSecuritiesDebtSecuritiesCurrent'],
+  curA: ['AssetsCurrent'], curL: ['LiabilitiesCurrent'],
+  sh: ['WeightedAverageNumberOfDilutedSharesOutstanding'],
+  eps: ['EarningsPerShareDiluted', 'EarningsPerShareBasicAndDiluted']
+};
+const FLOW = new Set(['rev', 'ni', 'ocf', 'capex', 'sbc', 'dna', 'opInc', 'intExp', 'sh', 'eps']);
+const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
+// ערך שנתי לכל תאריך סוף שנה: מדוח שנתי, משך של כשנה, הדיווח המאוחר ביותר (כולל תיקונים)
+function series(facts, names, flow) {
+  for (const n of names) {
+    const f = facts['us-gaap'] && facts['us-gaap'][n]; if (!f) continue;
+    const units = f.units.USD || f.units['USD/shares'] || f.units.shares; if (!units) continue;
+    const by = {};
+    for (const u of units) {
+      if (!/^10-K/.test(u.form || '') || u.fp !== 'FY') continue;
+      if (flow && (!u.start || days(u.start, u.end) < 330 || days(u.start, u.end) > 400)) continue;
+      const k = u.end; if (!by[k] || u.filed > by[k].filed) by[k] = u;
+    }
+    const out = {}; for (const [k, u] of Object.entries(by)) out[k] = u.val;
+    if (Object.keys(out).length) return out;
+  }
+  return {};
+}
+function compact(t, cik, j) {
+  const facts = j.facts || {}, s = {};
+  for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k));
+  // סופי שנים: לפי ההכנסות או הרווח
+  const ends = [...new Set([...Object.keys(s.ni), ...Object.keys(s.rev)])].sort().slice(-16);
+  // תאריכי סוף שנה של המאזן לא תמיד זהים ביום, אז מחפשים ערך קרוב (עד 10 ימים)
+  const near = (ser, e) => { if (ser[e] != null) return ser[e]; for (const [k, v] of Object.entries(ser)) if (Math.abs(days(k, e)) <= 10) return v; return null; };
+  const years = ends.map(e => {
+    const r = { end: e };
+    for (const k of Object.keys(C)) { const v = near(s[k], e); if (v != null) r[k] = k === 'eps' ? v : k === 'sh' ? Math.round(v) : Math.round(v / 1e5) / 10; }
+    return r;
+  });
+  // שווי הציבור (public float) מהעמוד הראשון של הדוח השנתי: שווי השוק של המניות שאינן בידי בעלי עניין, בתאריך מסוים
+  const fl = ((facts.dei || {}).EntityPublicFloat || { units: {} }).units.USD || [];
+  const float = fl.filter(u => /^10-K/.test(u.form || '')).map(u => ({ d: u.end, v: Math.round(u.val / 1e5) / 10 }))
+    .sort((a, b) => a.d < b.d ? -1 : 1).filter((u, i, a) => !i || u.d !== a[i - 1].d).slice(-16);
+  return { t, cik, name: j.entityName || '', upd: new Date().toISOString().slice(0, 10), unit: 'USD millions, shares in units, eps in USD', src: 'SEC EDGAR companyfacts', years, float };
+}
+async function main() {
+  fs.mkdirSync(OUT, { recursive: true });
+  const map = await get('https://www.sec.gov/files/company_tickers.json');
+  const list = Object.values(map).map(x => ({ t: String(x.ticker).toUpperCase().replace(/-/g, '.'), cik: String(x.cik_str).padStart(10, '0') }));
+  const byT = Object.fromEntries(list.map(x => [x.t, x]));
+  const extra = fs.existsSync('data/edgar-extra.txt') ? fs.readFileSync('data/edgar-extra.txt', 'utf8').split(/\s+/).map(s => s.trim().toUpperCase()).filter(s => /^[A-Z.]{1,6}$/.test(s)) : [];
+  let want = [...process.argv.slice(2), ...String(process.env.TICKERS || '').split(/[\s,]+/)].map(s => s.trim().toUpperCase()).filter(s => /^[A-Z.]{1,6}$/.test(s));
+  if (!want.length) {
+    const seen = new Set(), all = [];
+    for (const x of [...extra.map(t => byT[t]).filter(Boolean), ...list.slice(0, TOP)]) if (!seen.has(x.t)) { seen.add(x.t); all.push(x.t); }
+    const age = t => { try { return Date.now() - fs.statSync(path.join(OUT, t + '.json')).mtimeMs; } catch { return Infinity; } };
+    const ageOf = t => { try { return Date.now() - Date.parse(JSON.parse(fs.readFileSync(path.join(OUT, t + '.json'), 'utf8')).upd); } catch { return Infinity; } };
+    want = all.filter(t => ageOf(t) > STALE).slice(0, MAX);
+  }
+  let ok = 0, miss = [];
+  for (const t of want) {
+    const x = byT[t]; if (!x) { miss.push(t); continue; }
+    try {
+      const j = await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${x.cik}.json`);
+      if (!j) { miss.push(t); continue; }
+      const c = compact(t, x.cik, j);
+      if (!c.years.length) { miss.push(t); continue; }
+      fs.writeFileSync(path.join(OUT, t + '.json'), JSON.stringify(c));
+      ok++;
+    } catch (e) { console.log('error', t, e.message); miss.push(t); }
+  }
+  const have = fs.readdirSync(OUT).filter(f => /^[A-Z.]+\.json$/.test(f) && f !== 'index.json').map(f => f.replace(/\.json$/, '')).sort();
+  fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify({ upd: new Date().toISOString(), count: have.length, tickers: have }));
+  console.log(`updated ${ok}, missing ${miss.length}${miss.length ? ': ' + miss.slice(0, 30).join(' ') : ''}, total ${have.length}`);
+}
+export { compact };
+if (!process.env.EDGAR_NO_RUN) main().catch(e => { console.error(e); process.exit(1); });
