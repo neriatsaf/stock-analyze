@@ -13,9 +13,10 @@ async function get(url) {
   // עד כ־5 בקשות בשנייה, מתחת לגבול של המאגר (10)
   const w = last + 220 - Date.now(); if (w > 0) await sleep(w); last = Date.now();
   for (let i = 0; i < 3; i++) {
-    const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Encoding': 'gzip, deflate' } });
+    const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
     if (r.ok) return r.json();
     if (r.status === 404) return null;
+    console.log('status', r.status, url, (await r.text()).slice(0, 200).replace(/\s+/g, ' '));
     await sleep(2000 * (i + 1));
   }
   throw new Error('failed ' + url);
