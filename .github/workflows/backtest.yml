@@ -1,27 +1,47 @@
 name: backtest
-# בדיקה לאחור של כללי המנתח על נתוני העבר. מריצים ידנית אחרי שהמאגר מתעדכן.
+# בדיקה לאחור של כללי המנתח. מושך מחירים מ־Tiingo (עד 47 בשעה) אל מטמון פרטי של Actions,
+# ממשיך בריצה נוספת עד שכל המחירים נאספו, ואז מריץ את הבדיקה ושומר באתר רק את הסיכומים.
 on:
   workflow_dispatch:
     inputs:
-      max: { description: 'כמה מניות לבדוק', required: false, default: '600' }
-      erp: { description: 'פרמיות לבדיקה, מופרדות בפסיק', required: false, default: '10' }
+      erp: { description: 'פרמיות לבדיקה, מופרדות בפסיק', required: false, default: '10,5,15' }
 permissions:
   contents: write
+  actions: write
 concurrency: backtest
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - env:
-          BT_MAX: ${{ github.event.inputs.max || '600' }}
-          BT_ERP: ${{ github.event.inputs.erp || '10' }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache/prices
+          key: tiingo-prices-v1-${{ github.run_id }}
+          restore-keys: tiingo-prices-v1-
+      - id: px
+        env:
+          TIINGO_KEY: ${{ secrets.TIINGO_KEY }}
+        run: node scripts/prices.mjs
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/prices
+          key: tiingo-prices-v1-${{ github.run_id }}
+      - if: steps.px.outputs.done == 'true'
+        env:
+          BT_ERP: ${{ github.event.inputs.erp || '10,5,15' }}
         run: node scripts/backtest.mjs
-      - run: |
+      - if: steps.px.outputs.done == 'true'
+        run: |
           git config user.name "backtest-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/backtest
           git diff --cached --quiet || (git commit -m "data: backtest results" && git pull --rebase -q && git push)
+      - if: steps.px.outputs.done == 'false' && steps.px.outputs.stopped != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/backtest.yml/dispatches" -f ref=main -f "inputs[erp]=${{ github.event.inputs.erp || '10,5,15' }}"

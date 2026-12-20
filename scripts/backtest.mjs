@@ -1,5 +1,5 @@
 // בדיקה לאחור: מריצים גרסה פשוטה של כללי המנתח על נתונים שהיו ידועים בכל סוף שנה, ובודקים מה קרה למניות אחר כך.
-// רץ ב־GitHub Actions. קורא את data/edgar, מושך מחירים חודשיים מ־Stooq בזמן הריצה (לא שומר אותם), וכותב את התוצאות ל־data/backtest.
+// רץ ב־GitHub Actions. קורא את data/edgar ואת מחירי Tiingo מהמטמון הפרטי של הריצה (לא נשמרים במאגר), וכותב רק סיכומים ל־data/backtest.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -15,19 +15,13 @@ const has = x => typeof x === 'number' && isFinite(x), pos = x => has(x) && x > 
 const median = a => { const s = a.filter(has).sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-// מחירים חודשיים: סגירה בסוף כל חודש (מותאם לפיצולים)
-let last = 0;
-async function monthly(sym) {
-  const w = last + 600 - Date.now(); if (w > 0) await sleep(w); last = Date.now();
-  try {
-    const r = await fetch(`https://stooq.com/q/d/l/?s=${encodeURIComponent(sym)}&i=m`, { headers: { 'User-Agent': 'Mozilla/5.0 (stock-analyze backtest)' } });
-    const t = await r.text();
-    if (!r.ok) { if (!monthly.logged) { monthly.logged = true; console.log('stooq status', r.status, t.slice(0, 300).replace(/\s+/g, ' ')); } return null; }
-    if (!/^Date,/i.test(t)) { if (!monthly.logged) { monthly.logged = true; console.log('stooq answer', r.status, t.slice(0, 300).replace(/\s+/g, ' ')); } return null; }
-    const m = {};
-    for (const line of t.trim().split('\n').slice(1)) { const [d, , , , c] = line.split(','); const v = Number(c); if (d && v > 0) m[d.slice(0, 7)] = v; }
-    return Object.keys(m).length ? m : null;
-  } catch (e) { if (!monthly.loggedE) { monthly.loggedE = true; console.log('stooq error', e && e.message, e && e.cause && e.cause.code); } return null; }
+// מחירים חודשיים: סגירה מותאמת בסוף כל חודש, מהמטמון ש־prices.mjs מילא
+const PXDIR = process.env.BT_PRICES || '.cache/prices';
+async function monthly(t) {
+  const f = path.join(PXDIR, t.replace(/[^A-Z0-9.]/g, '') + '.json');
+  if (!fs.existsSync(f)) return null;
+  const m = JSON.parse(fs.readFileSync(f, 'utf8'));
+  return Object.keys(m).length ? m : null;
 }
 const px = (m, ym) => { if (!m) return null; if (m[ym]) return m[ym]; const [y, mo] = ym.split('-').map(Number); for (let k = 1; k <= 2; k++) { const d = new Date(Date.UTC(y, mo - 1 - k, 1)); const kk = d.toISOString().slice(0, 7); if (m[kk]) return m[kk]; } return null; };
 const ret = (m, y, n) => { const a = px(m, `${y}-12`), b = px(m, `${y + n}-12`) ?? (y + n === 2026 ? px(m, '2026-11') : null); return pos(a) && pos(b) ? b / a - 1 : null; };
@@ -82,15 +76,13 @@ function evalAt(c, Y, prices, erp) {
 const stat = a => { const v = a.filter(has); return v.length ? { n: v.length, mean: v.reduce((s, x) => s + x, 0) / v.length, median: median(v) } : { n: 0 }; };
 
 async function main() {
-  const files = fs.readdirSync('data/edgar').filter(f => /^[A-Z.]+\.json$/.test(f) && f !== 'index.json');
-  const max = Number(process.env.BT_MAX || 600);
-  const cos = files.slice(0, max).map(f => JSON.parse(fs.readFileSync(path.join('data/edgar', f), 'utf8')));
-  const spy = await monthly('spy.us');
-  if (!spy) throw new Error('no benchmark prices from stooq');
+  const list = JSON.parse(fs.readFileSync(path.join(PXDIR, '_list.json'), 'utf8')).filter(t => t !== 'SPY');
+  const cos = list.filter(t => fs.existsSync(path.join('data/edgar', t + '.json'))).map(t => JSON.parse(fs.readFileSync(path.join('data/edgar', t + '.json'), 'utf8')));
+  const spy = await monthly('SPY');
+  if (!spy) throw new Error('no benchmark prices in cache');
   const rows = [], noPx = [];
   for (const c of cos) {
-    const sym = c.t.toLowerCase().replace(/\./g, '-') + '.us';
-    const p = await monthly(sym);
+    const p = await monthly(c.t);
     if (!p) { noPx.push(c.t); continue; }
     for (const Y of YEARS) for (const erp of ERP) {
       const r = evalAt(c, Y, p, erp); if (!r) continue;
@@ -122,8 +114,8 @@ async function main() {
   out.noPrices = noPx.slice(0, 50); out.noPricesCount = noPx.length;
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(out, null, 1));
-  // רשימת המניות שעברו בכל שנה, בלי מחירים
-  fs.writeFileSync(path.join(OUT, 'picks.json'), JSON.stringify(rr.filter(r => r.group === 'pass').map(r => ({ t: r.t, Y: r.Y, gap: r.gap && Math.round(r.gap * 100) / 100, r1: r.r1 && Math.round(r.r1 * 1000) / 1000, r3: r.r3 && Math.round(r.r3 * 1000) / 1000, r5: r.r5 && Math.round(r.r5 * 1000) / 1000 }))));
+  // רשימת המניות שעברו בכל שנה, בלי מחירים ובלי תשואות של מניה בודדת
+  fs.writeFileSync(path.join(OUT, 'picks.json'), JSON.stringify(rr.filter(r => r.group === 'pass').map(r => ({ t: r.t, Y: r.Y, gap: r.gap && Math.round(r.gap * 100) / 100 }))));
   console.log(`rows ${rows.length}, priced ${out.priced}/${out.universe}`);
   console.log(JSON.stringify(out.groups[ERP[0]]));
 }
