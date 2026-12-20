@@ -1,0 +1,27 @@
+name: backtest
+# בדיקה לאחור של כללי המנתח על נתוני העבר. מריצים ידנית אחרי שהמאגר מתעדכן.
+on:
+  workflow_dispatch:
+    inputs:
+      max: { description: 'כמה מניות לבדוק', required: false, default: '600' }
+      erp: { description: 'פרמיות לבדיקה, מופרדות בפסיק', required: false, default: '10' }
+permissions:
+  contents: write
+concurrency: backtest
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - env:
+          BT_MAX: ${{ github.event.inputs.max || '600' }}
+          BT_ERP: ${{ github.event.inputs.erp || '10' }}
+        run: node scripts/backtest.mjs
+      - run: |
+          git config user.name "backtest-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/backtest
+          git diff --cached --quiet || (git commit -m "data: backtest results" && git pull --rebase -q && git push)

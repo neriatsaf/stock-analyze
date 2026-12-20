@@ -33,7 +33,8 @@ const C = {
   opInc: ['OperatingIncomeLoss'],
   intExp: ['InterestExpense', 'InterestExpenseNonoperating', 'InterestExpenseDebt', 'InterestAndDebtExpense'],
   eq: ['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'],
-  ltd: ['LongTermDebt', 'LongTermDebtNoncurrent', 'LongTermDebtAndCapitalLeaseObligations'],
+  ltd: ['LongTermDebt', 'LongTermDebtAndCapitalLeaseObligations'],
+  ltdNc: ['LongTermDebtNoncurrent'],
   ltdCur: ['LongTermDebtCurrent', 'LongTermDebtAndCapitalLeaseObligationsCurrent'],
   std: ['ShortTermBorrowings', 'CommercialPaper'],
   cash: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents', 'Cash'],
@@ -46,6 +47,8 @@ const FLOW = new Set(['rev', 'ni', 'ocf', 'capex', 'sbc', 'dna', 'opInc', 'intEx
 const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
 // ערך שנתי לכל תאריך סוף שנה: מדוח שנתי, משך של כשנה, הדיווח המאוחר ביותר (כולל תיקונים)
 function series(facts, names, flow) {
+  // כמה מושגים לאותו נתון: לכל תאריך לוקחים את הראשון ברשימה שיש לו ערך (חברות מחליפות מושגים לאורך השנים)
+  const merged = {};
   for (const n of names) {
     const f = facts['us-gaap'] && facts['us-gaap'][n]; if (!f) continue;
     const units = f.units.USD || f.units['USD/shares'] || f.units.shares; if (!units) continue;
@@ -55,10 +58,9 @@ function series(facts, names, flow) {
       if (flow && (!u.start || days(u.start, u.end) < 330 || days(u.start, u.end) > 400)) continue;
       const k = u.end; if (!by[k] || u.filed > by[k].filed) by[k] = u;
     }
-    const out = {}; for (const [k, u] of Object.entries(by)) out[k] = u.val;
-    if (Object.keys(out).length) return out;
+    for (const [k, u] of Object.entries(by)) if (merged[k] == null) merged[k] = u.val;
   }
-  return {};
+  return merged;
 }
 function compact(t, cik, j) {
   const facts = j.facts || {}, s = {};
