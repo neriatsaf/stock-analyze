@@ -79,7 +79,7 @@ function compact(t, cik, j) {
   return { t, cik, name: j.entityName || '', upd: new Date().toISOString().slice(0, 10), unit: 'USD millions, shares in units, eps in USD', src: 'SEC EDGAR companyfacts', years, float };
 }
 async function main() {
-  if (!UA) { console.log('SEC_UA secret is not set: skipping. Add it in the repository settings (Secrets and variables, Actions).'); return; }
+  if (!UA) { console.error('Missing SEC_UA: add a repository secret named SEC_UA with a name and email, for example "Neria name@example.com" (Settings, Secrets and variables, Actions).'); process.exit(1); }
   fs.mkdirSync(OUT, { recursive: true });
   const map = await get('https://www.sec.gov/files/company_tickers.json');
   const list = Object.values(map).map(x => ({ t: String(x.ticker).toUpperCase().replace(/-/g, '.'), cik: String(x.cik_str).padStart(10, '0') }));
