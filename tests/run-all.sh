@@ -4,6 +4,7 @@ set -e
 H=$(cd "$(dirname "$1")" && pwd)/$(basename "$1"); D=$(dirname "$0"); export SA_HTML="$H"
 node "$D/core.test.js"
 node "$D/fx.test.js"
+node "$D/v08.test.js"
 node "$D/personal-unit.js" "$D/../src/personal.js" | tail -1
 node "$D/personal-integ.js" "$H" | tail -1
 for m in prov avgo2 p402 p402ovprem p402incprem migrate fail none; do node "$D/j26b.js" $m | grep -q "ERRORS \[\]" || { echo "FAIL provider $m"; exit 1; }; done

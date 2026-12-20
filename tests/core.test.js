@@ -88,8 +88,9 @@ async function run({ now, mode, fmp, numbers, answers, q }) {
   const h = await run({ now: '2026-12-17T10:00:00Z', mode: 'claude', numbers: numbersMock(), answers: allYes('high'), q: 'MSFT' });
   const cyc = allYes('high'); cyc.answers.cyclical = { a: 'no', sure: 'high' };
   const hc = await run({ now: '2026-12-17T10:00:00Z', mode: 'claude', numbers: numbersMock(), answers: cyc, q: 'MSFT' });
-  ok(hc.fair < h.fair * 0.8, 'cyclical peak lowers fair value', [h.fair, hc.fair]);
-  ok(hc.calc.some(t => /רווח ממוצע במחזור/.test(t)), 'cyclical step explained', hc.calc);
+  // מאז 0.8.0 ההורדה לפי שולי הרווח מול הממוצע בעבר (חצי מהפער), ולא 25% קבועים
+  ok(hc.fair < h.fair && hc.fair > h.fair * 0.7, 'cyclical peak lowers fair value by the margin gap', [h.fair, hc.fair]);
+  ok(hc.calc.some(t => /שולי הרווח הצפויים .* מול ממוצע של .* חצי מהפער/.test(t)), 'cyclical step explained with margins', hc.calc);
 
   // 4. ביטחון נמוך ובדיקות סבירות
   const lo = await run({ now: '2026-12-17T10:00:00Z', mode: 'claude', numbers: numbersMock(), answers: allYes('low'), q: 'MSFT' });

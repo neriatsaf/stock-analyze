@@ -5,7 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const UA = 'StockAnalyze research bot research-bot@users.noreply.github.com';
+// המאגר מבקש בכל בקשה שם ודרך ליצור קשר. הערך נשמר כסוד בהגדרות המאגר בגיטהאב (SEC_UA), למשל: "Stock Analyze yourname@example.com"
+const UA = process.env.SEC_UA || '';
 const OUT = 'data/edgar', TOP = Number(process.env.TOP || 1000), MAX = Math.min(1000, Number(process.env.MAX) || 150), STALE = 7 * 864e5;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let last = 0;
@@ -78,6 +79,7 @@ function compact(t, cik, j) {
   return { t, cik, name: j.entityName || '', upd: new Date().toISOString().slice(0, 10), unit: 'USD millions, shares in units, eps in USD', src: 'SEC EDGAR companyfacts', years, float };
 }
 async function main() {
+  if (!UA) { console.log('SEC_UA secret is not set: skipping. Add it in the repository settings (Secrets and variables, Actions).'); return; }
   fs.mkdirSync(OUT, { recursive: true });
   const map = await get('https://www.sec.gov/files/company_tickers.json');
   const list = Object.values(map).map(x => ({ t: String(x.ticker).toUpperCase().replace(/-/g, '.'), cik: String(x.cik_str).padStart(10, '0') }));

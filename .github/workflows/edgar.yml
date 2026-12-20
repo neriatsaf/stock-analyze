@@ -27,6 +27,7 @@ jobs:
       - env:
           MAX: ${{ github.event.inputs.max || '150' }}
           TICKERS: ${{ github.event.inputs.tickers }}
+          SEC_UA: ${{ secrets.SEC_UA }}
         run: node scripts/edgar.mjs
       - run: |
           git config user.name "edgar-data-bot"

@@ -1,0 +1,91 @@
+// בדיקות לגרסה 0.8.0: ענפים, מכפיל משולב, תזרים, מחזוריות לפי שוליים, ריבית, בנקים, נדל״ן, תגמול במניות, תרחישים, מחיר קנייה, נתוני המאגר האמריקאי.
+// הכול על נתונים מדומים. הרצה: SA_HTML=path/to/stock-analyzer-vX.html node v08.test.js   (צריך jsdom)
+const { JSDOM } = require('jsdom');
+const fs = require('fs');
+const html = fs.readFileSync(process.env.SA_HTML, 'utf8');
+let pass = 0, fail = 0;
+const ok = (c, n, x) => { if (c) pass++; else { fail++; console.log('FAIL', n, x !== undefined ? JSON.stringify(x).slice(0, 500) : ''); } };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const M = 1e6;
+const inc = (y, rev, ni, sh, op, ie, eps, end = '12-31') => ({ date: `${y}-${end}`, fiscalYear: String(y), reportedCurrency: 'USD', revenue: rev * M, netIncome: ni * M, weightedAverageShsOutDil: sh * M, operatingIncome: op * M, interestExpense: ie * M, epsDiluted: eps });
+function co(o = {}) {
+  const sh = 1000, price = o.price || 100;
+  const rows = [inc(2025, 10000, 1500, sh, 2000, 100, 1.5), inc(2024, 9000, 1300, sh, 1800, 100, 1.3), inc(2023, 8200, 1150, sh, 1600, 100, 1.15), inc(2022, 7500, 1000, sh, 1450, 100, 1.0), inc(2021, 7000, 900, sh, 1300, 100, 0.9)];
+  if (o.margins) rows.forEach((r, i) => { r.netIncome = r.revenue * [0.2, 0.1, 0.1, 0.1, 0.1][i]; });
+  return {
+    'search-symbol': [{ symbol: o.t || 'TEST', name: 'Test Co', exchange: 'NASDAQ', currency: 'USD' }], 'search-name': [],
+    profile: [{ companyName: o.name || 'Test Co', price, marketCap: sh * M * price, country: 'US', sector: o.sector || 'Technology', industry: o.industry || 'Software - Application' }],
+    'income-statement': rows,
+    'balance-sheet-statement': [0, 1, 2, 3, 4].map(i => ({ totalStockholdersEquity: (o.eq || 8000) * M, totalDebt: 2000 * M, cashAndShortTermInvestments: 3000 * M, totalCurrentAssets: 6000 * M, totalCurrentLiabilities: 4000 * M })),
+    'cash-flow-statement': rows.map(r => ({ date: r.date, freeCashFlow: r.netIncome * (o.fcfK ?? 1.1), netIncome: r.netIncome, stockBasedCompensation: (o.sbc ?? 0) * M, depreciationAndAmortization: (o.dna ?? 300) * M })),
+    ratios: o.noRatios ? [] : [2025, 2024, 2023, 2022].map(y => ({ date: `${y}-12-31`, priceToEarningsRatio: o.pe || 30 })),
+    'analyst-estimates': [{ date: '2026-12-31', netIncomeAvg: 1700 * M, revenueAvg: 11000 * M, epsAvg: 1.7 }, { date: '2027-12-31', netIncomeAvg: 1900 * M, revenueAvg: 12000 * M, epsAvg: 1.9 }, { date: '2028-12-31', netIncomeAvg: 2100 * M, revenueAvg: 13000 * M, epsAvg: 2.1 }, { date: '2029-12-31', netIncomeAvg: 2300 * M, revenueAvg: 14000 * M, epsAvg: 2.3 }],
+    'treasury-rates': o.noRate ? [] : [{ date: '2026-12-18', year10: 4.5 }]
+  };
+}
+async function run(f, q, edgar) {
+  const errs = [];
+  const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://example.test/', beforeParse(w) {
+    w.addEventListener('error', e => errs.push(e.message));
+    const RD = w.Date, NOW = Date.parse('2026-12-20T12:00:00Z'); class FD extends RD { constructor(...a) { a.length ? super(...a) : super(NOW); } static now() { return NOW; } } w.Date = FD;
+    w.scrollTo = () => {}; w.HTMLElement.prototype.scrollIntoView = function () {};
+    w.fetch = async u => {
+      if (/data\/edgar\//.test(u)) return edgar ? { ok: true, status: 200, json: async () => edgar } : { ok: false, status: 404, json: async () => ({}) };
+      const ep = (u.match(/stable\/([a-z-]+)/) || [])[1]; const r = /period=quarter/.test(u) ? [] : f[ep]; return { ok: true, status: 200, json: async () => r || [] };
+    };
+    w.localStorage.setItem('sa.key.fmp', 'fmpKEY1234fmpKEY1234igP5');
+  } });
+  const w = dom.window, d = w.document, $ = id => d.getElementById(id);
+  await wait(150); $('q').value = q || 'TEST'; $('goForm').dispatchEvent(new w.Event('submit', { cancelable: true })); await wait(500);
+  const tx = s => [...d.querySelectorAll(s)].map(x => x.textContent.replace(/\s+/g, ' ').trim());
+  const fv = k => $('f-' + k).value;
+  return { errs, msg: $('goMsg').textContent, verdict: tx('#report .verdict')[0], calc: tx('#report .calc li'), scen: tx('#report .scen > div'), note: tx('#report .scen-note')[0] || '', rows: tx('#report table.stack tr'), srcs: tx('#srcList li'), fv };
+}
+(async () => {
+  // ענף, מכפיל משולב, ריבית, תרחישים ומחיר קנייה
+  const a = await run(co());
+  ok(!a.errs.length, 'no errors', a.errs);
+  ok(a.fv('industry') === 'תוכנה יישומית' && a.fv('method') === 'pe', 'industry mapped from provider', [a.fv('industry'), a.fv('method')]);
+  ok(Math.abs(parseFloat(a.fv('sectorMult')) - 15.6) < 0.2, 'industry multiple = sector multiple x relative', a.fv('sectorMult'));
+  ok(a.calc.some(t => /המכפיל משלב 3 חישובים/.test(t)) && a.calc.some(t => /^מכפיל הענף:/.test(t)) && a.calc.some(t => /^המכפיל ההיסטורי של החברה:/.test(t)) && a.calc.some(t => /^התאמה לקצב הצמיחה:/.test(t)), 'three multiple parts shown', a.calc);
+  ok(a.calc.some(t => /תשואת אג״ח ארה״ב ל־10 שנים \(4\.5%/.test(t)) && a.calc.some(t => /תשואה נדרשת לרמת סיכון בינוני: 14\.5%/.test(t)), 'required return = 10y yield + premium', a.calc.filter(t => /תשואה נדרשת/.test(t)));
+  ok(a.scen.length === 3 && /תרחיש רע/.test(a.scen[0]) && /תרחיש טוב/.test(a.scen[2]), 'three scenarios', a.scen);
+  const sv = a.scen.map(t => parseFloat((t.match(/\$([\d,.]+)/) || [])[1].replace(/,/g, '')));
+  ok(sv[0] < sv[1] && sv[1] < sv[2], 'bear < base < bull', sv);
+  ok(/מחיר קנייה עם מרווח ביטחון של 15%/.test(a.note), 'buy price with margin of safety by risk', a.note);
+  ok(/שווי לפי תזרים מזומנים/.test(a.note) && a.rows.some(r => /^שתי שיטות השווי/.test(r)), 'DCF value and gap check', a.note);
+  ok(['תזרים חופשי מול רווח', 'תשואה על ההון המושקע', 'כיסוי ריבית', 'נזילות לשנה הקרובה'].every(n => a.rows.some(r => r.startsWith(n))), 'new checks present', a.rows.map(r => r.slice(0, 25)));
+  ok(a.rows.some(r => /^תזרים חופשי מול רווח.*110%.*עובר/.test(r)), 'FCF quality passes at 110%', a.rows.find(r => /^תזרים חופשי/.test(r)));
+  ok(a.rows.some(r => /^כיסוי ריבית.*פי 20.*עובר/.test(r)), 'interest coverage 20x passes', a.rows.find(r => /^כיסוי ריבית/.test(r)));
+  // ריבית חסרה: ברירת מחדל עם תאריך
+  const nr = await run(co({ noRate: true }));
+  ok(nr.calc.some(t => /4\.84%, ברירת המחדל באתר, 18\.12\.2026/.test(t)), 'default 10y yield with date', nr.calc.filter(t => /תשואה נדרשת/.test(t)));
+  // תגמול במניות מנוכה מהרווח ומהתזרים
+  const sb = await run(co({ sbc: 300 }));
+  ok(sb.calc.some(t => /תגמול במניות .* נוכה מהרווח הצפוי/.test(t)) && /פחות תגמול במניות/.test(sb.calc.find(t => /^שווי לפי תזרים/.test(t)) || ''), 'stock compensation deducted', sb.calc.filter(t => /תגמול/.test(t)));
+  // תזרים חלש מול רווח
+  const wf = await run(co({ fcfK: 0.4 }));
+  ok(wf.rows.some(r => /^תזרים חופשי מול רווח.*40%.*נכשל/.test(r)), 'weak FCF vs profit fails', wf.rows.find(r => /^תזרים חופשי/.test(r)));
+  // מחזוריות לפי שולי רווח: ענף מחזורי עם שוליים הרבה מעל הממוצע
+  const cy = await run(co({ industry: 'Semiconductors', margins: true }));
+  ok(cy.fv('cyc') === 'yes' && cy.calc.some(t => /הענף מחזורי: שולי הרווח הצפויים .* חצי מהפער/.test(t)), 'cyclical cut by margins', cy.calc.filter(t => /מחזורי/.test(t)));
+  const nc = await run(co({ industry: 'Software - Application', margins: true }));
+  ok(!nc.calc.some(t => /מחזורי/.test(t)), 'no cyclical cut outside cyclical industries', nc.calc.filter(t => /מחזורי/.test(t)));
+  // בנק: הון עצמי ותשואה עליו
+  const bk = await run(co({ industry: 'Banks - Diversified', sector: 'Financial Services', eq: 10000, price: 15 }));
+  ok(bk.fv('method') === 'bank' && bk.calc.some(t => /ההון העצמי למניה/.test(t)) && bk.calc.some(t => /^מכפיל הון:/.test(t)), 'bank valued by book value and return on equity', bk.calc.slice(0, 4));
+  ok(bk.rows.some(r => /^תשואה על ההון העצמי/.test(r)) && bk.rows.some(r => /^תשואה על ההון המושקע.*לא רלוונטי/.test(r)), 'bank checks: return on equity instead of return on capital', bk.rows.filter(r => /תשואה על/.test(r)).map(r => r.slice(0, 60)));
+  // קרן נדל״ן: תזרים מהנכסים
+  const rt = await run(co({ industry: 'REIT - Retail', sector: 'Real Estate', dna: 900, price: 40 }));
+  ok(rt.fv('method') === 'reit' && Math.abs(parseFloat(rt.fv('ffoPS')) - 2.4) < 0.01 && rt.calc.some(t => /התזרים מהנכסים/.test(t)), 'REIT valued by funds from operations', [rt.fv('ffoPS'), rt.calc.slice(0, 3)]);
+  // נתונים מהמאגר האמריקאי: עשר שנים, שולי רווח ממוצעים ומכפיל בעבר לפי שווי הציבור
+  const yrs = []; for (let y = 2016; y <= 2025; y++) yrs.push({ end: `${y}-12-31`, rev: 5000 + (y - 2016) * 600, ni: 500 + (y - 2016) * 110, ocf: 700 + (y - 2016) * 120, capex: 100, sbc: 50, opInc: 800 + (y - 2016) * 130, intExp: 80, eq: 6000, ltd: 2000, cash: 2500, curA: 6000, curL: 4000, eps: 0.5 + (y - 2016) * 0.11 });
+  const ed = { t: 'TEST', upd: '2026-12-19', years: yrs, float: [2019, 2020, 2021, 2022, 2023, 2024, 2025].map(y => ({ d: `${y}-06-30`, v: (500 + (y - 2016) * 110) * 25 })) };
+  const eg = await run(co({ noRatios: true }), 'TEST', ed);
+  ok(eg.srcs.some(s => /דוחות שנתיים מ־2016 עד 2025 מהמאגר של רשות ניירות הערך האמריקאית/.test(s)), 'EDGAR history used and named', eg.srcs.filter(s => /היסטוריה/.test(s)));
+  ok(eg.srcs.some(s => /^מכפיל בעבר: לפי \d שנים.*הערכה לפי שווי המניות שבידי הציבור/.test(s)) && parseFloat(eg.fv('histRel')) > 0.8, 'historical multiple from public float', [eg.fv('histRel'), eg.srcs.filter(s => /מכפיל בעבר/.test(s))]);
+  const noEd = await run(co(), 'TEST', null);
+  ok(noEd.srcs.some(s => /אין עדיין דוחות מהמאגר/.test(s)) && !!noEd.verdict, 'works without EDGAR data', noEd.srcs.filter(s => /היסטוריה/.test(s)));
+  console.log(`v08 tests: ${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})();
