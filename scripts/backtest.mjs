@@ -21,13 +21,13 @@ async function monthly(sym) {
   const w = last + 600 - Date.now(); if (w > 0) await sleep(w); last = Date.now();
   try {
     const r = await fetch(`https://stooq.com/q/d/l/?s=${encodeURIComponent(sym)}&i=m`, { headers: { 'User-Agent': 'Mozilla/5.0 (stock-analyze backtest)' } });
-    if (!r.ok) return null;
     const t = await r.text();
+    if (!r.ok) { if (!monthly.logged) { monthly.logged = true; console.log('stooq status', r.status, t.slice(0, 300).replace(/\s+/g, ' ')); } return null; }
     if (!/^Date,/i.test(t)) { if (!monthly.logged) { monthly.logged = true; console.log('stooq answer', r.status, t.slice(0, 300).replace(/\s+/g, ' ')); } return null; }
     const m = {};
     for (const line of t.trim().split('\n').slice(1)) { const [d, , , , c] = line.split(','); const v = Number(c); if (d && v > 0) m[d.slice(0, 7)] = v; }
     return Object.keys(m).length ? m : null;
-  } catch { return null; }
+  } catch (e) { if (!monthly.loggedE) { monthly.loggedE = true; console.log('stooq error', e && e.message, e && e.cause && e.cause.code); } return null; }
 }
 const px = (m, ym) => { if (!m) return null; if (m[ym]) return m[ym]; const [y, mo] = ym.split('-').map(Number); for (let k = 1; k <= 2; k++) { const d = new Date(Date.UTC(y, mo - 1 - k, 1)); const kk = d.toISOString().slice(0, 7); if (m[kk]) return m[kk]; } return null; };
 const ret = (m, y, n) => { const a = px(m, `${y}-12`), b = px(m, `${y + n}-12`) ?? (y + n === 2026 ? px(m, '2026-11') : null); return pos(a) && pos(b) ? b / a - 1 : null; };
