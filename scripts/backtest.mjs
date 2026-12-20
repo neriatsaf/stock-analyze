@@ -23,7 +23,7 @@ async function monthly(sym) {
     const r = await fetch(`https://stooq.com/q/d/l/?s=${encodeURIComponent(sym)}&i=m`, { headers: { 'User-Agent': 'Mozilla/5.0 (stock-analyze backtest)' } });
     if (!r.ok) return null;
     const t = await r.text();
-    if (!/^Date,/i.test(t)) return null;
+    if (!/^Date,/i.test(t)) { if (!monthly.logged) { monthly.logged = true; console.log('stooq answer', r.status, t.slice(0, 300).replace(/\s+/g, ' ')); } return null; }
     const m = {};
     for (const line of t.trim().split('\n').slice(1)) { const [d, , , , c] = line.split(','); const v = Number(c); if (d && v > 0) m[d.slice(0, 7)] = v; }
     return Object.keys(m).length ? m : null;
