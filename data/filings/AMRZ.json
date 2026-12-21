@@ -1,1 +1,1 @@
-{"v":2,"t":"AMRZ","cik":"0002035989","years":{}}
+{"v":3,"upd":"2026-12-21","t":"AMRZ","cik":"0002035989","years":{"2025":{"exec":1},"2026":{"exec":5,"filed":"2026-02-18","cust":0,"weak":1,"gc":0,"riskLen":3,"riskSim":null}}}

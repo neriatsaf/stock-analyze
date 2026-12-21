@@ -1,1 +1,1 @@
-{"v":2,"t":"BAM","cik":"0001937926","years":{}}
+{"v":3,"upd":"2026-12-21","t":"BAM","cik":"0001937926","years":{"2025":{"filed":"2025-03-17","cust":0,"weak":0,"gc":0,"riskLen":170968,"riskSim":null},"2026":{"exec":1,"filed":"2026-03-02","cust":0,"weak":1,"gc":0,"riskLen":154454,"riskSim":0.998}}}

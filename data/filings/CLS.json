@@ -1,1 +1,1 @@
-{"v":2,"t":"CLS","cik":"0001030894","years":{}}
+{"v":3,"upd":"2026-12-21","t":"CLS","cik":"0001030894","years":{"2025":{"exec":5,"filed":"2025-03-03","cust":1,"weak":0,"gc":0,"riskLen":140041,"riskSim":null},"2026":{"exec":3,"filed":"2026-02-27","cust":2,"weak":0,"gc":0,"riskLen":143749,"riskSim":0.998}}}
