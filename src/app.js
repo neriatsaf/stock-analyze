@@ -127,7 +127,6 @@ const CONFIG = {
     { k: 'fcfConv', l: 'תזרים חופשי מול רווח, לאורך השנים', u: '%' },
     { k: 'ocfConv', l: 'תזרים מפעילות מול רווח, לאורך השנים', u: '%' },
     { k: 'riskChg', l: 'שינוי בגורמי הסיכון מהדוח השנתי הקודם', u: '%' },
-    { k: 'execN', l: 'דיווחים על שינויים במנהלים הבכירים בשנה האחרונה', u: '' },
     { k: 'marginAvg', l: 'שולי רווח ממוצעים בעבר', u: '%' },
     { k: 'histG', l: 'צמיחה בעבר ברווח למניה', u: '% לשנה' },
     { k: 'roic', l: 'תשואה על ההון המושקע, חציון שנים', u: '%' },
@@ -240,7 +239,7 @@ const LAYOUT = [
   { t: 'הכנסות ורווח בעבר', keys: ['revGrowth3y', 'profitYears', 'revTTM', 'revPeak', 'niPeak'] },
   { t: 'תחזית לשנים רחוקות', keys: ['niRest', 'ni4', 'ni5', 'rev2', 'dilution', 'eps1', 'eps2', 'eps3', 'eps4', 'eps5'] },
   { t: 'ענף, מכפיל וריבית', keys: ['industry', 'method', 'cyc', 'indGrowth', 'histRel', 'rf'] },
-  { t: 'תזרים, תשואה על ההון ומאזן', keys: ['fcfTTM', 'sbcTTM', 'fcfConv', 'ocfConv', 'riskChg', 'execN', 'marginAvg', 'histG', 'roic', 'roe', 'bvps', 'ffoPS', 'intCov', 'curRatio'] }
+  { t: 'תזרים, תשואה על ההון ומאזן', keys: ['fcfTTM', 'sbcTTM', 'fcfConv', 'ocfConv', 'riskChg', 'marginAvg', 'histG', 'roic', 'roe', 'bvps', 'ffoPS', 'intCov', 'curRatio'] }
 ];
 
 /* ---------- בניית הטופס ---------- */
@@ -613,9 +612,6 @@ function mergeFilings(o, fl) {
   // גורמי הסיכון: הדוח השנתי האחרון מול הקודם לו
   const rY = ys.filter(y => has(fl.years[y].riskSim)).pop();
   if (rY != null && !has(o.riskChg)) { o.riskChg = Math.round((1 - fl.years[rY].riskSim) * 1000) / 10; noteEst(o, 'riskChg', `לפי הדוח השנתי שהוגש ב־${rY} מול הדוח הקודם, מהמאגר של רשות ניירות הערך`); }
-  // מנהלים בכירים: דיווחים מיידיים על עזיבה או מינוי בשנה האחרונה שהסתיימה ברובה
-  const now = new Date(), eY = now.getUTCMonth() >= 8 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
-  if ((fl.v >= 3 || fl.years[eY]) && !has(o.execN)) { o.execN = (fl.years[eY] && fl.years[eY].exec) || 0; noteEst(o, 'execN', `דיווחים מיידיים על עזיבה או מינוי של מנהלים ודירקטורים ב־${eY}, מהמאגר של רשות ניירות הערך`); }
 }
 // פיצולי מניות: כל דוח שנתי שומר את המספרים כפי שהוגשו, ולכן שנים שלפני פיצול מופיעות ברווח למניה של לפני הפיצול.
 // מזהים פיצול לפי קפיצה במספר המניות שמתאימה ליחס עגול, ומתאימים את השנים שלפניו. קפיצה אחרת (טעות בדיווח או מיזוג) מבטלת את השנים שלפניה
@@ -1124,14 +1120,7 @@ function valuation(d, x, type, q, risk, sc) {
     const pm = mp.parts.filter(p => pos(p.m)).map(p => p.m);
     let mult = sc === 'bear' && pm.length > 1 ? Math.min(...pm) : sc === 'bull' && pm.length > 1 ? Math.max(...pm) : mp.m;
     if (sc && pm.length > 1) mult = clamp(mult, Math.max(4, mp.base * mp.fd * 0.5), Math.min(60, mp.base * T.capX));
-    // חברת איכות: תשואה על ההון 20% ומעלה, תזרים חופשי 80% מהרווח ומעלה, ומספר מניות שלא גדל. המכפיל שלה לא יורד מתחת למכפיל ההיסטורי שלה.
-    // בבדיקה לאחור, חברות כאלה שהכללים קבעו שהן יקרות עשו בערך כמו השוק, ו־6.4 נקודות יותר מחברות יקרות אחרות בשלוש שנים
-    const qual = type !== 'startup' && has(d.roic) && d.roic >= 20 && has(d.fcfConv) && d.fcfConv >= 80 && has(d.dilution) && d.dilution <= 0;
-    const histM = qual && pos(d.histRel) ? clamp(d.histRel, 0.4, 3) * T.mktPE : null;
-    // הרצפה לא עוברת את התקרה הרגילה (פי 1.8 ממכפיל הענף)
-    if (histM && histM > mult && sc !== 'bear') { const nm = Math.min(histM, Math.min(60, mp.base * T.capX)); if (nm > mult) { mult = nm; o.qualPrem = true; } }
     o.mult = r1(mult);
-    if (o.qualPrem) o.steps.push(`חברת איכות (תשואה על ההון ${d.roic}%, תזרים חופשי ${d.fcfConv}% מהרווח, מספר מניות שלא גדל): המכפיל לא יורד מתחת למכפיל ההיסטורי שלה, ${r1(histM)}${histM > mult ? `, עד התקרה ${r1(mult)}` : ''}`);
     if (mp.parts.length > 1) o.steps.push(`המכפיל משלב ${mp.parts.length} חישובים, במשקלות ${mp.parts.map(p => `${p.w}% ${p.wl}`).join(', ')}`);
     for (const p of mp.parts) o.steps.push(`${p.l}: ${r1(p.m)} (${p.why})`);
     if (mp.capped) o.steps.push(mp.capped === 'hi' ? `המכפיל הוגבל לפי ${T.capX} ממכפיל הענף` : 'המכפיל הוגבל למחצית ממכפיל הענף');
@@ -1233,8 +1222,6 @@ const CHECKS = [
     run: c => !has(c.d.dilution) ? NA : { v: c.d.dilution === 0 ? 'לא השתנה' : c.d.dilution < 0 ? `קטן ב־${-c.d.dilution}% בשנה` : `גדל ב־${c.d.dilution}% בשנה`, s: c.d.dilution <= 0 ? 'pass' : c.d.dilution <= 2 ? 'border' : 'fail' } },
   { id: 'riskchg', name: 'שינוי בגורמי הסיכון בדוח השנתי', types: 'vg', why: 'חברה שמשנה הרבה את פרק גורמי הסיכון בדוח השנתי מדווחת לרוב על סיכון חדש או מחריף. בבדיקה לאחור, מניות עם השינוי הגדול ביותר פיגרו ב־8 מתוך 9 שנים. רק לחברות אמריקאיות.', thr: () => 'שינוי של עד 0.6% בניסוח ובנושאים עובר. עד 1.2% גבולי',
     run: c => !has(c.d.riskChg) ? NA : { v: `שינוי של ${c.d.riskChg}%`, s: c.d.riskChg <= 0.6 ? 'pass' : c.d.riskChg <= 1.2 ? 'border' : 'fail' } },
-  { id: 'execchg', name: 'שינויים במנהלים הבכירים', types: 'vgs', warn: 1, why: 'הרבה עזיבות ומינויים של מנהלים בשנה אחת יכולים להעיד על בעיה בהנהלה. בבדיקה לאחור זה הבחין ברוב השנים, אבל הספירה כוללת גם שינויים בדירקטוריון ובשכר. רק לחברות אמריקאיות.', thr: () => 'עד 3 דיווחים בשנה. 4 גבולי',
-    run: c => !has(c.d.execN) ? NA : { v: `${c.d.execN} דיווחים`, s: c.d.execN <= 3 ? 'pass' : c.d.execN <= 4 ? 'border' : 'fail' } },
   { id: 'roic', name: 'תשואה על ההון המושקע', types: 'vg', why: 'חברה שמרוויחה הרבה על כל דולר שהיא משקיעה, שנה אחרי שנה, מחזיקה כנראה יתרון תחרותי אמיתי.', thr: () => '15% ומעלה, חציון השנים. מ־8% גבולי',
     run: c => c.d.method !== 'pe' ? SKIP('נמדד לפי ההון העצמי') : !has(c.d.roic) ? NA : { v: c.d.roic + '%', s: c.d.roic >= 15 ? 'pass' : c.d.roic >= 8 ? 'border' : 'fail' } },
   { id: 'roe', name: 'תשואה על ההון העצמי', types: 'vg', when: c => c.d.method === 'bank', why: 'בבנק ובחברת ביטוח זה המדד המרכזי לרווחיות.', thr: () => '12% ומעלה, חציון השנים. מ־8% גבולי',

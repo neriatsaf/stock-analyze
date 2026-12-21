@@ -103,10 +103,10 @@ async function run(f, q, edgar, filings) {
   // גרסה 0.8.3: מדידות מהדוחות השנתיים
   const flOk = { v: 3, t: 'TEST', years: { 2025: { filed: '2025-02-20', riskSim: 0.997, exec: 1 }, 2026: { filed: '2026-02-20', riskSim: 0.996, exec: 2 } } };
   const f1 = await run(co(), 'TEST', null, flOk);
-  ok(f1.rows.some(r => /^שינוי בגורמי הסיכון בדוח השנתי.*שינוי של 0\.4%.*עובר/.test(r)) && f1.rows.some(r => /^שינויים במנהלים הבכירים.*2 דיווחים.*עובר/.test(r)), 'risk-factor change and executive changes read from filings', f1.rows.filter(r => /^(שינוי בגורמי|שינויים במנהלים)/.test(r)).map(r => r.slice(0, 160)));
+  ok(f1.rows.some(r => /^שינוי בגורמי הסיכון בדוח השנתי.*שינוי של 0\.4%.*עובר/.test(r)) && !f1.rows.some(r => /^שינויים במנהלים הבכירים/.test(r)), 'risk-factor change read from filings; executive changes no longer shown (0.8.7)', f1.rows.filter(r => /^(שינוי בגורמי|שינויים במנהלים)/.test(r)).map(r => r.slice(0, 160)));
   const flBad = { v: 3, t: 'TEST', years: { 2025: { filed: '2025-02-20', riskSim: 0.99, exec: 2 }, 2026: { filed: '2026-02-20', riskSim: 0.97, exec: 7 } } };
   const f2 = await run(co(), 'TEST', null, flBad);
-  ok(f2.rows.some(r => /^שינוי בגורמי הסיכון בדוח השנתי.*שינוי של 3%.*נכשל/.test(r)) && f2.rows.some(r => /^שינויים במנהלים הבכירים.*לתשומת לב בלבד.*7 דיווחים.*נכשל/.test(r)) && f2.verdict !== 'עומדת בכללים', 'big risk-factor change fails; executive changes are a warning', [f2.verdict, f2.rows.filter(r => /^(שינוי בגורמי|שינויים במנהלים)/.test(r)).map(r => r.slice(0, 160))]);
+  ok(f2.rows.some(r => /^שינוי בגורמי הסיכון בדוח השנתי.*שינוי של 3%.*נכשל/.test(r)) && f2.verdict !== 'עומדת בכללים', 'big risk-factor change fails', [f2.verdict, f2.rows.filter(r => /^(שינוי בגורמי|שינויים במנהלים)/.test(r)).map(r => r.slice(0, 160))]);
   const f3 = await run(co(), 'TEST', null, { v: 3, t: 'TEST', years: { 2025: { filed: '2025-02-20', riskSim: 0.997, exec: 1 }, 2026: { filed: '2026-02-20', riskSim: 0.996, exec: 9 } } });
   ok(f3.verdict === f1.verdict, 'executive changes alone do not change the verdict', [f3.verdict, f1.verdict]);
   // גרסה 0.8.4: שנה עם הוצאה חד־פעמית לא מוחקת את התחזית, ושווי רחוק מאוד מהמחיר מסומן כבעיה בנתונים
@@ -130,7 +130,7 @@ async function run(f, q, edgar, filings) {
   const pricey = await run(co({ price: 350 }));
   ok(/המחיר מניח שהתזרים יצמח/.test(pricey.lead) && /המחיר שווה פי \d+ מהרווח הצפוי/.test(pricey.lead), 'expensive stock explained by implied growth and multiple', pricey.lead);
   const qa = await run(co({ eq: 5000 }));
-  ok(qa.calc.some(t => /^חברת איכות .*המכפיל לא יורד מתחת למכפיל ההיסטורי/.test(t)) && !a.calc.some(t => /^חברת איכות/.test(t)) && !wk.calc.some(t => /^חברת איכות/.test(t)), 'quality companies keep their historical multiple', qa.calc.filter(t => /איכות|מכפיל/.test(t)));
+  ok(!qa.calc.some(t => /^חברת איכות/.test(t)), 'no quality premium since 0.8.7', qa.calc.filter(t => /איכות|מכפיל/.test(t)));
   // גרסה 0.8.6: שמות ענפים של הספק, בדיקת חוב בבנק, ושווי לפי תזרים בלי ספירה כפולה של רכישה עצמית
   const au = await run(co({ industry: 'Auto - Manufacturers', sector: 'Consumer Cyclical' }));
   ok(au.fv('industry') !== '', 'provider industry names with a dash are recognized', au.fv('industry'));
