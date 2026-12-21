@@ -156,7 +156,7 @@ const CONFIG = {
     { id: 'pStrongBS', text: 'מאזן חזק מאוד: הרבה מזומן ומעט חוב', types: 'vg', prem: 1, why: 'מאזן חזק מאפשר לעבור תקופות קשות ולהשקיע כשאחרים לא יכולים.' },
     { id: 'pHighMargin', text: 'שולי רווח גבוהים בהרבה מהמתחרים', types: 'vg', prem: 1, why: 'שוליים גבוהים מעידים על כוח תמחור.' }
   ],
-  weights: { must: 3, normal: 2, bonus: 1 }
+  weights: { must: 3, heavy: 3, normal: 2, bonus: 1 }
 };
 
 /* חברות מומצאות להדגמה */
@@ -571,7 +571,8 @@ function mergeEdgar(o, ed) {
   if (!ys.length) return false;
   const yOf = y => effY(y.end, parseInt(y.end, 10));
   const fcfOf = y => has(y.ocf) ? y.ocf - (y.capex || 0) : null;
-  const debtOf = y => (has(y.ltd) ? y.ltd : 0) + (has(y.ltdCur) ? y.ltdCur : 0) + (has(y.std) ? y.std : 0);
+  // חוב לטווח ארוך כולל החלק השוטף כשהוא מדווח כסכום אחד, ואחרת שני החלקים
+  const debtOf = y => (has(y.ltd) ? y.ltd : (has(y.ltdNc) ? y.ltdNc : 0) + (has(y.ltdCur) ? y.ltdCur : 0)) + (has(y.std) ? y.std : 0);
   const cashOf = y => (has(y.cash) ? y.cash : 0) + (has(y.sti) ? y.sti : 0);
   o._mH = ys.filter(y => pos(y.rev) && has(y.ni)).map(y => y.ni / y.rev);
   const fh = ys.slice(-5).map(y => ({ y: yOf(y), fcf: fcfOf(y), ni: y.ni })).filter(r => has(r.fcf) && has(r.ni));
@@ -843,7 +844,7 @@ const HUR = { 'נמוך': 'erpLow', 'בינוני': 'erpMed', 'גבוה': 'erpHi
 const cagr = (r, n) => r <= -1 ? -1 : Math.pow(1 + r, 1 / n) - 1;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // מכפיל רווח של מדד S&P 500 בסוף כל שנה, לפי רווח 12 החודשים האחרונים (דמודרן, לפי נתוני S&P). משמש למכפיל ההיסטורי של חברה ביחס למדד
-const SP_PE = { 2018: 16.9, 2019: 19.9, 2020: 26.88, 2021: 23.09, 2022: 17.49, 2023: 21.55, 2024: 24.17, 2025: 25.21 };
+const SP_PE = { 2013: 17.2, 2014: 18.22, 2015: 19.22, 2016: 20.57, 2017: 21.4, 2018: 16.9, 2019: 19.9, 2020: 26.88, 2021: 23.09, 2022: 17.49, 2023: 21.55, 2024: 24.17, 2025: 25.21 };
 // תשואה נדרשת: אג״ח ממשלת ארה״ב ל־10 שנים ועוד פרמיה לפי רמת הסיכון
 function hurdle(d, risk) {
   const ok = has(d.rf) && d.rf > 0.5 && d.rf < 15, rf = ok ? d.rf : T.rfDef, erp = T[HUR[risk]];
@@ -1042,15 +1043,15 @@ const CHECKS = [
     run: c => c.x.last != null ? { v: String(fyL(c.x.first || c.x.last)), s: 'pass' } : c.x.f.slice(1).some(has) ? { v: 'אין', s: 'fail' } : NA },
   { id: 'floor', name: 'כמה מהמחיר מגובה במזומן', types: 's', when: c => c.d.biotech === 'yes', why: 'בביוטק, אם הניסוי נכשל, המזומן הוא מה שנשאר. ככל שהפער קטן, הסיכון קטן.', thr: () => `המחיר גבוה ממזומן נטו למניה בעד ${T.floorPass}%. מעל ${T.floorBorder}% נכשל`,
     run: c => { const d = c.d; if (!pos(d.price) || !has(d.cash) || !has(d.debt) || !pos(c.x.shares)) return NA; const nc = (d.cash - d.debt) / c.x.shares, v = (d.price - nc) / d.price * 100; return { v: v.toFixed(0) + '%', s: v <= T.floorPass ? 'pass' : v < T.floorBorder ? 'border' : 'fail' }; } },
-  { id: 'fcfq', name: 'תזרים חופשי מול רווח', types: 'vg', why: 'רווח שלא הופך לכסף בקופה יכול להעיד על רווח מנופח, או על השקעות כבדות שימשיכו.', thr: () => '80% מהרווח ומעלה, לאורך השנים. מ־50% גבולי',
+  { id: 'fcfq', name: 'תזרים חופשי מול רווח', types: 'vg', heavy: 1, why: 'רווח שלא הופך לכסף בקופה יכול להעיד על רווח מנופח, או על השקעות כבדות שימשיכו.', thr: () => '80% מהרווח ומעלה, לאורך השנים. מ־50% גבולי',
     run: c => c.d.method === 'bank' ? SKIP('לא רלוונטי לבנק') : !has(c.d.fcfConv) ? NA : { v: c.d.fcfConv + '%', s: c.d.fcfConv >= 80 ? 'pass' : c.d.fcfConv >= 50 ? 'border' : 'fail' } },
   { id: 'roic', name: 'תשואה על ההון המושקע', types: 'vg', why: 'חברה שמרוויחה הרבה על כל דולר שהיא משקיעה, שנה אחרי שנה, מחזיקה כנראה יתרון תחרותי אמיתי.', thr: () => '15% ומעלה, חציון השנים. מ־8% גבולי',
     run: c => c.d.method !== 'pe' ? SKIP('נמדד לפי ההון העצמי') : !has(c.d.roic) ? NA : { v: c.d.roic + '%', s: c.d.roic >= 15 ? 'pass' : c.d.roic >= 8 ? 'border' : 'fail' } },
   { id: 'roe', name: 'תשואה על ההון העצמי', types: 'vg', when: c => c.d.method === 'bank', why: 'בבנק ובחברת ביטוח זה המדד המרכזי לרווחיות.', thr: () => '12% ומעלה, חציון השנים. מ־8% גבולי',
     run: c => !has(c.d.roe) ? NA : { v: c.d.roe + '%', s: c.d.roe >= 12 ? 'pass' : c.d.roe >= 8 ? 'border' : 'fail' } },
-  { id: 'icov', name: 'כיסוי ריבית', types: 'vg', why: 'כמה פעמים הרווח התפעולי מכסה את הוצאות הריבית. כיסוי נמוך מסוכן כשהריבית עולה או כשהרווח יורד.', thr: () => 'פי 8 ומעלה. מפי 3 גבולי',
+  { id: 'icov', name: 'כיסוי ריבית', types: 'vg', warn: 1, why: 'כמה פעמים הרווח התפעולי מכסה את הוצאות הריבית. כיסוי נמוך מסוכן כשהריבית עולה או כשהרווח יורד.', thr: () => 'פי 8 ומעלה. מפי 3 גבולי',
     run: c => c.d.method === 'bank' ? SKIP('לא רלוונטי לבנק') : has(c.d.intCov) ? { v: 'פי ' + c.d.intCov, s: c.d.intCov >= 8 ? 'pass' : c.d.intCov >= 3 ? 'border' : 'fail' } : has(c.d.debt) && has(c.d.cash) && c.d.debt <= c.d.cash ? { v: 'אין חוב נטו', s: 'pass' } : NA },
-  { id: 'liq', name: 'נזילות לשנה הקרובה', types: 'vg', why: 'נכסים שוטפים מול התחייבויות לשנה הקרובה. יחס נמוך מ־1 אומר שהחברה תלויה במימון חיצוני.', thr: () => 'פי 1.2 ומעלה. מפי 0.9 גבולי',
+  { id: 'liq', name: 'נזילות לשנה הקרובה', types: 'vg', heavy: 1, why: 'נכסים שוטפים מול התחייבויות לשנה הקרובה. יחס נמוך מ־1 אומר שהחברה תלויה במימון חיצוני.', thr: () => 'פי 1.2 ומעלה. מפי 0.9 גבולי',
     run: c => c.d.method !== 'pe' ? SKIP('לא רלוונטי לענף הזה') : !has(c.d.curRatio) ? NA : { v: 'פי ' + c.d.curRatio, s: c.d.curRatio >= 1.2 ? 'pass' : c.d.curRatio >= 0.9 ? 'border' : 'fail' } },
   { id: 'dcfgap', name: 'שתי שיטות השווי', types: 'vg', why: 'שווי לפי תזרים מזומנים בודק את השווי לפי מכפיל מכיוון אחר. פער גדול הוא סימן לבדוק את ההנחות.', thr: () => `פער של עד ${T.dcfGap}%`,
     run: c => { const v = c.val; if (v.method !== 'pe') return SKIP('שיטה אחרת לענף הזה'); if (v.dcf && v.dcf.neg) return { v: 'תזרים שלילי אחרי תגמול במניות', s: 'border' }; if (!v.dcf || !pos(v.fair)) return NA; const g = v.dcf.v / v.fair - 1; return { v: `${money(v.dcf.v)} מול ${money(v.fair)}`, s: Math.abs(g) <= T.dcfGap / 100 ? 'pass' : 'border' }; } },
@@ -1072,7 +1073,7 @@ function analyze(d, q, S) {
   for (const k of CHECKS) {
     if (!k.types.includes(tc) || (k.when && !k.when(c))) continue;
     let r; try { r = k.run(c); } catch (e) { r = NA; }
-    res.rows.push({ id: k.id, name: k.name, v: r.v, s: r.s, must: !!k.must, red: !!k.red, bonus: !!k.bonus, info: !!k.info, thr: k.thr(c), why: k.why });
+    res.rows.push({ id: k.id, name: k.name, v: r.v, s: r.s, must: !!k.must, red: !!k.red, bonus: !!k.bonus, info: !!k.info, heavy: !!k.heavy, warn: !!k.warn, thr: k.thr(c), why: k.why });
   }
   for (const qq of CONFIG.questions) {
     if (qq.prem || !qq.types.includes(tc)) continue;
@@ -1086,14 +1087,15 @@ function analyze(d, q, S) {
   const isQ = new Set(res.qrows);
   for (const r of all) {
     if (S.ignoreUnk && isQ.has(r) && r.s === 'na' && (r.must || r.red)) { const w = r.must ? CONFIG.weights.must : CONFIG.weights.normal; max += w; got += w * (r.light ? 0.75 : 0.5); continue; }
-    if (r.info || r.s === 'na' || r.s === 'skip') continue;
-    const w = r.must ? CONFIG.weights.must : r.bonus ? CONFIG.weights.bonus : CONFIG.weights.normal;
+    if (r.info || r.warn || r.s === 'na' || r.s === 'skip') continue;
+    const w = r.must ? CONFIG.weights.must : r.heavy ? CONFIG.weights.heavy : r.bonus ? CONFIG.weights.bonus : CONFIG.weights.normal;
     max += w; got += w * (r.s === 'pass' ? 1 : r.s === 'border' ? 0.5 : 0);
   }
   res.score = max ? Math.round(got / max * 100) : null;
   const why = [];
   const mustFail = all.filter(r => r.must && r.s === 'fail');
-  const otherFail = all.filter(r => !r.must && r.s === 'fail');
+  const otherFail = all.filter(r => !r.must && !r.warn && r.s === 'fail');
+  const warnFail = all.filter(r => r.warn && r.s === 'fail');
   const open = all.filter(r => (r.must || r.red) && r.s === 'na' && !(S.ignoreUnk && res.qrows.includes(r)));
   res.unasked = S.ignoreUnk ? res.qrows.filter(r => r.s === 'na' && !r.bonus).length : 0;
   const retRow = res.rows.find(r => r.id === 'ret');
@@ -1122,6 +1124,7 @@ function analyze(d, q, S) {
     res.verdict = { v: 'גבולית', c: 'v-watch' };
     res.lead = `המספרים עומדים בכללים, אבל ${res.unknownKey} שאלות חשובות על העסק לא נבדקו או נענו בביטחון נמוך. כדאי לבדוק אותן.`;
   }
+  warnFail.forEach(r => why.push(`לתשומת לב: ${concern(r)}`));
   res.why = why;
   res.strengths = all.filter(r => r.s === 'pass' && !r.info).sort((a, b) => (b.must - a.must)).slice(0, 6);
   res.risks = all.filter(r => r.s === 'border' || (r.s === 'fail' && !r.must && !r.red));
@@ -1360,7 +1363,7 @@ function render(res, other) {
     v.scen ? `תרחישים: רע ${money(v.scen.bear)} (תחזיות נמוכות ב־${T.haircut}% והמכפיל הנמוך מבין החישובים), רגיל ${money(v.scen.base)}, טוב ${money(v.scen.bull)} (תחזיות גבוהות ב־${T.bull}% והמכפיל הגבוה)` : null,
     v.dcf && !v.dcf.neg ? `שווי לפי תזרים מזומנים: <b>${money(v.dcf.v)}</b>. תזרים חופשי ${mil(v.dcf.f0 + v.dcf.sbc)}${v.dcf.sbc ? ` פחות תגמול במניות ${mil(v.dcf.sbc)}` : ''}, צומח לפי תחזית הרווח ואז דועך ל־${T.termG}% בשנה, מהוון ב־${pct(v.dcf.r)}${d.country === 'other' ? ` (כולל ${T.ctryPrem}% לחברה זרה)` : ''}. ${pct(v.dcf.pvShare, 0)} מהשווי מעשר השנים הקרובות` : null
   ].filter(Boolean);
-  const row = r => `<tr><td>${esc(r.name)}<div class="ex">${esc(r.why || '')}${r.must ? ' · חובה' : r.red ? ' · כישלון הוא סימן אזהרה' : ''}</div></td><td>${N(r.v)}</td><td>${B(r.thr || '')}</td><td class="st s-${r.s}">${r.bonus && r.s === 'na' ? 'זכות' : ST[r.s]}</td></tr>`;
+  const row = r => `<tr><td>${esc(r.name)}<div class="ex">${esc(r.why || '')}${r.must ? ' · חובה' : r.red ? ' · כישלון הוא סימן אזהרה' : r.heavy ? ' · משקל גבוה בציון' : r.warn ? ' · לתשומת לב בלבד, לא משפיע על הציון' : ''}</div></td><td>${N(r.v)}</td><td>${B(r.thr || '')}</td><td class="st s-${r.s}">${r.bonus && r.s === 'na' ? 'זכות' : ST[r.s]}</td></tr>`;
   const notes = [];
   for (const w of SANITY) notes.push(`בדיקת סבירות: ${w}`);
   if (res.lowc) notes.push(`${res.lowc} תשובות על העסק נענו בביטחון נמוך. הן נספרות בציון כחצי, ולא מאשרות בדיקה חיונית.`);

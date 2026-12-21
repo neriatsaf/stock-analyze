@@ -12,6 +12,7 @@ function co(o = {}) {
   const sh = 1000, price = o.price || 100;
   const rows = [inc(2025, 10000, 1500, sh, 2000, 100, 1.5), inc(2024, 9000, 1300, sh, 1800, 100, 1.3), inc(2023, 8200, 1150, sh, 1600, 100, 1.15), inc(2022, 7500, 1000, sh, 1450, 100, 1.0), inc(2021, 7000, 900, sh, 1300, 100, 0.9)];
   if (o.margins) rows.forEach((r, i) => { r.netIncome = r.revenue * [0.2, 0.1, 0.1, 0.1, 0.1][i]; });
+  if (o.ie) rows.forEach(r => { r.interestExpense = o.ie * M; });
   return {
     'search-symbol': [{ symbol: o.t || 'TEST', name: 'Test Co', exchange: 'NASDAQ', currency: 'USD' }], 'search-name': [],
     profile: [{ companyName: o.name || 'Test Co', price, marketCap: sh * M * price, country: 'US', sector: o.sector || 'Technology', industry: o.industry || 'Software - Application' }],
@@ -86,6 +87,10 @@ async function run(f, q, edgar) {
   ok(eg.srcs.some(s => /^מכפיל בעבר: לפי \d שנים.*הערכה לפי שווי המניות שבידי הציבור/.test(s)) && parseFloat(eg.fv('histRel')) > 0.8, 'historical multiple from public float', [eg.fv('histRel'), eg.srcs.filter(s => /מכפיל בעבר/.test(s))]);
   const noEd = await run(co(), 'TEST', null);
   ok(noEd.srcs.some(s => /אין עדיין דוחות מהמאגר/.test(s)) && !!noEd.verdict, 'works without EDGAR data', noEd.srcs.filter(s => /היסטוריה/.test(s)));
+  // כיול לפי הבדיקה לאחור: כיסוי ריבית נמוך הוא לתשומת לב בלבד, ונזילות ותזרים שוקלים יותר
+  const ic = await run(co({ ie: 1000 }));
+  ok(ic.rows.some(r => /^כיסוי ריבית.*לתשומת לב בלבד.*פי 2.*נכשל/.test(r)) && ic.verdict === a.verdict, 'low interest coverage is a warning only', [ic.verdict, a.verdict, ic.rows.find(r => /^כיסוי ריבית/.test(r))]);
+  ok(a.rows.some(r => /^נזילות לשנה הקרובה.*משקל גבוה בציון/.test(r)) && a.rows.some(r => /^תזרים חופשי מול רווח.*משקל גבוה בציון/.test(r)), 'liquidity and cash flow carry more weight', a.rows.filter(r => /^(נזילות|תזרים חופשי)/.test(r)).map(r => r.slice(0, 120)));
   console.log(`v08 tests: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
