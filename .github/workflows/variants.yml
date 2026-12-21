@@ -1,0 +1,27 @@
+name: variants
+# משווה דרכים לחשב שווי הוגן על המחירים שכבר נאספו. שומר רק סיכומים.
+on:
+  workflow_dispatch:
+    inputs:
+      cache: { description: 'מזהה הריצה שהמחירים שלה ישמשו', required: true }
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache/prices
+          key: tiingo-prices-v1-${{ github.event.inputs.cache }}
+          fail-on-cache-miss: true
+      - run: node scripts/variants.mjs
+      - run: |
+          git config user.name "backtest-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/backtest/variants
+          git diff --cached --quiet || (git commit -m "data: fair value variants" && git pull --rebase -q && git push)
