@@ -4,6 +4,7 @@ process.env.BT_NO_RUN = '1';
 import fs from 'node:fs';
 import path from 'node:path';
 const { evalAt } = await import('./backtest.mjs');
+const { splitAdjust } = await import('./splits.mjs');
 
 const PXDIR = process.env.BT_PRICES || '.cache/prices';
 const OUT = process.env.BT_OUT || 'data/backtest/variants';
@@ -26,9 +27,10 @@ function extra(ys, L, Y, p, net) {
   // תנודתיות נמוכה: סטיית תקן של תשואות חודשיות ב־36 החודשים האחרונים (שלילי = תנודתי)
   const rs = []; for (let k = 35; k >= 1; k--) { const d1 = new Date(Date.UTC(Y, 11 - k, 1)).toISOString().slice(0, 7), d2 = new Date(Date.UTC(Y, 12 - k, 1)).toISOString().slice(0, 7); if (pos(p[d1]) && pos(p[d2])) rs.push(p[d2] / p[d1] - 1); }
   if (rs.length >= 24) { const m = rs.reduce((x, y) => x + y, 0) / rs.length; o.lowVol = -Math.sqrt(rs.reduce((x, y) => x + (y - m) ** 2, 0) / rs.length); }
-  // רכישה עצמית: שינוי במספר המניות בשלוש שנים (פחות מניות = טוב)
+  // רכישה עצמית: שינוי במספר המניות בשלוש שנים (פחות מניות = טוב), אחרי התאמה לפיצולים. שנים שאי אפשר להתאים לא נכנסות
   const y3 = ys[ys.length - 4];
-  if (y3 && pos(y3.sh) && pos(L.sh)) { const ch = L.sh / y3.sh - 1; if (Math.abs(ch) < 1) o.buyback = -ch; }
+  const sa = splitAdjust(ys), A3 = sa[sa.length - 4], AL = sa[sa.length - 1];
+  if (A3 && pos(A3.shA) && pos(AL.shA)) { const ch = AL.shA / A3.shA - 1; if (Math.abs(ch) < 0.6) o.buyback = -ch; }
   // איכות רווח: רווח שלא נתמך בתזרים מפעילות, מול ההון המושקע (פחות = טוב)
   const ic = (L.eq || 0) + Math.max(0, net + (L.cash || 0) + (L.sti || 0));
   if (has(L.ni) && has(L.ocf) && ic > 0) o.accruals = -(L.ni - L.ocf) / ic;
@@ -55,7 +57,7 @@ function scores(c, Y, r, p) {
   const n3 = ys.slice(-4); const g = pos(n3[0].ni) && pos(L.ni) ? clamp(Math.pow(L.ni / n3[0].ni, 1 / 3) - 1, -0.1, 0.25) : 0.03;
   const yrs = 2 + (Date.UTC(Y, 11, 31) - Date.parse(L.end)) / 864e5 / 365.25;
   const D = `${Y}-12-31`;
-  const pts = (c.float || []).filter(f => f.d <= D && SP_PE[Number(f.d.slice(0, 4))]).map(f => { const yr = ys.find(y => y.end >= f.d); return yr && pos(yr.ni) ? (f.v / yr.ni) / SP_PE[Number(f.d.slice(0, 4))] : null; }).filter(v => has(v) && v > 0.15 && v < 5);
+  const pts = (c.float || []).filter(f => f.d <= D && SP_PE[Number(f.d.slice(0, 4))]).map(f => { const yr = ys.find(y => y.end >= f.d && (Date.parse(y.end) - Date.parse(f.d)) / 864e5 <= 366); return yr && pos(yr.ni) ? (f.v / yr.ni) / SP_PE[Number(f.d.slice(0, 4))] : null; }).filter(v => has(v) && v > 0.15 && v < 5);
   const rel = pts.length >= 2 ? median(pts) : null;
   const relNow = pos(L.ni) ? (mcap / L.ni) / mkt : null;
   // תזרים מהוון: תזרים ממוצע, צמיחה לפי העבר (עד 15%) דועכת ל־2.5% בשנה העשירית
@@ -102,6 +104,13 @@ for (const t of list) {
   for (const Y of YEARS) {
     const r = evalAt(c, Y, p, 10); if (!r) continue;
     const s = { ...scores(c, Y, r, p), ...fileFactors(t, Y, r.mcap) };
+    // תוספת לחברות איכות: תשואה על ההון 20% ומעלה, תזרים חופשי 80% מהרווח ומעלה, ומספר מניות שלא גדל. המכפיל שלהן לא יורד מתחת למכפיל ההיסטורי שלהן
+    const r5 = evalAt(c, Y, p, 5);
+    const qual = has(r.roic) && r.roic >= 0.2 && has(r.fcfConv) && r.fcfConv >= 0.8 && has(s.buyback) && s.buyback >= 0;
+    let gapQ = r5 && has(r5.gap) ? r5.gap : null;
+    if (qual && r5 && pos(r5.fair) && pos(r5.relM) && r5.relM > r5.mult) gapQ = r5.mcap / (r5.fair * r5.relM / r5.mult) - 1;
+    s.blendQual = has(gapQ) ? -gapQ : null; s.blend5 = r5 && has(r5.gap) ? -r5.gap : null;
+    s._qual = qual ? 1 : 0; s._exp5 = r5 && has(r5.gap) ? (r5.gap > 0 ? 1 : 0) : null; s._expQ = has(gapQ) ? (gapQ > 0 ? 1 : 0) : null;
     const ex = n => { const a = ret(p, Y, n), b = ret(spy, Y, n); return has(a) && has(b) ? a - b : null; };
     rows.push({ Y, ok: !r.fails.length, s, e1: ex(1), e3: ex(3), e5: ex(5) });
   }
@@ -112,7 +121,7 @@ for (const Y of YEARS) {
   const rank = k => { const s = [...ys].sort((a, b) => a.s[k] - b.s[k]); s.forEach((r, i) => { r['_r' + k] = i / s.length; }); };
   rank('_fy'); rank('_roic'); ys.forEach(r => { r.s.qualVal = (r._r_fy + r._r_roic) / 2; });
 }
-const VARS = ['blend', 'market', 'ownHist', 'earnYield', 'fcfYield', 'evFcf', 'expRet', 'dcf', 'qualVal', 'momentum', 'lowVol', 'buyback', 'accruals', 'revGrowth', 'marginUp', 'stable', 'opProf', 'lowSbc', 'noBigCustomer', 'riskSame', 'riskShort', 'fewExecChanges', 'insiderNet'];
+const VARS = ['blend', 'blend5', 'blendQual', 'market', 'ownHist', 'earnYield', 'fcfYield', 'evFcf', 'expRet', 'dcf', 'qualVal', 'momentum', 'lowVol', 'buyback', 'accruals', 'revGrowth', 'marginUp', 'stable', 'opProf', 'lowSbc', 'noBigCustomer', 'riskSame', 'riskShort', 'fewExecChanges', 'insiderNet'];
 const FLAGS = ['flagCustomer', 'flagWeakControl', 'flagGoingConcern', 'flagExecChange', 'flagInsiderBuy'];
 const out = { upd: new Date().toISOString(), rows: rows.length, note: 'excess return over SPY; Q1 = cheapest fifth each year', sets: {} };
 for (const set of ['all', 'passedChecks']) {
@@ -145,7 +154,14 @@ for (const fg of FLAGS) {
   R.years = {}; for (const Y of YEARS) { const on = rows.filter(r => r.Y === Y && r.s[fg] === 1 && has(r.e3)).map(r => r.e3), off = rows.filter(r => r.Y === Y && r.s[fg] === 0 && has(r.e3)).map(r => r.e3); if (on.length >= 3) R.years[Y] = Math.round((median(on) - median(off)) * 1000) / 10; }
   out.flags[fg] = R;
 }
+// חברות איכות יקרות לפי הכללים מול שאר החברות היקרות: אם הן לא מפגרות, יש הצדקה לתוספת
+const md = a => a.length ? Math.round(median(a) * 1000) / 10 : null;
+out.quality = { note: 'quality = ROIC >= 20%, FCF >= 80% of profit, share count not growing (split-adjusted); expensive = price above the rules fair value at 10y + 5', groups: {}, yearsQualExpMinusOtherExp: {} };
+const grp = { qualExp: r => r.s._qual === 1 && r.s._exp5 === 1, qualCheap: r => r.s._qual === 1 && r.s._exp5 === 0, otherExp: r => r.s._qual === 0 && r.s._exp5 === 1, otherCheap: r => r.s._qual === 0 && r.s._exp5 === 0, qualExpAfterPremium: r => r.s._qual === 1 && r.s._expQ === 1, qualCheapAfterPremium: r => r.s._qual === 1 && r.s._expQ === 0 };
+for (const [g, f] of Object.entries(grp)) { const s = rows.filter(f); out.quality.groups[g] = { n: s.length, e1: md(s.map(r => r.e1).filter(has)), e3: md(s.map(r => r.e3).filter(has)), e5: md(s.map(r => r.e5).filter(has)), beat3: s.filter(r => has(r.e3)).length ? Math.round(s.filter(r => has(r.e3) && r.e3 > 0).length / s.filter(r => has(r.e3)).length * 100) : null }; }
+for (const Y of YEARS) { const a = rows.filter(r => r.Y === Y && grp.qualExp(r) && has(r.e3)).map(r => r.e3), b = rows.filter(r => r.Y === Y && grp.otherExp(r) && has(r.e3)).map(r => r.e3); if (a.length >= 5 && b.length >= 5) out.quality.yearsQualExpMinusOtherExp[Y] = Math.round((median(a) - median(b)) * 1000) / 10; }
 fs.mkdirSync(OUT, { recursive: true });
 fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(out, null, 1));
+console.log('quality', JSON.stringify(out.quality));
 for (const fg of FLAGS) console.log(fg.padEnd(18), JSON.stringify(out.flags[fg]));
 for (const set of Object.keys(out.sets)) { console.log('==', set); for (const v of VARS) { const R = out.sets[set][v]; console.log(v.padEnd(10), 'Q1..Q5 3y', R.q.e3.map(q => q.med).join(' / '), '| IC3', R.ic.e3, '| IC1', R.ic.e1, '| Q1-Q5 by year', JSON.stringify(R.years)); } }

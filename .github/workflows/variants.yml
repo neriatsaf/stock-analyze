@@ -19,9 +19,11 @@ jobs:
           path: .cache/prices
           key: tiingo-prices-v1-${{ github.event.inputs.cache }}
           fail-on-cache-miss: true
+      - run: node scripts/backtest.mjs
+        env: { BT_ERP: '10,5,15' }
       - run: node scripts/variants.mjs
       - run: |
           git config user.name "backtest-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/backtest/variants
+          git add data/backtest/variants data/backtest/results.json data/backtest/picks.json
           git diff --cached --quiet || (git commit -m "data: fair value variants" && git pull --rebase -q && git push)

@@ -61,13 +61,13 @@ function evalAt(c, Y, prices, erp) {
   const yrs = 2 + (Date.UTC(Y, 11, 31) - Date.parse(L.end)) / 864e5 / 365.25;
   const niT = L.ni * Math.pow(1 + g, yrs);
   const mkt = SP_PE[Y];
-  const pts = (c.float || []).filter(f => f.d <= D && SP_PE[Number(f.d.slice(0, 4))]).map(f => { const yr = ys.find(y => y.end >= f.d); return yr && pos(yr.ni) ? (f.v / yr.ni) / SP_PE[Number(f.d.slice(0, 4))] : null; }).filter(v => has(v) && v > 0.15 && v < 5);
+  const pts = (c.float || []).filter(f => f.d <= D && SP_PE[Number(f.d.slice(0, 4))]).map(f => { const yr = ys.find(y => y.end >= f.d && (Date.parse(y.end) - Date.parse(f.d)) / 864e5 <= 366); return yr && pos(yr.ni) ? (f.v / yr.ni) / SP_PE[Number(f.d.slice(0, 4))] : null; }).filter(v => has(v) && v > 0.15 && v < 5);
   const rel = pts.length >= 2 ? clamp(median(pts), 0.4, 3) : null;
   const gf = clamp(Math.pow((1 + g) / 1.07, 3), 0.7, 1.4);
   const parts = [[mkt, 40], ...(rel ? [[rel * mkt, 35]] : []), [mkt * gf, 25]];
   const mult = clamp(Math.exp(parts.reduce((s, [m, w]) => s + w * Math.log(m), 0) / parts.reduce((s, [, w]) => s + w, 0)), mkt * 0.5, mkt * 1.8);
   const h = (RF[Y] ?? 2.5) / 100 + erp / 100;
-  r.fair = niT > 0 ? niT * mult / Math.pow(1 + h, yrs) : 0;
+  r.fair = niT > 0 ? niT * mult / Math.pow(1 + h, yrs) : 0; r.mult = mult; r.relM = rel ? rel * mkt : null;
   r.valuePass = r.fair >= mcap;
   r.gap = r.fair > 0 ? mcap / r.fair - 1 : null;
   r.group = r.fails.length ? 'fail' : r.valuePass ? 'pass' : 'pricey';
