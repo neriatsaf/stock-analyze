@@ -1,0 +1,31 @@
+name: backtest-partial
+# בדיקה לאחור חלקית על המחירים שכבר נאספו בסבב קודם, בלי לגעת בסבב שרץ. שומרת רק סיכומים.
+on:
+  workflow_dispatch:
+    inputs:
+      cache: { description: 'מזהה הריצה שהמחירים שלה ישמשו', required: true }
+      erp: { description: 'פרמיות לבדיקה, מופרדות בפסיק', required: false, default: '10,5,15' }
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache/prices
+          key: tiingo-prices-v1-${{ github.event.inputs.cache }}
+          fail-on-cache-miss: true
+      - env:
+          BT_ERP: ${{ github.event.inputs.erp }}
+          BT_OUT: data/backtest/partial
+        run: node scripts/backtest.mjs
+      - run: |
+          git config user.name "backtest-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/backtest/partial
+          git diff --cached --quiet || (git commit -m "data: partial backtest results" && git pull --rebase -q && git push)
