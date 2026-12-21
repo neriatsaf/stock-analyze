@@ -409,7 +409,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.8.1', currency: '$' },
+  meta: { version: '0.8.2', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -458,6 +458,7 @@ const CONFIG = {
     { k: 'fcfTTM', l: 'תזרים חופשי בשנה האחרונה', u: 'מיליונים' },
     { k: 'sbcTTM', l: 'תגמול במניות בשנה האחרונה', u: 'מיליונים' },
     { k: 'fcfConv', l: 'תזרים חופשי מול רווח, לאורך השנים', u: '%' },
+    { k: 'ocfConv', l: 'תזרים מפעילות מול רווח, לאורך השנים', u: '%' },
     { k: 'marginAvg', l: 'שולי רווח ממוצעים בעבר', u: '%' },
     { k: 'histG', l: 'צמיחה בעבר ברווח למניה', u: '% לשנה' },
     { k: 'roic', l: 'תשואה על ההון המושקע, חציון שנים', u: '%' },
@@ -568,13 +569,13 @@ const LAYOUT = [
   { t: 'הכנסות ורווח בעבר', keys: ['revGrowth3y', 'profitYears', 'revTTM', 'revPeak', 'niPeak'] },
   { t: 'תחזית לשנים רחוקות', keys: ['niRest', 'ni4', 'ni5', 'rev2', 'dilution', 'eps1', 'eps2', 'eps3', 'eps4', 'eps5'] },
   { t: 'ענף, מכפיל וריבית', keys: ['industry', 'method', 'cyc', 'indGrowth', 'histRel', 'rf'] },
-  { t: 'תזרים, תשואה על ההון ומאזן', keys: ['fcfTTM', 'sbcTTM', 'fcfConv', 'marginAvg', 'histG', 'roic', 'roe', 'bvps', 'ffoPS', 'intCov', 'curRatio'] }
+  { t: 'תזרים, תשואה על ההון ומאזן', keys: ['fcfTTM', 'sbcTTM', 'fcfConv', 'ocfConv', 'marginAvg', 'histG', 'roic', 'roe', 'bvps', 'ffoPS', 'intCov', 'curRatio'] }
 ];
 
 /* ---------- בניית הטופס ---------- */
 $('ver').textContent = 'גרסה ' + CONFIG.meta.version;
 const FMAP = Object.fromEntries(CONFIG.fields.map(f => [f.k, f]));
-const NEG = /^(revGrowth|revGrowth3y|niTTM|niRest|ni\d|eps\d|dilution|fcfTTM|histG|roic|roe|marginAvg|fcfConv|bvps|ffoPS)$/;
+const NEG = /^(revGrowth|revGrowth3y|niTTM|niRest|ni\d|eps\d|dilution|fcfTTM|histG|roic|roe|marginAvg|fcfConv|ocfConv|bvps|ffoPS)$/;
 function fieldHTML(f) {
   const h = helpFor(f.k), unit = f.u ? ` <span class="small">(${esc(f.u.split('.')[0])})</span>` : '';
   const lab = `<div class="lab"><label for="f-${f.k}">${esc(f.l)}${unit}</label>${h ? `<button type="button" class="link" data-help="${f.k}" aria-expanded="false" aria-controls="h-${f.k}" aria-label="הסבר על ${esc(f.l)}">ⓘ</button>` : ''}</div>`;
@@ -908,7 +909,7 @@ function mergeEdgar(o, ed) {
   const debtOf = y => (has(y.ltd) ? y.ltd : (has(y.ltdNc) ? y.ltdNc : 0) + (has(y.ltdCur) ? y.ltdCur : 0)) + (has(y.std) ? y.std : 0);
   const cashOf = y => (has(y.cash) ? y.cash : 0) + (has(y.sti) ? y.sti : 0);
   o._mH = ys.filter(y => pos(y.rev) && has(y.ni)).map(y => y.ni / y.rev);
-  const fh = ys.slice(-5).map(y => ({ y: yOf(y), fcf: fcfOf(y), ni: y.ni })).filter(r => has(r.fcf) && has(r.ni));
+  const fh = ys.slice(-5).map(y => ({ y: yOf(y), fcf: fcfOf(y), ocf: has(y.ocf) ? y.ocf : null, ni: y.ni })).filter(r => has(r.fcf) && has(r.ni));
   if (fh.length >= 2 || !o._fcfH) o._fcfH = fh;
   const last = ys[ys.length - 1];
   if (!has(o.fcfTTM) && has(fcfOf(last))) o.fcfTTM = fcfOf(last);
@@ -945,6 +946,9 @@ function finishExtra(o, hist) {
   if (mH.length >= 3) o.marginAvg = r1(mH.reduce((s, v) => s + v, 0) / mH.length * 100);
   const fh = (o._fcfH || []).filter(r => has(r.fcf) && has(r.ni));
   if (fh.length >= 2) { const sn = fh.reduce((s, r) => s + r.ni, 0), sf = fh.reduce((s, r) => s + r.fcf, 0); if (sn > 0) o.fcfConv = Math.round(sf / sn * 100); }
+  // רווח שמגובה בתזרים מפעילות, בשלוש השנים האחרונות
+  const oh = (o._fcfH || []).filter(r => has(r.ocf) && has(r.ni)).sort((x, y) => (y.y || 0) - (x.y || 0)).slice(0, 3);
+  if (oh.length >= 2 && !has(o.ocfConv)) { const sn = oh.reduce((s, r) => s + r.ni, 0), so = oh.reduce((s, r) => s + r.ocf, 0); if (sn > 0) o.ocfConv = Math.round(so / sn * 100); }
   if (o._roicH && o._roicH.length >= 2) o.roic = r1(median(o._roicH) * 100);
   if (o._roeH && o._roeH.length >= 2) o.roe = r1(median(o._roeH) * 100);
   if (pos(o._eq) && pos(o.shares)) o.bvps = Math.round(o._eq / o.shares * 100) / 100;
@@ -1002,7 +1006,7 @@ async function fetchFMP(t, key) {
   const fcfOf = c => num(c.freeCashFlow) ?? (has(num(c.operatingCashFlow)) && has(num(c.capitalExpenditure)) ? num(c.operatingCashFlow) + num(c.capitalExpenditure) : null);
   if (cfs.length) {
     o.fcfTTM = M(fcfOf(cfs[0])); o.sbcTTM = M(cfs[0].stockBasedCompensation); o._dna = M(cfs[0].depreciationAndAmortization);
-    o._fcfH = cfs.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfOf(c)), ni: M(c.netIncome) }));
+    o._fcfH = cfs.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfOf(c)), ocf: M(c.operatingCashFlow), ni: M(c.netIncome) }));
   }
   if (Array.isArray(ra)) o._peH = ra.slice(0, 6).map(r => ({ y: fy(r), pe: num(r.priceToEarningsRatio ?? r.peRatio) }));
   o._eq = M(b.totalStockholdersEquity);
@@ -1089,7 +1093,7 @@ async function fetchAV(t, key, base) {
   // תזרים מהדוחות השנתיים, ותשואה על ההון, כיסוי ריבית ונזילות מהדוחות שכבר נמשכו
   const cfa = ((await softQ('CASH_FLOW')) || {}).annualReports || [];
   const fcfAV = c => has(num(c.operatingCashflow)) ? num(c.operatingCashflow) - (num(c.capitalExpenditures) || 0) : null;
-  if (cfa.length) { o.fcfTTM = M(fcfAV(cfa[0])); o._dna = M(cfa[0].depreciationDepletionAndAmortization); o._fcfH = cfa.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfAV(c)), ni: M(c.netIncome) })); }
+  if (cfa.length) { o.fcfTTM = M(fcfAV(cfa[0])); o._dna = M(cfa[0].depreciationDepletionAndAmortization); o._fcfH = cfa.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfAV(c)), ocf: M(c.operatingCashflow), ni: M(c.netIncome) })); }
   o._eq = M(b.totalShareholderEquity);
   if (pos(num((i[0] || {}).interestExpense)) && has(num((i[0] || {}).operatingIncome))) o.intCov = r1(num(i[0].operatingIncome) / num(i[0].interestExpense));
   if (pos(num(b.totalCurrentLiabilities)) && has(num(b.totalCurrentAssets))) o.curRatio = Math.round(num(b.totalCurrentAssets) / num(b.totalCurrentLiabilities) * 100) / 100;
@@ -1378,6 +1382,10 @@ const CHECKS = [
     run: c => { const d = c.d; if (!pos(d.price) || !has(d.cash) || !has(d.debt) || !pos(c.x.shares)) return NA; const nc = (d.cash - d.debt) / c.x.shares, v = (d.price - nc) / d.price * 100; return { v: v.toFixed(0) + '%', s: v <= T.floorPass ? 'pass' : v < T.floorBorder ? 'border' : 'fail' }; } },
   { id: 'fcfq', name: 'תזרים חופשי מול רווח', types: 'vg', heavy: 1, why: 'רווח שלא הופך לכסף בקופה יכול להעיד על רווח מנופח, או על השקעות כבדות שימשיכו.', thr: () => '80% מהרווח ומעלה, לאורך השנים. מ־50% גבולי',
     run: c => c.d.method === 'bank' ? SKIP('לא רלוונטי לבנק') : !has(c.d.fcfConv) ? NA : { v: c.d.fcfConv + '%', s: c.d.fcfConv >= 80 ? 'pass' : c.d.fcfConv >= 50 ? 'border' : 'fail' } },
+  { id: 'ocfq', name: 'רווח שמגובה בתזרים מפעילות', types: 'vg', heavy: 1, why: 'רווח שלא מגיע לקופה כמזומן, למשל כי הוא תקוע בלקוחות שעוד לא שילמו או במלאי, נוטה להתברר כרווח מנופח. בבדיקה לאחור זה הבחין ב־7 מתוך 9 שנים.', thr: () => 'תזרים מפעילות של 100% מהרווח ומעלה, בשלוש השנים האחרונות. מ־80% גבולי',
+    run: c => c.d.method === 'bank' ? SKIP('לא רלוונטי לבנק') : !has(c.d.ocfConv) ? NA : { v: c.d.ocfConv + '%', s: c.d.ocfConv >= 100 ? 'pass' : c.d.ocfConv >= 80 ? 'border' : 'fail' } },
+  { id: 'shares', name: 'רכישה עצמית או הנפקה', types: 'vg', heavy: 1, why: 'חברה שמקטינה את מספר המניות מגדילה את החלק של כל משקיע, וחברה שמנפיקה מניות מקטינה אותו. בבדיקה לאחור זה הבחין ב־8 מתוך 9 שנים.', thr: () => 'מספר המניות לא גדל. עד 2% בשנה גבולי',
+    run: c => !has(c.d.dilution) ? NA : { v: c.d.dilution <= 0 ? `קטן ב־${-c.d.dilution}% בשנה` : `גדל ב־${c.d.dilution}% בשנה`, s: c.d.dilution <= 0 ? 'pass' : c.d.dilution <= 2 ? 'border' : 'fail' } },
   { id: 'roic', name: 'תשואה על ההון המושקע', types: 'vg', why: 'חברה שמרוויחה הרבה על כל דולר שהיא משקיעה, שנה אחרי שנה, מחזיקה כנראה יתרון תחרותי אמיתי.', thr: () => '15% ומעלה, חציון השנים. מ־8% גבולי',
     run: c => c.d.method !== 'pe' ? SKIP('נמדד לפי ההון העצמי') : !has(c.d.roic) ? NA : { v: c.d.roic + '%', s: c.d.roic >= 15 ? 'pass' : c.d.roic >= 8 ? 'border' : 'fail' } },
   { id: 'roe', name: 'תשואה על ההון העצמי', types: 'vg', when: c => c.d.method === 'bank', why: 'בבנק ובחברת ביטוח זה המדד המרכזי לרווחיות.', thr: () => '12% ומעלה, חציון השנים. מ־8% גבולי',
@@ -1388,8 +1396,8 @@ const CHECKS = [
     run: c => c.d.method !== 'pe' ? SKIP('לא רלוונטי לענף הזה') : !has(c.d.curRatio) ? NA : { v: 'פי ' + c.d.curRatio, s: c.d.curRatio >= 1.2 ? 'pass' : c.d.curRatio >= 0.9 ? 'border' : 'fail' } },
   { id: 'dcfgap', name: 'שתי שיטות השווי', types: 'vg', why: 'שווי לפי תזרים מזומנים בודק את השווי לפי מכפיל מכיוון אחר. פער גדול הוא סימן לבדוק את ההנחות.', thr: () => `פער של עד ${T.dcfGap}%`,
     run: c => { const v = c.val; if (v.method !== 'pe') return SKIP('שיטה אחרת לענף הזה'); if (v.dcf && v.dcf.neg) return { v: 'תזרים שלילי אחרי תגמול במניות', s: 'border' }; if (!v.dcf || !pos(v.fair)) return NA; const g = v.dcf.v / v.fair - 1; return { v: `${money(v.dcf.v)} מול ${money(v.fair)}`, s: Math.abs(g) <= T.dcfGap / 100 ? 'pass' : 'border' }; } },
-  { id: 'ret', name: 'תשואה צפויה מול הנדרש', types: 'vgs', must: 1, why: 'זו השאלה המרכזית: האם המחיר היום מתגמל מספיק על הסיכון.', thr: c => `${pct(c.val.h, 0)} לשנה. עד ${T.watch}% מעל השווי ההוגן: מעקב`,
-    run: c => { const v = c.val; if (v.noProfit) return { v: `אין רווח צפוי ב־${fyL(v.year || 2)}`, s: 'fail' }; if (v.annual == null) return NA; return { v: `${pct(v.annual)} לשנה`, s: v.pass ? 'pass' : v.gap != null && v.gap <= T.watch / 100 ? 'border' : 'fail' }; } }
+  { id: 'ret', name: 'תשואה צפויה מול הנדרש', types: 'vgs', ctx: 1, why: 'האם המחיר היום מתגמל מספיק על הסיכון, לפי השווי ההוגן. בבדיקה לאחור על 2015 עד 2023, מחיר מול שווי הוגן לא ניבא תשואה בעקביות, ולכן זה מוצג כהקשר ולא קובע את המסקנה.', thr: c => `${pct(c.val.h, 0)} לשנה. עד ${T.watch}% מעל השווי ההוגן: מעקב`,
+    run: c => { const v = c.val; if (v.noProfit) return { v: `אין רווח צפוי ב־${fyL(v.year || 2)}`, s: 'fail', noProfit: 1 }; if (v.annual == null) return NA; return { v: `${pct(v.annual)} לשנה`, s: v.pass ? 'pass' : v.gap != null && v.gap <= T.watch / 100 ? 'border' : 'fail' }; } }
 ];
 
 function analyze(d, q, S) {
@@ -1406,7 +1414,7 @@ function analyze(d, q, S) {
   for (const k of CHECKS) {
     if (!k.types.includes(tc) || (k.when && !k.when(c))) continue;
     let r; try { r = k.run(c); } catch (e) { r = NA; }
-    res.rows.push({ id: k.id, name: k.name, v: r.v, s: r.s, must: !!k.must, red: !!k.red, bonus: !!k.bonus, info: !!k.info, heavy: !!k.heavy, warn: !!k.warn, thr: k.thr(c), why: k.why });
+    res.rows.push({ id: k.id, name: k.name, v: r.v, s: r.s, must: !!k.must || (k.ctx && r.noProfit), red: !!k.red, bonus: !!k.bonus, info: !!k.info, heavy: !!k.heavy, warn: !!k.warn, ctx: !!k.ctx && !r.noProfit, thr: k.thr(c), why: k.why });
   }
   for (const qq of CONFIG.questions) {
     if (qq.prem || !qq.types.includes(tc)) continue;
@@ -1420,34 +1428,34 @@ function analyze(d, q, S) {
   const isQ = new Set(res.qrows);
   for (const r of all) {
     if (S.ignoreUnk && isQ.has(r) && r.s === 'na' && (r.must || r.red)) { const w = r.must ? CONFIG.weights.must : CONFIG.weights.normal; max += w; got += w * (r.light ? 0.75 : 0.5); continue; }
-    if (r.info || r.warn || r.s === 'na' || r.s === 'skip') continue;
+    if (r.info || r.warn || r.ctx || r.s === 'na' || r.s === 'skip') continue;
     const w = r.must ? CONFIG.weights.must : r.heavy ? CONFIG.weights.heavy : r.bonus ? CONFIG.weights.bonus : CONFIG.weights.normal;
     max += w; got += w * (r.s === 'pass' ? 1 : r.s === 'border' ? 0.5 : 0);
   }
   res.score = max ? Math.round(got / max * 100) : null;
   const why = [];
   const mustFail = all.filter(r => r.must && r.s === 'fail');
-  const otherFail = all.filter(r => !r.must && !r.warn && r.s === 'fail');
+  const otherFail = all.filter(r => !r.must && !r.warn && !r.ctx && r.s === 'fail');
   const warnFail = all.filter(r => r.warn && r.s === 'fail');
   const open = all.filter(r => (r.must || r.red) && r.s === 'na' && !(S.ignoreUnk && res.qrows.includes(r)));
   res.unasked = S.ignoreUnk ? res.qrows.filter(r => r.s === 'na' && !r.bonus).length : 0;
   const retRow = res.rows.find(r => r.id === 'ret');
   if (mustFail.length) {
     res.verdict = { v: 'לא עומדת בכללים', c: 'v-out' };
-    const onlyPrice = mustFail.length === 1 && mustFail[0] === retRow && !val.noProfit;
-    res.lead = onlyPrice ? 'העסק עבר את הבדיקות, אבל המחיר גבוה ביחס לשווי שמחושב לפי הכללים.' : 'החברה נכשלה בבדיקה חיונית.';
+    res.lead = 'החברה נכשלה בבדיקה חיונית.';
     mustFail.forEach(r => why.push(concern(r)));
   } else if (otherFail.length || open.length) {
     res.verdict = { v: 'דורשת בדיקה', c: 'v-deep' };
     res.lead = 'החברה לא נכשלה בבדיקה חיונית, אבל יש סימני שאלה שכדאי לבדוק.';
     otherFail.forEach(r => why.push(`סימן אזהרה: ${concern(r)}`));
     if (open.length) why.push(`כדאי לבדוק (${open.length}): ${open.slice(0, 3).map(toCheck).join('; ')}${open.length > 3 ? `, ועוד ${open.length - 3} בטבלת הבדיקות` : ''}`);
-  } else if (retRow && retRow.s === 'border') {
-    res.verdict = { v: 'גבולית', c: 'v-watch' };
-    res.lead = `העסק עבר את הבדיקות, אבל המחיר מעט מעל השווי ההוגן לפי הכללים, ${money(val.fair)}.`;
   } else {
     res.verdict = { v: 'עומדת בכללים', c: 'v-buy' };
-    res.lead = 'העסק עבר את הבדיקות, והתשואה הצפויה לפי הכללים גבוהה מהנדרשת לרמת הסיכון.';
+    // המחיר מול השווי ההוגן מוצג כהקשר בלבד: בבדיקה לאחור הוא לא ניבא תשואה בעקביות
+    const ctx = !retRow || !pos(val.fair) || retRow.s === 'na' ? '' : retRow.s === 'pass'
+      ? ` גם המחיר נמוך מהשווי ההוגן לפי החישוב, ${money(val.fair)}.`
+      : ` המחיר מעל השווי ההוגן לפי החישוב, ${money(val.fair)}. זה מוצג כהקשר בלבד, כי בבדיקה לאחור מחיר מול שווי הוגן לא ניבא תשואה בעקביות.`;
+    res.lead = 'העסק עבר את הבדיקות.' + ctx;
   }
   // שאלות חשובות שלא נענו: המסקנה לא עולה על מעקב
   res.unknownKey = S.ignoreUnk ? res.qrows.filter(r => (r.must || r.red) && (r.s === 'na' || r.lowc) && !r.light).length : 0;
@@ -1460,7 +1468,7 @@ function analyze(d, q, S) {
   warnFail.forEach(r => why.push(`לתשומת לב: ${concern(r)}`));
   res.why = why;
   res.strengths = all.filter(r => r.s === 'pass' && !r.info).sort((a, b) => (b.must - a.must)).slice(0, 6);
-  res.risks = all.filter(r => r.s === 'border' || (r.s === 'fail' && !r.must && !r.red));
+  res.risks = all.filter(r => !r.ctx && (r.s === 'border' || (r.s === 'fail' && !r.must && !r.red)));
   res.reds = all.filter(r => r.s === 'fail' && (r.must || r.red));
   return res;
 }
@@ -1696,7 +1704,7 @@ function render(res, other) {
     v.scen ? `תרחישים: רע ${money(v.scen.bear)} (תחזיות נמוכות ב־${T.haircut}% והמכפיל הנמוך מבין החישובים), רגיל ${money(v.scen.base)}, טוב ${money(v.scen.bull)} (תחזיות גבוהות ב־${T.bull}% והמכפיל הגבוה)` : null,
     v.dcf && !v.dcf.neg ? `שווי לפי תזרים מזומנים: <b>${money(v.dcf.v)}</b>. תזרים חופשי ${mil(v.dcf.f0 + v.dcf.sbc)}${v.dcf.sbc ? ` פחות תגמול במניות ${mil(v.dcf.sbc)}` : ''}, צומח לפי תחזית הרווח ואז דועך ל־${T.termG}% בשנה, מהוון ב־${pct(v.dcf.r)}${d.country === 'other' ? ` (כולל ${T.ctryPrem}% לחברה זרה)` : ''}. ${pct(v.dcf.pvShare, 0)} מהשווי מעשר השנים הקרובות` : null
   ].filter(Boolean);
-  const row = r => `<tr><td>${esc(r.name)}<div class="ex">${esc(r.why || '')}${r.must ? ' · חובה' : r.red ? ' · כישלון הוא סימן אזהרה' : r.heavy ? ' · משקל גבוה בציון' : r.warn ? ' · לתשומת לב בלבד, לא משפיע על הציון' : ''}</div></td><td>${N(r.v)}</td><td>${B(r.thr || '')}</td><td class="st s-${r.s}">${r.bonus && r.s === 'na' ? 'זכות' : ST[r.s]}</td></tr>`;
+  const row = r => `<tr><td>${esc(r.name)}<div class="ex">${esc(r.why || '')}${r.must ? ' · חובה' : r.red ? ' · כישלון הוא סימן אזהרה' : r.heavy ? ' · משקל גבוה בציון' : r.warn ? ' · לתשומת לב בלבד, לא משפיע על הציון' : r.ctx ? ' · הקשר בלבד, לא משפיע על המסקנה' : ''}</div></td><td>${N(r.v)}</td><td>${B(r.thr || '')}</td><td class="st s-${r.s}">${r.bonus && r.s === 'na' ? 'זכות' : ST[r.s]}</td></tr>`;
   const notes = [];
   for (const w of SANITY) notes.push(`בדיקת סבירות: ${w}`);
   if (res.lowc) notes.push(`${res.lowc} תשובות על העסק נענו בביטחון נמוך. הן נספרות בציון כחצי, ולא מאשרות בדיקה חיונית.`);
@@ -2362,7 +2370,7 @@ const fyCut = () => new Date(Date.now() + 91 * DAY).toISOString().slice(0, 10);
 function numbersPrompt(q) {
   return `The user typed ${JSON.stringify(q)} to name a publicly traded company (a company name in any language, or a ticker). Identify the company and its main listing; if several match, pick the largest listed one. Search the web for current figures from reliable financial sources (company filings, exchanges, major financial data sites). Today is ${today()}.
 Return ONLY a JSON object, no prose:
-{"ticker":"<main ticker>","name":"<company name in English>","sector":"<its GICS sector as one of: it, comm, health, financials, discretionary, staples, industrials, energy, utilities, realestate, materials>","sectorName":"<its GICS sector in English>","sectorPE":{"value":<forward 12-month P/E of that sector in the S&P 500>,"source":"<https URL>","period":"<date>"},"history":[{"year":<fiscal year>,"fiscalYearEnd":"<YYYY-MM-DD>","revenue":<USD millions>,"netIncome":<USD millions>,"freeCashFlow":<USD millions>,"operatingIncome":<USD millions>,"equity":<shareholders equity at year end, USD millions>,"dilutedEps":<USD>,"pe":<P/E ratio at fiscal year end, trailing>}],"fields":{"<key>":{"value":<number, or text where stated>,"period":"<date or fiscal period>","source":"<https URL of the page it came from>"}},"notes":"<one short sentence in Hebrew on anything uncertain, or empty>"}
+{"ticker":"<main ticker>","name":"<company name in English>","sector":"<its GICS sector as one of: it, comm, health, financials, discretionary, staples, industrials, energy, utilities, realestate, materials>","sectorName":"<its GICS sector in English>","sectorPE":{"value":<forward 12-month P/E of that sector in the S&P 500>,"source":"<https URL>","period":"<date>"},"history":[{"year":<fiscal year>,"fiscalYearEnd":"<YYYY-MM-DD>","revenue":<USD millions>,"netIncome":<USD millions>,"freeCashFlow":<USD millions>,"operatingCashFlow":<USD millions>,"operatingIncome":<USD millions>,"equity":<shareholders equity at year end, USD millions>,"dilutedEps":<USD>,"pe":<P/E ratio at fiscal year end, trailing>}],"fields":{"<key>":{"value":<number, or text where stated>,"period":"<date or fiscal period>","source":"<https URL of the page it came from>"}},"notes":"<one short sentence in Hebrew on anything uncertain, or empty>"}
 history: the last 5 completed fiscal years, oldest first; leave out any item you did not find.
 industry: also add "industry":"<the one best match from this list: ${INDUSTRIES.map(r => r.k).join('; ')}>", "depreciation":<depreciation and amortization, last fiscal year, USD millions> and "treasury10y":{"value":<current US 10-year Treasury yield, percent>,"date":"<date>","source":"<https URL>"}.
 fy1End: also add "fy1End":"<YYYY-MM-DD>", the end date of FY1, the company's first fiscal year that ends after ${fyCut()}. Every forecast below is by the company's own fiscal years, counted from FY1.
@@ -2437,10 +2445,10 @@ async function goClaude(q0) {
   const irC = indFind(typeof out.industry === 'string' ? out.industry : ''), imC = irC && indMult(irC);
   if (imC) { data.sectorMult = imC.m; data.industry = irC.he; data.cyc = irC.cyc ? 'yes' : 'no'; data.indGrowth = irC.g; }
   data.method = irC ? methodOf(irC) : 'pe';
-  const hx = (Array.isArray(out.history) ? out.history : []).map(h => ({ y: effY(h && h.fiscalYearEnd, parseInt(h && h.year, 10)), fcf: num(h && h.freeCashFlow), ni: num(h && h.netIncome), op: num(h && h.operatingIncome), eq: num(h && h.equity), eps: num(h && h.dilutedEps), pe: num(h && h.pe) })).filter(h => h.y > 1990);
+  const hx = (Array.isArray(out.history) ? out.history : []).map(h => ({ y: effY(h && h.fiscalYearEnd, parseInt(h && h.year, 10)), fcf: num(h && h.freeCashFlow), ocf: num(h && h.operatingCashFlow), ni: num(h && h.netIncome), op: num(h && h.operatingIncome), eq: num(h && h.equity), eps: num(h && h.dilutedEps), pe: num(h && h.pe) })).filter(h => h.y > 1990);
   const kx = fxNote && cv0 ? cv0.rate : 1;
   if (hx.length) {
-    data._fcfH = hx.map(h => ({ y: h.y, fcf: h.fcf, ni: h.ni }));
+    data._fcfH = hx.map(h => ({ y: h.y, fcf: h.fcf, ocf: h.ocf, ni: h.ni }));
     data._roeH = hx.map(h => pos(h.eq) && has(h.ni) ? h.ni / h.eq : null).filter(has);
     data._epsH = hx.filter(h => has(h.eps)).map(h => ({ y: h.y, eps: h.eps }));
     data._peH = hx.filter(h => pos(h.pe)).map(h => ({ y: h.y, pe: h.pe }));

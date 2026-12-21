@@ -13,12 +13,13 @@ function co(o = {}) {
   const rows = [inc(2025, 10000, 1500, sh, 2000, 100, 1.5), inc(2024, 9000, 1300, sh, 1800, 100, 1.3), inc(2023, 8200, 1150, sh, 1600, 100, 1.15), inc(2022, 7500, 1000, sh, 1450, 100, 1.0), inc(2021, 7000, 900, sh, 1300, 100, 0.9)];
   if (o.margins) rows.forEach((r, i) => { r.netIncome = r.revenue * [0.2, 0.1, 0.1, 0.1, 0.1][i]; });
   if (o.ie) rows.forEach(r => { r.interestExpense = o.ie * M; });
+  if (o.shGrow) rows.forEach((r, i) => { r.weightedAverageShsOutDil = sh * M * Math.pow(1 + o.shGrow, -i); });
   return {
     'search-symbol': [{ symbol: o.t || 'TEST', name: 'Test Co', exchange: 'NASDAQ', currency: 'USD' }], 'search-name': [],
     profile: [{ companyName: o.name || 'Test Co', price, marketCap: sh * M * price, country: 'US', sector: o.sector || 'Technology', industry: o.industry || 'Software - Application' }],
     'income-statement': rows,
     'balance-sheet-statement': [0, 1, 2, 3, 4].map(i => ({ totalStockholdersEquity: (o.eq || 8000) * M, totalDebt: 2000 * M, cashAndShortTermInvestments: 3000 * M, totalCurrentAssets: 6000 * M, totalCurrentLiabilities: 4000 * M })),
-    'cash-flow-statement': rows.map(r => ({ date: r.date, freeCashFlow: r.netIncome * (o.fcfK ?? 1.1), netIncome: r.netIncome, stockBasedCompensation: (o.sbc ?? 0) * M, depreciationAndAmortization: (o.dna ?? 300) * M })),
+    'cash-flow-statement': rows.map(r => ({ date: r.date, freeCashFlow: r.netIncome * (o.fcfK ?? 1.1), operatingCashFlow: r.netIncome * (o.ocfK ?? 1.3), netIncome: r.netIncome, stockBasedCompensation: (o.sbc ?? 0) * M, depreciationAndAmortization: (o.dna ?? 300) * M })),
     ratios: o.noRatios ? [] : [2025, 2024, 2023, 2022].map(y => ({ date: `${y}-12-31`, priceToEarningsRatio: o.pe || 30 })),
     'analyst-estimates': [{ date: '2026-12-31', netIncomeAvg: 1700 * M, revenueAvg: 11000 * M, epsAvg: 1.7 }, { date: '2027-12-31', netIncomeAvg: 1900 * M, revenueAvg: 12000 * M, epsAvg: 1.9 }, { date: '2028-12-31', netIncomeAvg: 2100 * M, revenueAvg: 13000 * M, epsAvg: 2.1 }, { date: '2029-12-31', netIncomeAvg: 2300 * M, revenueAvg: 14000 * M, epsAvg: 2.3 }],
     'treasury-rates': o.noRate ? [] : [{ date: '2026-12-18', year10: 4.5 }]
@@ -91,6 +92,12 @@ async function run(f, q, edgar) {
   const ic = await run(co({ ie: 1000 }));
   ok(ic.rows.some(r => /^כיסוי ריבית.*לתשומת לב בלבד.*פי 2.*נכשל/.test(r)) && ic.verdict === a.verdict, 'low interest coverage is a warning only', [ic.verdict, a.verdict, ic.rows.find(r => /^כיסוי ריבית/.test(r))]);
   ok(a.rows.some(r => /^נזילות לשנה הקרובה.*משקל גבוה בציון/.test(r)) && a.rows.some(r => /^תזרים חופשי מול רווח.*משקל גבוה בציון/.test(r)), 'liquidity and cash flow carry more weight', a.rows.filter(r => /^(נזילות|תזרים חופשי)/.test(r)).map(r => r.slice(0, 120)));
+  // גרסה 0.8.2: רווח שמגובה בתזרים, רכישה עצמית או הנפקה, ושווי הוגן כהקשר
+  ok(a.rows.some(r => /^רווח שמגובה בתזרים מפעילות.*130%.*עובר/.test(r)) && a.rows.some(r => /^רכישה עצמית או הנפקה.*קטן ב־0%|^רכישה עצמית או הנפקה.*עובר/.test(r)), 'cash-backed profit and share count checks', a.rows.filter(r => /^(רווח שמגובה|רכישה עצמית)/.test(r)).map(r => r.slice(0, 160)));
+  const wk = await run(co({ ocfK: 0.6, shGrow: 0.05 }));
+  ok(wk.rows.some(r => /^רווח שמגובה בתזרים מפעילות.*60%.*נכשל/.test(r)) && wk.rows.some(r => /^רכישה עצמית או הנפקה.*גדל ב־5%.*נכשל/.test(r)) && wk.verdict !== 'עומדת בכללים', 'weak cash backing and share issuance fail', [wk.verdict, wk.rows.filter(r => /^(רווח שמגובה|רכישה עצמית)/.test(r)).map(r => r.slice(0, 160))]);
+  const ex = await run(co({ price: 900 }));
+  ok(ex.rows.some(r => /^תשואה צפויה מול הנדרש.*הקשר בלבד/.test(r)) && ex.verdict === a.verdict, 'an expensive price is context, not the verdict', [ex.verdict, a.verdict, ex.lead]);
   console.log(`v08 tests: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
