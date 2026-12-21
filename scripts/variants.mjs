@@ -119,7 +119,7 @@ for (const t of list) {
     s.blendQual = has(gapQ) ? -gapQ : null; s.blend5 = r5 && has(r5.gap) ? -r5.gap : null;
     s._qual = qual ? 1 : 0; s._exp5 = r5 && has(r5.gap) ? (r5.gap > 0 ? 1 : 0) : null; s._expQ = has(gapQ) ? (gapQ > 0 ? 1 : 0) : null;
     const ex = n => { const a = ret(p, Y, n), b = ret(spy, Y, n); return has(a) && has(b) ? a - b : null; };
-    rows.push({ Y, ok: !r.fails.length, s, e1: ex(1), e3: ex(3), e5: ex(5) });
+    rows.push({ Y, ok: !r.fails.length, s, e1: ex(1), e3: ex(3), e5: ex(5), gap5: r5 && has(r5.gap) ? r5.gap : null });
   }
 }
 // איכות וזול: ממוצע הדירוג של תשואת התזרים ושל התשואה על ההון, בתוך כל שנה
@@ -172,9 +172,17 @@ out.quality = { note: 'quality = ROIC >= 20%, FCF >= 80% of profit, share count 
 const grp = { qualExp: r => r.s._qual === 1 && r.s._exp5 === 1, qualCheap: r => r.s._qual === 1 && r.s._exp5 === 0, otherExp: r => r.s._qual === 0 && r.s._exp5 === 1, otherCheap: r => r.s._qual === 0 && r.s._exp5 === 0, qualExpAfterPremium: r => r.s._qual === 1 && r.s._expQ === 1, qualCheapAfterPremium: r => r.s._qual === 1 && r.s._expQ === 0 };
 for (const [g, f] of Object.entries(grp)) { const s = rows.filter(f); out.quality.groups[g] = { n: s.length, e1: md(s.map(r => r.e1).filter(has)), e3: md(s.map(r => r.e3).filter(has)), e5: md(s.map(r => r.e5).filter(has)), beat3: s.filter(r => has(r.e3)).length ? Math.round(s.filter(r => has(r.e3) && r.e3 > 0).length / s.filter(r => has(r.e3)).length * 100) : null }; }
 for (const Y of YEARS) { const a = rows.filter(r => r.Y === Y && grp.qualExp(r) && has(r.e3)).map(r => r.e3), b = rows.filter(r => r.Y === Y && grp.otherExp(r) && has(r.e3)).map(r => r.e3); if (a.length >= 5 && b.length >= 5) out.quality.yearsQualExpMinusOtherExp[Y] = Math.round((median(a) - median(b)) * 1000) / 10; }
+// מרווח ביטחון: מניות שעברו את הבדיקות ונסחרות לפחות m מתחת לשווי ההוגן (ריבית ועוד 5), מול כל מי שעברו באותה שנה
+out.mos = {};
+for (const m of [0, 0.1, 0.2, 0.3, 0.5]) {
+  const byY = {}; let n = 0;
+  for (const Y of YEARS) { const ok = rows.filter(r => r.Y === Y && r.ok && has(r.e3) && has(r.gap5)); const a = ok.filter(r => r.gap5 <= -m).map(r => r.e3); n += a.length; if (a.length >= 5 && ok.length >= 10) byY[Y] = Math.round((median(a) - median(ok.map(r => r.e3))) * 1000) / 10; }
+  const v = Object.values(byY); out.mos['m' + m * 100] = { n, vsPassers3: byY, mean: v.length ? Math.round(v.reduce((x, y) => x + y, 0) / v.length * 10) / 10 : null, pos: v.filter(x => x > 0).length, years: v.length };
+}
 fs.mkdirSync(OUT, { recursive: true });
 fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(out, null, 1));
 console.log('quality', JSON.stringify(out.quality));
 console.log('execGroups', JSON.stringify(out.execGroups));
+console.log('mos', JSON.stringify(out.mos));
 for (const fg of FLAGS) console.log(fg.padEnd(18), JSON.stringify(out.flags[fg]));
 for (const set of Object.keys(out.sets)) { console.log('==', set); for (const v of VARS) { const R = out.sets[set][v]; console.log(v.padEnd(10), 'Q1..Q5 3y', R.q.e3.map(q => q.med).join(' / '), '| IC3', R.ic.e3, '| IC1', R.ic.e1, '| Q1-Q5 by year', JSON.stringify(R.years)); } }
