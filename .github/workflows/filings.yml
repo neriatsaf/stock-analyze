@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       cache: { description: 'מזהה הריצה שרשימת החברות שלה תשמש', required: true }
+      force: { description: 'למדוד מחדש חברות שנמדדו בגרסה קודמת', required: false, default: '' }
 permissions:
   contents: write
   actions: write
@@ -28,6 +29,7 @@ jobs:
         env:
           SEC_UA: ${{ secrets.SEC_UA }}
           FL_MINUTES: '280'
+          FL_FORCE: ${{ github.event.inputs.force }}
         run: node scripts/filings.mjs
       - if: always()
         run: |
@@ -38,4 +40,4 @@ jobs:
       - if: steps.fl.outputs.done == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/filings.yml/dispatches" -f ref=main -f "inputs[cache]=${{ github.event.inputs.cache }}"
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/filings.yml/dispatches" -f ref=main -f "inputs[cache]=${{ github.event.inputs.cache }}" -f "inputs[force]=${{ github.event.inputs.force }}"

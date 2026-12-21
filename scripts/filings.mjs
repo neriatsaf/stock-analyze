@@ -44,8 +44,10 @@ function measure(text) {
   const t = text;
   const cust = (t.match(/(accounted|represented|comprised)\s+for\s+(approximately\s+)?\d{2}(\.\d+)?\s*%\s+of\s+(our\s+|the\s+company's\s+|total\s+|net\s+|consolidated\s+){0,3}(revenue|revenues|net\s+sales|sales)/gi) || []).length
     + (t.match(/\d{2}(\.\d+)?\s*%\s+of\s+(our\s+|total\s+|net\s+|consolidated\s+){0,3}(revenue|revenues|net\s+sales|sales)\s+(was|were)\s+(derived\s+)?from\s+(one|two|three|a\s+single|our\s+largest)/gi) || []).length;
-  const weak = /material\s+weakness(es)?\s+in\s+(our\s+|the\s+company's\s+)?internal\s+control/i.test(t) && !/no\s+material\s+weakness/i.test(t) ? 1 : 0;
-  const gc = /substantial\s+doubt\s+(about|regarding|as\s+to)\s+(our|the\s+company's|its)\s+ability\s+to\s+continue\s+as\s+a\s+going\s+concern/i.test(t) ? 1 : 0;
+  // רק כשההנהלה קובעת שהבקרה לא הייתה אפקטיבית, ולא ניסוח של "אם נמצא חולשה"
+  const weak = /internal\s+control\s+over\s+financial\s+reporting\s+(was|were)\s+not\s+effective|disclosure\s+controls\s+and\s+procedures\s+(were|was)\s+not\s+effective/i.test(t) ? 1 : 0;
+  // רק קביעה שיש ספק ממשי, ולא "עלול לעורר ספק"
+  const gc = /(there\s+is|there\s+exists|these\s+(conditions|factors|matters)(\s+\w+){0,3}\s+raise)\s+substantial\s+doubt\s+(about|regarding|as\s+to)\s+(our|the\s+company's|its)\s+ability\s+to\s+continue\s+as\s+a\s+going\s+concern/i.test(t) ? 1 : 0;
   return { cust, weak, gc };
 }
 
@@ -67,7 +69,7 @@ async function main() {
   for (const t of tickers) {
     if (Date.now() - start > BUDGET) break;
     const of = path.join(OUT, t + '.json');
-    if (fs.existsSync(of)) { skipped++; continue; }
+    if (fs.existsSync(of) && !(process.env.FL_FORCE && !(JSON.parse(fs.readFileSync(of, 'utf8')).v >= 2))) { skipped++; continue; }
     const ef = path.join('data/edgar', t + '.json'); if (!fs.existsSync(ef)) continue;
     const cik = JSON.parse(fs.readFileSync(ef, 'utf8')).cik;
     const fl = await filingsOf(cik);
@@ -88,7 +90,7 @@ async function main() {
       Object.assign(row, { filed: f.date, cust: m.cust, weak: m.weak, gc: m.gc, riskLen: rs.length, riskSim: wv && prev ? Math.round(cosine(wv, prev) * 1000) / 1000 : null });
       if (wv) prev = wv;
     }
-    fs.writeFileSync(of, JSON.stringify({ t, cik, years }));
+    fs.writeFileSync(of, JSON.stringify({ v: 2, t, cik, years }));
     done++;
     if (done % 25 === 0) console.log(`done ${done}, ${Math.round((Date.now() - start) / 60000)} min`);
   }
