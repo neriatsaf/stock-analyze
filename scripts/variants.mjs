@@ -66,7 +66,14 @@ function scores(c, Y, r, p) {
   let dcf = null;
   if (pos(fAvg)) { let v = 0, f = fAvg, gg = clamp(g, 0, 0.15); for (let i = 1; i <= 10; i++) { const gi = gg + (0.025 - gg) * (i - 1) / 9; f *= 1 + gi; v += f / Math.pow(1 + h, i); } v += f * 1.025 / (h - 0.025) / Math.pow(1 + h, 10); dcf = v; }
   const net = ((has(L.ltd) ? L.ltd : (L.ltdNc || 0) + (L.ltdCur || 0)) + (L.std || 0)) - (L.cash || 0) - (L.sti || 0);
+  // שווי לפי תזרים כמו באתר: תזרים חופשי אחרון אחרי תגמול במניות, צמיחה לפי העבר בשנתיים הראשונות (במקום תחזית),
+  // דועכת עד הצמיחה ארוכת הטווח בשנה העשירית, היוון בריבית ועוד 5, ומוסיפים רק מזומן. בודקים 2.5%, 3% ו־4%
+  const dcfT = gT => { const f0 = fcf(L), rr = (RF[Y] ?? 2.5) / 100 + 0.05; if (!pos(f0) || rr <= gT + 0.01) return null;
+    let pv = 0, v = f0, gg = clamp(g, -0.1, 0.4);
+    for (let t = 1; t <= 10; t++) { const gi = t <= 2 ? gg : gg + (gT - gg) * Math.min(1, t / 10); v *= 1 + gi; pv += v / Math.pow(1 + rr, t); }
+    return (pv + v * (1 + gT) / (rr - gT) / Math.pow(1 + rr, 10) + (L.cash || 0) + (L.sti || 0)) / mcap; };
   return {
+    dcfT25: dcfT(0.025), dcfT3: dcfT(0.03), dcfT4: dcfT(0.04),
     blend: has(r.gap) ? -r.gap : null,                                   // השיטה של המנתח היום
     market: pos(L.ni) ? L.ni * Math.pow(1 + g, yrs) * mkt / Math.pow(1 + h, 2) / mcap : null, // מכפיל המדד בלבד (רווח בעוד שנתיים, מהוון שנתיים)
     ownHist: pos(rel) && pos(relNow) ? rel / relNow : null,                 // המכפיל מול הממוצע של החברה עצמה
@@ -119,7 +126,7 @@ for (const t of list) {
     s.blendQual = has(gapQ) ? -gapQ : null; s.blend5 = r5 && has(r5.gap) ? -r5.gap : null;
     s._qual = qual ? 1 : 0; s._exp5 = r5 && has(r5.gap) ? (r5.gap > 0 ? 1 : 0) : null; s._expQ = has(gapQ) ? (gapQ > 0 ? 1 : 0) : null;
     const ex = n => { const a = ret(p, Y, n), b = ret(spy, Y, n); return has(a) && has(b) ? a - b : null; };
-    rows.push({ Y, ok: !r.fails.length, s, e1: ex(1), e3: ex(3), e5: ex(5), gap5: r5 && has(r5.gap) ? r5.gap : null });
+    rows.push({ Y, ok: !r.fails.length, fails: r.fails, mcap: r.mcap, fair5: r5 && pos(r5.fair) ? r5.fair : null, riskChg: r.riskChg, s, e1: ex(1), e3: ex(3), e5: ex(5), gap5: r5 && has(r5.gap) ? r5.gap : null });
   }
 }
 // איכות וזול: ממוצע הדירוג של תשואת התזרים ושל התשואה על ההון, בתוך כל שנה
@@ -128,7 +135,7 @@ for (const Y of YEARS) {
   const rank = k => { const s = [...ys].sort((a, b) => a.s[k] - b.s[k]); s.forEach((r, i) => { r['_r' + k] = i / s.length; }); };
   rank('_fy'); rank('_roic'); ys.forEach(r => { r.s.qualVal = (r._r_fy + r._r_roic) / 2; });
 }
-const VARS = ['blend', 'blend5', 'blendQual', 'market', 'ownHist', 'earnYield', 'fcfYield', 'evFcf', 'expRet', 'dcf', 'qualVal', 'momentum', 'lowVol', 'buyback', 'accruals', 'revGrowth', 'marginUp', 'stable', 'opProf', 'grossProf', 'lowSbc', 'noBigCustomer', 'riskSame', 'riskShort', 'fewExecChanges', 'insiderNet'];
+const VARS = ['blend', 'blend5', 'blendQual', 'market', 'ownHist', 'earnYield', 'fcfYield', 'evFcf', 'expRet', 'dcf', 'dcfT25', 'dcfT3', 'dcfT4', 'qualVal', 'momentum', 'lowVol', 'buyback', 'accruals', 'revGrowth', 'marginUp', 'stable', 'opProf', 'grossProf', 'lowSbc', 'noBigCustomer', 'riskSame', 'riskShort', 'fewExecChanges', 'insiderNet'];
 const FLAGS = ['flagCustomer', 'flagWeakControl', 'flagGoingConcern', 'flagExecChange', 'flagInsiderBuy'];
 const out = { upd: new Date().toISOString(), rows: rows.length, note: 'excess return over SPY; Q1 = cheapest fifth each year', sets: {} };
 for (const set of ['all', 'passedChecks']) {
@@ -179,6 +186,40 @@ for (const m of [0, 0.1, 0.2, 0.3, 0.5]) {
   for (const Y of YEARS) { const ok = rows.filter(r => r.Y === Y && r.ok && has(r.e3) && has(r.gap5)); const a = ok.filter(r => r.gap5 <= -m).map(r => r.e3); n += a.length; if (a.length >= 5 && ok.length >= 10) byY[Y] = Math.round((median(a) - median(ok.map(r => r.e3))) * 1000) / 10; }
   const v = Object.values(byY); out.mos['m' + m * 100] = { n, vsPassers3: byY, mean: v.length ? Math.round(v.reduce((x, y) => x + y, 0) / v.length * 10) / 10 : null, pos: v.filter(x => x > 0).length, years: v.length };
 }
+// גודל: שליש קטן, בינוני וגדול לפי שווי השוק בכל שנה
+for (const Y of YEARS) { const s = rows.filter(r => r.Y === Y).sort((a, b) => a.mcap - b.mcap); s.forEach((r, i) => { r.size = ['small', 'mid', 'large'][Math.min(2, Math.floor(i * 3 / s.length))]; }); }
+// פער בתוך כל שנה בין שתי קבוצות (חציון א פחות חציון ב), על תת־קבוצה של שורות, בטווח k
+const within = (sub, isA, isB, k) => { const byY = {}; for (const Y of YEARS) { const s = rows.filter(r => r.Y === Y && sub(r) && has(r[k])), a = s.filter(isA).map(r => r[k]), b = s.filter(isB).map(r => r[k]); if (a.length >= 5 && b.length >= 5) byY[Y] = Math.round((median(a) - median(b)) * 1000) / 10; }
+  const v = Object.values(byY); return { mean: v.length ? Math.round(v.reduce((x, y) => x + y, 0) / v.length * 10) / 10 : null, pos: v.filter(x => x > 0).length, years: v.length, byYear: byY }; };
+// יציבות הכללים: תקופה ראשונה מול שנייה, טווח של שנה, 3 ו־5 שנים, ולפי גודל. חיובי = מי שעבר הקדים את מי שנכשל
+out.robust = { note: 'within-year median excess return, passed check minus failed check; positive = check helps', checks: {} };
+const SUBS = { all: () => true, early: r => r.Y <= 2018, late: r => r.Y >= 2019, small: r => r.size === 'small', mid: r => r.size === 'mid', large: r => r.size === 'large' };
+for (const ck of ['ALL', 'lev', 'fcf', 'ocf', 'shares', 'roic', 'roe', 'liq', 'riskchg']) {
+  const fail = ck === 'ALL' ? r => r.fails.length > 0 : r => r.fails.includes(ck), pass = r => !fail(r);
+  const R = {}; for (const [sn, sf] of Object.entries(SUBS)) for (const k of ['e1', 'e3', 'e5']) { if (sn !== 'all' && k !== 'e3' && !(k === 'e1' && (sn === 'early' || sn === 'late'))) continue; R[sn + '_' + k] = within(sf, pass, fail, k); }
+  R.failN = rows.filter(fail).length; out.robust.checks[ck] = R;
+}
+// שינוי בגורמי הסיכון בכמה ספים: מי שהשתנה יותר מהסף מול מי שפחות, 3 שנים
+out.riskThresh = {};
+for (const th of [0.003, 0.006, 0.012, 0.02, 0.03, 0.05]) { const R = within(r => has(r.riskChg), r => r.riskChg <= th, r => r.riskChg > th, 'e3'); R.overN = rows.filter(r => has(r.riskChg) && r.riskChg > th).length; R.withN = rows.filter(r => has(r.riskChg)).length; out.riskThresh['t' + th * 1000] = R; }
+// צמיחה ארוכת טווח בשווי לפי תזרים: בין מי שעברו את הבדיקות, מי שהשווי לפי תזרים מעל המחיר מול מי שמתחת,
+// ובדיקת שתי שיטות השווי של האתר (פער של יותר מ־35% בין השווי לפי תזרים לשווי לפי מכפיל)
+out.termG = {};
+for (const v of ['dcfT25', 'dcfT3', 'dcfT4']) {
+  const okv = r => r.ok && has(r.s[v]);
+  const gapFlag = r => pos(r.fair5) && Math.abs(r.s[v] * r.mcap / r.fair5 - 1) > 0.35;
+  out.termG[v] = {
+    shareAbovePrice: Math.round(rows.filter(r => okv(r) && r.s[v] >= 1).length / Math.max(1, rows.filter(okv).length) * 100),
+    medianValueToPrice: Math.round(median(rows.filter(okv).map(r => r.s[v])) * 100) / 100,
+    aboveVsBelow3: within(okv, r => r.s[v] >= 1, r => r.s[v] < 1, 'e3'),
+    aboveVsBelow1: within(okv, r => r.s[v] >= 1, r => r.s[v] < 1, 'e1'),
+    gapFlagShare: Math.round(rows.filter(r => okv(r) && gapFlag(r)).length / Math.max(1, rows.filter(r => okv(r) && pos(r.fair5)).length) * 100),
+    noGapVsGap3: within(r => okv(r) && pos(r.fair5), r => !gapFlag(r), gapFlag, 'e3'),
+  };
+}
+console.log('termG', JSON.stringify(out.termG));
+console.log('riskThresh', JSON.stringify(out.riskThresh));
+for (const [ck, R] of Object.entries(out.robust.checks)) console.log('robust', ck.padEnd(8), R.failN, Object.entries(R).filter(([k]) => k !== 'failN').map(([k, x]) => `${k}:${x.mean}(${x.pos}/${x.years})`).join(' '));
 fs.mkdirSync(OUT, { recursive: true });
 fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(out, null, 1));
 console.log('quality', JSON.stringify(out.quality));
