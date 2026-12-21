@@ -1,10 +1,11 @@
 name: filings
 # מדידות מהדוחות השנתיים, מהדיווחים המיידיים ומקבצי טופס 4. ממשיך בריצה נוספת עד שכל החברות נמדדו.
 on:
+  schedule:
+    - cron: '23 4 3 * *'
   workflow_dispatch:
     inputs:
-      cache: { description: 'מזהה הריצה שרשימת החברות שלה תשמש', required: true }
-      force: { description: 'למדוד מחדש חברות שנמדדו בגרסה קודמת', required: false, default: '' }
+      cache: { description: 'מזהה הריצה שרשימת החברות שלה תשמש (ריק: כל החברות במאגר)', required: false, default: '' }
 permissions:
   contents: write
   actions: write
@@ -17,19 +18,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - uses: actions/cache/restore@v4
+      - if: github.event.inputs.cache
+        uses: actions/cache/restore@v4
         with:
           path: .cache/prices
           key: tiingo-prices-v1-${{ github.event.inputs.cache }}
           fail-on-cache-miss: true
-      - env:
-          SEC_UA: ${{ secrets.SEC_UA }}
-        run: node scripts/insiders.mjs
       - id: fl
         env:
           SEC_UA: ${{ secrets.SEC_UA }}
           FL_MINUTES: '280'
-          FL_FORCE: ${{ github.event.inputs.force }}
         run: node scripts/filings.mjs
       - if: always()
         run: |
@@ -40,4 +38,4 @@ jobs:
       - if: steps.fl.outputs.done == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/filings.yml/dispatches" -f ref=main -f "inputs[cache]=${{ github.event.inputs.cache }}" -f "inputs[force]=${{ github.event.inputs.force }}"
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/filings.yml/dispatches" -f ref=main -f "inputs[cache]=${{ github.event.inputs.cache || '' }}"

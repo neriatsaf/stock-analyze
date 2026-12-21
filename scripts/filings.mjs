@@ -7,7 +7,8 @@ const UA = process.env.SEC_UA;
 if (!UA) { console.log('SEC_UA secret is missing.'); process.exit(1); }
 const OUT = 'data/filings';
 const LIST = process.env.FL_LIST || '.cache/prices/_list.json';
-const FROM = 2013, TO = 2024;
+const FROM = 2013, TO = new Date().getUTCFullYear();
+const STALE = 30 * 864e5; // מודדים מחדש חברה שהמדידה שלה בת יותר מחודש
 const BUDGET = Number(process.env.FL_MINUTES || 330) * 60000, start = Date.now();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let last = 0;
@@ -64,12 +65,13 @@ async function filingsOf(cik) {
 
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
-  const tickers = JSON.parse(fs.readFileSync(LIST, 'utf8')).filter(t => t !== 'SPY');
+  // רשימת החברות: מקובץ הרשימה אם יש, ואחרת כל החברות שיש להן דוחות במאגר
+  const tickers = (fs.existsSync(LIST) ? JSON.parse(fs.readFileSync(LIST, 'utf8')) : JSON.parse(fs.readFileSync('data/edgar/index.json', 'utf8')).tickers).filter(t => t !== 'SPY');
   let done = 0, skipped = 0;
   for (const t of tickers) {
     if (Date.now() - start > BUDGET) break;
     const of = path.join(OUT, t + '.json');
-    if (fs.existsSync(of) && !(process.env.FL_FORCE && !(JSON.parse(fs.readFileSync(of, 'utf8')).v >= 2))) { skipped++; continue; }
+    if (fs.existsSync(of)) { const old = JSON.parse(fs.readFileSync(of, 'utf8')); if (old.v >= 3 && Date.now() - Date.parse(old.upd || 0) < STALE) { skipped++; continue; } }
     const ef = path.join('data/edgar', t + '.json'); if (!fs.existsSync(ef)) continue;
     const cik = JSON.parse(fs.readFileSync(ef, 'utf8')).cik;
     const fl = await filingsOf(cik);
@@ -90,11 +92,12 @@ async function main() {
       Object.assign(row, { filed: f.date, cust: m.cust, weak: m.weak, gc: m.gc, riskLen: rs.length, riskSim: wv && prev ? Math.round(cosine(wv, prev) * 1000) / 1000 : null });
       if (wv) prev = wv;
     }
-    fs.writeFileSync(of, JSON.stringify({ v: 2, t, cik, years }));
+    fs.writeFileSync(of, JSON.stringify({ v: 3, upd: new Date().toISOString().slice(0, 10), t, cik, years }));
     done++;
     if (done % 25 === 0) console.log(`done ${done}, ${Math.round((Date.now() - start) / 60000)} min`);
   }
-  const left = tickers.filter(t => fs.existsSync(path.join('data/edgar', t + '.json')) && !fs.existsSync(path.join(OUT, t + '.json'))).length;
+  const fresh = t => { const f = path.join(OUT, t + '.json'); if (!fs.existsSync(f)) return false; const o = JSON.parse(fs.readFileSync(f, 'utf8')); return o.v >= 3 && Date.now() - Date.parse(o.upd || 0) < STALE; };
+  const left = tickers.filter(t => fs.existsSync(path.join('data/edgar', t + '.json')) && !fresh(t)).length;
   console.log(`done ${done}, had ${skipped}, left ${left}`);
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `done=${left === 0}\n`);
 }
