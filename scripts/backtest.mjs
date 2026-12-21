@@ -41,6 +41,8 @@ function evalAt(c, Y, prices, erp, fm) {
   if (!fl || !pos(pF) || !pos(pD)) return null;
   const mcap = fl.v * pD / pF;
   if (!(mcap > 300)) return null;
+  // חוב חסר כשאין אף מושג חוב בדוח. חברה בלי מושג חוב שמשלמת ריבית כנראה מדווחת את החוב במושג אחר
+  const hasDebt = y => has(y.ltd) || has(y.ltdNc) || has(y.ltdCur) || has(y.std), debtUnknown = y => !hasDebt(y) && pos(y.intExp);
   const debtOf = y => (has(y.ltd) ? y.ltd : (y.ltdNc || 0) + (y.ltdCur || 0)) + (y.std || 0);
   const cashOf = y => (y.cash || 0) + (y.sti || 0);
   const r = { t: c.t, Y, mcap, fails: [], notes: [], must: [], fin: !has(L.curA) && !has(L.opInc) };
@@ -49,7 +51,7 @@ function evalAt(c, Y, prices, erp, fm) {
   if (!(L.ni > 0)) r.fails.push('loss');
   else if (py < 3) r.fails.push('pyears');
   const net = debtOf(L) - cashOf(L);
-  if (L.ni > 0 && net > 4 * L.ni && !r.fin) { r.fails.push('lev'); r.must.push('lev'); }
+  if (L.ni > 0 && net > 4 * L.ni && !r.fin && !debtUnknown(L)) { r.fails.push('lev'); r.must.push('lev'); }
   // השקעות הוניות שלא דווחו לא נחשבות אפס: בלעדיהן אין תזרים חופשי
   const f5 = ys.slice(-5).filter(y => has(y.ocf) && has(y.ni) && has(y.capex));
   const sn = f5.reduce((s, y) => s + y.ni, 0), sf = f5.reduce((s, y) => s + y.ocf - y.capex, 0);
@@ -60,7 +62,7 @@ function evalAt(c, Y, prices, erp, fm) {
   // מספר המניות, אחרי התאמה לפיצולים: גידול של יותר מ־2% בשנה נכשל
   const sa = splitAdjust(ys), A3 = sa[sa.length - 4], AL = sa[sa.length - 1];
   if (A3 && pos(A3.shA) && pos(AL.shA)) { r.dil = Math.pow(AL.shA / A3.shA, 1 / 3) - 1; if (r.dil > 0.02) r.fails.push('shares'); }
-  const roic = median(ys.slice(-5).map(y => { const ic = (y.eq || 0) + debtOf(y) - cashOf(y); return has(y.opInc) && ic > 0 ? y.opInc * 0.79 / ic : null; }));
+  const roic = median(ys.slice(-5).map(y => { if (debtUnknown(y)) return null; const ic = (y.eq || 0) + debtOf(y) - cashOf(y); return has(y.opInc) && ic > 0 ? y.opInc * 0.79 / ic : null; }));
   if (!r.fin && has(roic) && roic < 0.08) r.fails.push('roic');
   if (r.fin) { const roe = median(ys.slice(-5).map(y => pos(y.eq) && has(y.ni) ? y.ni / y.eq : null)); if (has(roe) && roe < 0.08) r.fails.push('roe'); }
   if (!r.fin && pos(L.intExp) && has(L.opInc) && L.opInc / L.intExp < 3) r.notes.push('icov');
