@@ -1,1 +1,1 @@
-{"t":"TEAM","cik":"0001650372","years":{"2022":{"exec":1},"2023":{"exec":2,"filed":"2023-08-18","cust":0,"weak":1,"gc":0,"riskLen":161521,"riskSim":null},"2024":{"exec":3,"filed":"2024-08-16","cust":0,"weak":1,"gc":0,"riskLen":161024,"riskSim":0.998}}}
+{"v":2,"t":"TEAM","cik":"0001650372","years":{"2022":{"exec":1},"2023":{"exec":2,"filed":"2023-08-18","cust":0,"weak":0,"gc":0,"riskLen":161521,"riskSim":null},"2024":{"exec":3,"filed":"2024-08-16","cust":0,"weak":0,"gc":0,"riskLen":161024,"riskSim":0.998}}}
