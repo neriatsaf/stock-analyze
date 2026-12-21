@@ -25,13 +25,14 @@ function co(o = {}) {
     'treasury-rates': o.noRate ? [] : [{ date: '2026-12-18', year10: 4.5 }]
   };
 }
-async function run(f, q, edgar) {
+async function run(f, q, edgar, filings) {
   const errs = [];
   const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://example.test/', beforeParse(w) {
     w.addEventListener('error', e => errs.push(e.message));
     const RD = w.Date, NOW = Date.parse('2026-12-20T12:00:00Z'); class FD extends RD { constructor(...a) { a.length ? super(...a) : super(NOW); } static now() { return NOW; } } w.Date = FD;
     w.scrollTo = () => {}; w.HTMLElement.prototype.scrollIntoView = function () {};
     w.fetch = async u => {
+      if (/data\/filings\//.test(u)) return filings ? { ok: true, status: 200, json: async () => filings } : { ok: false, status: 404, json: async () => ({}) };
       if (/data\/edgar\//.test(u)) return edgar ? { ok: true, status: 200, json: async () => edgar } : { ok: false, status: 404, json: async () => ({}) };
       const ep = (u.match(/stable\/([a-z-]+)/) || [])[1]; const r = /period=quarter/.test(u) ? [] : f[ep]; return { ok: true, status: 200, json: async () => r || [] };
     };
@@ -98,6 +99,15 @@ async function run(f, q, edgar) {
   ok(wk.rows.some(r => /^רווח שמגובה בתזרים מפעילות.*60%.*נכשל/.test(r)) && wk.rows.some(r => /^רכישה עצמית או הנפקה.*גדל ב־5%.*נכשל/.test(r)) && wk.verdict !== 'עומדת בכללים', 'weak cash backing and share issuance fail', [wk.verdict, wk.rows.filter(r => /^(רווח שמגובה|רכישה עצמית)/.test(r)).map(r => r.slice(0, 160))]);
   const ex = await run(co({ price: 900 }));
   ok(ex.rows.some(r => /^תשואה צפויה מול הנדרש.*הקשר בלבד/.test(r)) && ex.verdict === a.verdict, 'an expensive price is context, not the verdict', [ex.verdict, a.verdict, ex.lead]);
+  // גרסה 0.8.3: מדידות מהדוחות השנתיים
+  const flOk = { v: 3, t: 'TEST', years: { 2025: { filed: '2025-02-20', riskSim: 0.997, exec: 1 }, 2026: { filed: '2026-02-20', riskSim: 0.996, exec: 2 } } };
+  const f1 = await run(co(), 'TEST', null, flOk);
+  ok(f1.rows.some(r => /^שינוי בגורמי הסיכון בדוח השנתי.*שינוי של 0\.4%.*עובר/.test(r)) && f1.rows.some(r => /^שינויים במנהלים הבכירים.*2 דיווחים.*עובר/.test(r)), 'risk-factor change and executive changes read from filings', f1.rows.filter(r => /^(שינוי בגורמי|שינויים במנהלים)/.test(r)).map(r => r.slice(0, 160)));
+  const flBad = { v: 3, t: 'TEST', years: { 2025: { filed: '2025-02-20', riskSim: 0.99, exec: 2 }, 2026: { filed: '2026-02-20', riskSim: 0.97, exec: 7 } } };
+  const f2 = await run(co(), 'TEST', null, flBad);
+  ok(f2.rows.some(r => /^שינוי בגורמי הסיכון בדוח השנתי.*שינוי של 3%.*נכשל/.test(r)) && f2.rows.some(r => /^שינויים במנהלים הבכירים.*לתשומת לב בלבד.*7 דיווחים.*נכשל/.test(r)) && f2.verdict !== 'עומדת בכללים', 'big risk-factor change fails; executive changes are a warning', [f2.verdict, f2.rows.filter(r => /^(שינוי בגורמי|שינויים במנהלים)/.test(r)).map(r => r.slice(0, 160))]);
+  const f3 = await run(co(), 'TEST', null, { v: 3, t: 'TEST', years: { 2025: { filed: '2025-02-20', riskSim: 0.997, exec: 1 }, 2026: { filed: '2026-02-20', riskSim: 0.996, exec: 9 } } });
+  ok(f3.verdict === f1.verdict, 'executive changes alone do not change the verdict', [f3.verdict, f1.verdict]);
   console.log(`v08 tests: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

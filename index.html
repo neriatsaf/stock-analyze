@@ -409,7 +409,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.8.2', currency: '$' },
+  meta: { version: '0.8.3', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -459,6 +459,8 @@ const CONFIG = {
     { k: 'sbcTTM', l: 'תגמול במניות בשנה האחרונה', u: 'מיליונים' },
     { k: 'fcfConv', l: 'תזרים חופשי מול רווח, לאורך השנים', u: '%' },
     { k: 'ocfConv', l: 'תזרים מפעילות מול רווח, לאורך השנים', u: '%' },
+    { k: 'riskChg', l: 'שינוי בגורמי הסיכון מהדוח השנתי הקודם', u: '%' },
+    { k: 'execN', l: 'דיווחים על שינויים במנהלים הבכירים בשנה האחרונה', u: '' },
     { k: 'marginAvg', l: 'שולי רווח ממוצעים בעבר', u: '%' },
     { k: 'histG', l: 'צמיחה בעבר ברווח למניה', u: '% לשנה' },
     { k: 'roic', l: 'תשואה על ההון המושקע, חציון שנים', u: '%' },
@@ -569,7 +571,7 @@ const LAYOUT = [
   { t: 'הכנסות ורווח בעבר', keys: ['revGrowth3y', 'profitYears', 'revTTM', 'revPeak', 'niPeak'] },
   { t: 'תחזית לשנים רחוקות', keys: ['niRest', 'ni4', 'ni5', 'rev2', 'dilution', 'eps1', 'eps2', 'eps3', 'eps4', 'eps5'] },
   { t: 'ענף, מכפיל וריבית', keys: ['industry', 'method', 'cyc', 'indGrowth', 'histRel', 'rf'] },
-  { t: 'תזרים, תשואה על ההון ומאזן', keys: ['fcfTTM', 'sbcTTM', 'fcfConv', 'ocfConv', 'marginAvg', 'histG', 'roic', 'roe', 'bvps', 'ffoPS', 'intCov', 'curRatio'] }
+  { t: 'תזרים, תשואה על ההון ומאזן', keys: ['fcfTTM', 'sbcTTM', 'fcfConv', 'ocfConv', 'riskChg', 'execN', 'marginAvg', 'histG', 'roic', 'roe', 'bvps', 'ffoPS', 'intCov', 'curRatio'] }
 ];
 
 /* ---------- בניית הטופס ---------- */
@@ -898,6 +900,26 @@ async function edgarFor(t) {
     catch (e) { if (e && e.name === 'AbortError') throw e; }
   }
   return null;
+}
+// מדידות מהדוחות השנתיים ומהדיווחים המיידיים, שתהליך חודשי בגיטהאב שומר באתר
+const FILINGS_URLS = t => [`https://raw.githubusercontent.com/neriatsaf/stock-analyze/main/data/filings/${t}.json`, `data/filings/${t}.json`];
+async function filingsFor(t) {
+  const T0 = String(t || '').toUpperCase().replace(/-/g, '.');
+  if (!/^[A-Z.]{1,6}$/.test(T0)) return null;
+  for (const u of FILINGS_URLS(T0)) {
+    try { const r = await fetch(u, CTRL ? { signal: CTRL.signal } : undefined); if (!r.ok) continue; const j = await r.json(); if (j && j.years && typeof j.years === 'object') return j; }
+    catch (e) { if (e && e.name === 'AbortError') throw e; }
+  }
+  return null;
+}
+function mergeFilings(o, fl) {
+  const ys = Object.keys(fl.years || {}).map(Number).filter(y => y > 2000).sort((a, b) => a - b);
+  // גורמי הסיכון: הדוח השנתי האחרון מול הקודם לו
+  const rY = ys.filter(y => has(fl.years[y].riskSim)).pop();
+  if (rY != null && !has(o.riskChg)) { o.riskChg = Math.round((1 - fl.years[rY].riskSim) * 1000) / 10; noteEst(o, 'riskChg', `לפי הדוח השנתי שהוגש ב־${rY} מול הדוח הקודם, מהמאגר של רשות ניירות הערך`); }
+  // מנהלים בכירים: דיווחים מיידיים על עזיבה או מינוי בשנה האחרונה שהסתיימה ברובה
+  const now = new Date(), eY = now.getUTCMonth() >= 8 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+  if ((fl.v >= 3 || fl.years[eY]) && !has(o.execN)) { o.execN = (fl.years[eY] && fl.years[eY].exec) || 0; noteEst(o, 'execN', `דיווחים מיידיים על עזיבה או מינוי של מנהלים ודירקטורים ב־${eY}, מהמאגר של רשות ניירות הערך`); }
 }
 // ממיר את הדוחות מהמאגר לסדרות שנתיות, ומשלים את מה שהספק לא נתן
 function mergeEdgar(o, ed) {
@@ -1386,6 +1408,10 @@ const CHECKS = [
     run: c => c.d.method === 'bank' ? SKIP('לא רלוונטי לבנק') : !has(c.d.ocfConv) ? NA : { v: c.d.ocfConv + '%', s: c.d.ocfConv >= 100 ? 'pass' : c.d.ocfConv >= 80 ? 'border' : 'fail' } },
   { id: 'shares', name: 'רכישה עצמית או הנפקה', types: 'vg', heavy: 1, why: 'חברה שמקטינה את מספר המניות מגדילה את החלק של כל משקיע, וחברה שמנפיקה מניות מקטינה אותו. בבדיקה לאחור זה הבחין ב־8 מתוך 9 שנים.', thr: () => 'מספר המניות לא גדל. עד 2% בשנה גבולי',
     run: c => !has(c.d.dilution) ? NA : { v: c.d.dilution <= 0 ? `קטן ב־${-c.d.dilution}% בשנה` : `גדל ב־${c.d.dilution}% בשנה`, s: c.d.dilution <= 0 ? 'pass' : c.d.dilution <= 2 ? 'border' : 'fail' } },
+  { id: 'riskchg', name: 'שינוי בגורמי הסיכון בדוח השנתי', types: 'vg', why: 'חברה שמשנה הרבה את פרק גורמי הסיכון בדוח השנתי מדווחת לרוב על סיכון חדש או מחריף. בבדיקה לאחור, מניות עם השינוי הגדול ביותר פיגרו ב־8 מתוך 9 שנים. רק לחברות אמריקאיות.', thr: () => 'שינוי של עד 0.6% בניסוח ובנושאים עובר. עד 1.2% גבולי',
+    run: c => !has(c.d.riskChg) ? NA : { v: `שינוי של ${c.d.riskChg}%`, s: c.d.riskChg <= 0.6 ? 'pass' : c.d.riskChg <= 1.2 ? 'border' : 'fail' } },
+  { id: 'execchg', name: 'שינויים במנהלים הבכירים', types: 'vgs', warn: 1, why: 'הרבה עזיבות ומינויים של מנהלים בשנה אחת יכולים להעיד על בעיה בהנהלה. בבדיקה לאחור זה הבחין ברוב השנים, אבל הספירה כוללת גם שינויים בדירקטוריון ובשכר. רק לחברות אמריקאיות.', thr: () => 'עד 3 דיווחים בשנה. 4 גבולי',
+    run: c => !has(c.d.execN) ? NA : { v: `${c.d.execN} דיווחים`, s: c.d.execN <= 3 ? 'pass' : c.d.execN <= 4 ? 'border' : 'fail' } },
   { id: 'roic', name: 'תשואה על ההון המושקע', types: 'vg', why: 'חברה שמרוויחה הרבה על כל דולר שהיא משקיעה, שנה אחרי שנה, מחזיקה כנראה יתרון תחרותי אמיתי.', thr: () => '15% ומעלה, חציון השנים. מ־8% גבולי',
     run: c => c.d.method !== 'pe' ? SKIP('נמדד לפי ההון העצמי') : !has(c.d.roic) ? NA : { v: c.d.roic + '%', s: c.d.roic >= 15 ? 'pass' : c.d.roic >= 8 ? 'border' : 'fail' } },
   { id: 'roe', name: 'תשואה על ההון העצמי', types: 'vg', when: c => c.d.method === 'bank', why: 'בבנק ובחברת ביטוח זה המדד המרכזי לרווחיות.', thr: () => '12% ומעלה, חציון השנים. מ־8% גבולי',
@@ -2455,7 +2481,7 @@ async function goClaude(q0) {
     const lastEq = hx.filter(h => pos(h.eq)).pop(); if (lastEq) data._eq = lastEq.eq * kx;
   }
   if (pos(num(out.depreciation))) data._dna = num(out.depreciation) * kx;
-  if (!cur || cur === 'USD') { const ed = await edgarFor(ticker).catch(() => null); if (my !== RUN) return; if (ed) mergeEdgar(data, ed); }
+  if (!cur || cur === 'USD') { const ed = await edgarFor(ticker).catch(() => null); if (my !== RUN) return; if (ed) mergeEdgar(data, ed); const fl = await filingsFor(ticker).catch(() => null); if (my !== RUN) return; if (fl) mergeFilings(data, fl); }
   const xinfo = finishExtra(data, hist);
   const tr = out.treasury10y && typeof out.treasury10y === 'object' ? out.treasury10y : null, trv = tr && num(tr.value);
   const rfR = trv > 0.5 && trv < 15 ? { v: trv, src: `${typeof tr.date === 'string' ? tr.date.slice(0, 20) : ''}, חיפוש ברשת` } : null;
@@ -2811,6 +2837,9 @@ async function goProv(q) {
     const ed = isUS ? await edgarFor(m.s).catch(e => { if (e && e.name === 'AbortError') throw e; return null; }) : null;
     if (my !== RUN) return;
     if (ed) mergeEdgar(data, ed);
+    const fl = isUS ? await filingsFor(m.s).catch(e => { if (e && e.name === 'AbortError') throw e; return null; }) : null;
+    if (my !== RUN) return;
+    if (fl) mergeFilings(data, fl);
     const xinfo = finishExtra(data, hist);
     const rfR = await getRf(keys).catch(e => { if (e && e.name === 'AbortError') throw e; return null; });
     if (my !== RUN) return;
