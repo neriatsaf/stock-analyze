@@ -30,7 +30,7 @@ function fmpMock(o = {}) {
   };
 }
 const numbersMock = (o = {}) => ({
-  ticker: 'MSFT', name: 'Microsoft', sector: 'it', sectorName: 'Information Technology', sectorPE: { value: 28, source: 'https://example.com/pe', period: 'Dec 2026' },
+  ticker: 'MSFT', name: 'Microsoft', sector: 'it', industry: o.industry || '', sectorName: 'Information Technology', sectorPE: { value: 28, source: 'https://example.com/pe', period: 'Dec 2026' },
   fy1End: o.fy1End || '2027-06-30', reportingCurrency: o.cur || 'USD', marketCap: o.mcap || 3576000,
   history: [{ year: 2024, fiscalYearEnd: '2024-06-30', revenue: 245122, netIncome: 88136 }, { year: 2025, fiscalYearEnd: '2025-06-30', revenue: 281724, netIncome: 101832 }, { year: 2026, fiscalYearEnd: '2026-06-30', revenue: 293000, netIncome: 104000 }],
   revForecast: [{ year: 2027, fiscalYearEnd: '2027-06-30', revenue: 330000 }, { year: 2028, fiscalYearEnd: '2028-06-30', revenue: 370000 }],
@@ -88,9 +88,11 @@ async function run({ now, mode, fmp, numbers, answers, q }) {
   const h = await run({ now: '2026-12-17T10:00:00Z', mode: 'claude', numbers: numbersMock(), answers: allYes('high'), q: 'MSFT' });
   const cyc = allYes('high'); cyc.answers.cyclical = { a: 'no', sure: 'high' };
   const hc = await run({ now: '2026-12-17T10:00:00Z', mode: 'claude', numbers: numbersMock(), answers: cyc, q: 'MSFT' });
-  // מאז 0.8.0 ההורדה לפי שולי הרווח מול הממוצע בעבר (חצי מהפער), ולא 25% קבועים
-  ok(hc.fair < h.fair && hc.fair > h.fair * 0.7, 'cyclical peak lowers fair value by the margin gap', [h.fair, hc.fair]);
-  ok(hc.calc.some(t => /שולי הרווח הצפויים .* מול ממוצע של .* חצי מהפער/.test(t)), 'cyclical step explained with margins', hc.calc);
+  // מאז 0.8.5 תשובה משוערת על מחזוריות לא מורידה את הרווח כשהענף לא זוהה, ובענף מחזורי לוקחים את מכפיל הסקטור במקום להוריד פעמיים
+  ok(hc.fair === h.fair, 'estimated cyclical answer alone does not cut earnings', [h.fair, hc.fair]);
+  const hci = await run({ now: '2026-12-17T10:00:00Z', mode: 'claude', numbers: numbersMock({ industry: 'Chemicals' }), answers: allYes('high'), q: 'MSFT' });
+  ok(hci.calc.some(t => /שולי הרווח הצפויים .* מול ממוצע של .* חצי מהפער/.test(t)), 'cyclical step explained with margins', hci.calc);
+  ok(hci.calc.some(t => /ולא מכפיל הענף המחזורי/.test(t)), 'cyclical industry uses the sector multiple after the cut', hci.calc);
 
   // 4. ביטחון נמוך ובדיקות סבירות
   const lo = await run({ now: '2026-12-17T10:00:00Z', mode: 'claude', numbers: numbersMock(), answers: allYes('low'), q: 'MSFT' });

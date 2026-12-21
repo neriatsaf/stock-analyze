@@ -43,7 +43,7 @@ async function run(f, q, edgar, filings) {
   await wait(150); $('q').value = q || 'TEST'; $('goForm').dispatchEvent(new w.Event('submit', { cancelable: true })); await wait(500);
   const tx = s => [...d.querySelectorAll(s)].map(x => x.textContent.replace(/\s+/g, ' ').trim());
   const fv = k => $('f-' + k).value;
-  return { errs, msg: $('goMsg').textContent, verdict: tx('#report .verdict')[0], lead: tx('#report .lead')[0] || '', calc: tx('#report .calc li'), scen: tx('#report .scen > div'), note: tx('#report .scen-note')[0] || '', rows: tx('#report table.stack tr'), srcs: tx('#srcList li'), fv };
+  return { errs, msg: $('goMsg').textContent, verdict: tx('#report .verdict')[0], lead: tx('#report .lead')[0] || '', calc: tx('#report .calc li'), scen: tx('#report .scen > div'), note: tx('#report .scen-note')[0] || '', rows: tx('#report table.stack tr'), srcs: tx('#srcList li'), impl: tx('#report .impl')[0] || '', fv };
 }
 (async () => {
   // ענף, מכפיל משולב, ריבית, תרחישים ומחיר קנייה
@@ -52,7 +52,7 @@ async function run(f, q, edgar, filings) {
   ok(a.fv('industry') === 'תוכנה יישומית' && a.fv('method') === 'pe', 'industry mapped from provider', [a.fv('industry'), a.fv('method')]);
   ok(Math.abs(parseFloat(a.fv('sectorMult')) - 15.6) < 0.2, 'industry multiple = sector multiple x relative', a.fv('sectorMult'));
   ok(a.calc.some(t => /המכפיל משלב 3 חישובים/.test(t)) && a.calc.some(t => /^מכפיל הענף:/.test(t)) && a.calc.some(t => /^המכפיל ההיסטורי של החברה:/.test(t)) && a.calc.some(t => /^התאמה לקצב הצמיחה:/.test(t)), 'three multiple parts shown', a.calc);
-  ok(a.calc.some(t => /תשואת אג״ח ארה״ב ל־10 שנים \(4\.5%/.test(t)) && a.calc.some(t => /תשואה נדרשת לרמת סיכון בינוני: 14\.5%/.test(t)), 'required return = 10y yield + premium', a.calc.filter(t => /תשואה נדרשת/.test(t)));
+  ok(a.calc.some(t => /תשואת אג״ח ארה״ב ל־10 שנים \(4\.5%/.test(t)) && a.calc.some(t => /תשואה נדרשת לרמת סיכון בינוני: 9\.5%/.test(t)), 'required return = 10y yield + premium', a.calc.filter(t => /תשואה נדרשת/.test(t)));
   ok(a.scen.length === 3 && /תרחיש רע/.test(a.scen[0]) && /תרחיש טוב/.test(a.scen[2]), 'three scenarios', a.scen);
   const sv = a.scen.map(t => parseFloat((t.match(/\$([\d,.]+)/) || [])[1].replace(/,/g, '')));
   ok(sv[0] < sv[1] && sv[1] < sv[2], 'bear < base < bull', sv);
@@ -116,6 +116,21 @@ async function run(f, q, edgar, filings) {
   ok(fair1 && fairA && fv(fair1[0]) > fv(fairA[0]) * 0.4, 'a one-off profit drop does not wipe out the fair value', [fair1 && fair1[0], fairA && fairA[0], one.calc.filter(t => /בחלקה|תגמול/.test(t))]);
   const far = await run(co({ price: 4000 }));
   ok(/רחוק מאוד מהמחיר/.test(far.lead) && far.verdict === 'דורשת בדיקה', 'fair value far below price is flagged as a data problem', [far.verdict, far.lead]);
+  // גרסה 0.8.5: פיצולי מניות, שנים במכפיל ההיסטורי, רווח בדוחות שנמוך מהתחזית, תזמון שנת היעד וצמיחה שהמחיר מניח
+  const yrsS = yrs.map(y => Number(y.end.slice(0, 4)) <= 2021 ? { ...y, eps: y.eps * 4 } : y);
+  const egS = await run(co({ noRatios: true }), 'TEST', { ...ed, years: yrsS });
+  ok(egS.fv('histG') === eg.fv('histG') && parseFloat(eg.fv('histG')) > 0, 'earnings per share before a split are adjusted', [egS.fv('histG'), eg.fv('histG')]);
+  const egF = await run(co({ noRatios: true }), 'TEST', { ...ed, float: [2011, 2012, 2013, 2014].map(y => ({ d: `${y}-06-30`, v: 2000 })).concat(ed.float) });
+  ok(egF.fv('histRel') === eg.fv('histRel'), 'public float older than the reports is not paired with a later year', [egF.fv('histRel'), eg.fv('histRel')]);
+  const egD = await run(co({ noRatios: true }), 'TEST', ed);
+  ok(egD.fv('debt') !== '' && egD.fv('cash') !== '', 'debt and cash available', [egD.fv('debt'), egD.fv('cash')]);
+  ok(one.calc.some(t => /נמוך מאוד מהתחזית לשנה הנוכחית/.test(t)), 'profit far below the current-year forecast is measured from the forecast', one.calc.filter(t => /תחזית/.test(t)));
+  ok(a.calc.some(t => /המחיר בתחילת שנת היעד/.test(t)), 'target year priced at its start with a forward multiple', a.calc.filter(t => /שנת היעד/.test(t)));
+  ok(/המחיר מניח שהתזרים יצמח ב־/.test(a.impl) && /חברה טיפוסית בשוק/.test(a.impl), 'growth implied by the price shown', a.impl);
+  const pricey = await run(co({ price: 350 }));
+  ok(/המחיר מניח שהתזרים יצמח/.test(pricey.lead) && /המחיר שווה פי \d+ מהרווח הצפוי/.test(pricey.lead), 'expensive stock explained by implied growth and multiple', pricey.lead);
+  const qa = await run(co({ eq: 5000 }));
+  ok(qa.calc.some(t => /^חברת איכות .*המכפיל לא יורד מתחת למכפיל ההיסטורי/.test(t)) && !a.calc.some(t => /^חברת איכות/.test(t)) && !wk.calc.some(t => /^חברת איכות/.test(t)), 'quality companies keep their historical multiple', qa.calc.filter(t => /איכות|מכפיל/.test(t)));
   console.log(`v08 tests: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
