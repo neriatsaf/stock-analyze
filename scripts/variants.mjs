@@ -43,6 +43,8 @@ function extra(ys, L, Y, p, net) {
   if (mg.length >= 4) { const m = mg.reduce((x, y) => x + y, 0) / mg.length; o.stable = -Math.sqrt(mg.reduce((x, y) => x + (y - m) ** 2, 0) / mg.length); }
   // רווחיות תפעולית על ההון המושקע
   if (has(L.opInc) && ic > 0) o.opProf = L.opInc / ic;
+  // רווח גולמי ביחס לנכסים (Novy-Marx): רווח גולמי, או הכנסות פחות עלות המכר, חלקי סך הנכסים בסוף השנה הקודמת
+  { const P = ys[ys.length - 2], gp = has(L.gp) ? L.gp : has(L.rev) && has(L.cogs) ? L.rev - L.cogs : null, as = P && pos(P.assets) ? P.assets : pos(L.assets) ? L.assets : null; if (has(gp) && pos(as)) o.grossProf = gp / as; }
   // תגמול במניות מול ההכנסות (פחות = טוב)
   if (has(L.sbc) && pos(L.rev)) o.lowSbc = -L.sbc / L.rev;
   return o;
@@ -126,7 +128,7 @@ for (const Y of YEARS) {
   const rank = k => { const s = [...ys].sort((a, b) => a.s[k] - b.s[k]); s.forEach((r, i) => { r['_r' + k] = i / s.length; }); };
   rank('_fy'); rank('_roic'); ys.forEach(r => { r.s.qualVal = (r._r_fy + r._r_roic) / 2; });
 }
-const VARS = ['blend', 'blend5', 'blendQual', 'market', 'ownHist', 'earnYield', 'fcfYield', 'evFcf', 'expRet', 'dcf', 'qualVal', 'momentum', 'lowVol', 'buyback', 'accruals', 'revGrowth', 'marginUp', 'stable', 'opProf', 'lowSbc', 'noBigCustomer', 'riskSame', 'riskShort', 'fewExecChanges', 'insiderNet'];
+const VARS = ['blend', 'blend5', 'blendQual', 'market', 'ownHist', 'earnYield', 'fcfYield', 'evFcf', 'expRet', 'dcf', 'qualVal', 'momentum', 'lowVol', 'buyback', 'accruals', 'revGrowth', 'marginUp', 'stable', 'opProf', 'grossProf', 'lowSbc', 'noBigCustomer', 'riskSame', 'riskShort', 'fewExecChanges', 'insiderNet'];
 const FLAGS = ['flagCustomer', 'flagWeakControl', 'flagGoingConcern', 'flagExecChange', 'flagInsiderBuy'];
 const out = { upd: new Date().toISOString(), rows: rows.length, note: 'excess return over SPY; Q1 = cheapest fifth each year', sets: {} };
 for (const set of ['all', 'passedChecks']) {

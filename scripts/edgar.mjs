@@ -41,10 +41,12 @@ const C = {
   cash: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents', 'Cash'],
   sti: ['ShortTermInvestments', 'MarketableSecuritiesCurrent', 'AvailableForSaleSecuritiesDebtSecuritiesCurrent'],
   curA: ['AssetsCurrent'], curL: ['LiabilitiesCurrent'],
+  // רווח גולמי וסך נכסים, לבדיקה של רווח גולמי ביחס לנכסים
+  gp: ['GrossProfit'], cogs: ['CostOfRevenue', 'CostOfGoodsAndServicesSold', 'CostOfGoodsSold'], assets: ['Assets'],
   sh: ['WeightedAverageNumberOfDilutedSharesOutstanding'],
   eps: ['EarningsPerShareDiluted', 'EarningsPerShareBasicAndDiluted']
 };
-const FLOW = new Set(['rev', 'ni', 'ocf', 'capex', 'sbc', 'dna', 'opInc', 'intExp', 'sh', 'eps']);
+const FLOW = new Set(['rev', 'ni', 'ocf', 'capex', 'sbc', 'dna', 'opInc', 'intExp', 'sh', 'eps', 'gp', 'cogs']);
 const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
 // ערך שנתי לכל תאריך סוף שנה: מדוח שנתי, משך של כשנה, הדיווח המאוחר ביותר (כולל תיקונים)
 // pit: גם הערך הראשון שדווח לכל תאריך ותאריך ההגשה שלו, לבדיקה לאחור בלי תיקונים מאוחרים.
