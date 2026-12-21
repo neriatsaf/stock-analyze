@@ -17,8 +17,36 @@ const load = t => { const f = path.join(PXDIR, t.replace(/[^A-Z0-9.]/g, '') + '.
 const px = (m, ym) => { if (!m) return null; if (m[ym]) return m[ym]; const [y, mo] = ym.split('-').map(Number); for (let k = 1; k <= 2; k++) { const kk = new Date(Date.UTC(y, mo - 1 - k, 1)).toISOString().slice(0, 7); if (m[kk]) return m[kk]; } return null; };
 const ret = (m, y, n) => { const a = px(m, `${y}-12`), b = px(m, `${y + n}-12`) ?? (y + n === 2026 ? px(m, '2026-11') : null); return pos(a) && pos(b) ? b / a - 1 : null; };
 
+// נתונים נוספים: גבוה יותר = טוב יותר לפי הסברה המקובלת
+function extra(ys, L, Y, p, net) {
+  const o = {};
+  // מגמת מחיר: תשואה ב־12 החודשים שהסתיימו חודש לפני סוף השנה
+  const a = px(p, `${Y - 1}-11`), b = px(p, `${Y}-11`);
+  o.momentum = pos(a) && pos(b) ? b / a - 1 : null;
+  // תנודתיות נמוכה: סטיית תקן של תשואות חודשיות ב־36 החודשים האחרונים (שלילי = תנודתי)
+  const rs = []; for (let k = 35; k >= 1; k--) { const d1 = new Date(Date.UTC(Y, 11 - k, 1)).toISOString().slice(0, 7), d2 = new Date(Date.UTC(Y, 12 - k, 1)).toISOString().slice(0, 7); if (pos(p[d1]) && pos(p[d2])) rs.push(p[d2] / p[d1] - 1); }
+  if (rs.length >= 24) { const m = rs.reduce((x, y) => x + y, 0) / rs.length; o.lowVol = -Math.sqrt(rs.reduce((x, y) => x + (y - m) ** 2, 0) / rs.length); }
+  // רכישה עצמית: שינוי במספר המניות בשלוש שנים (פחות מניות = טוב)
+  const y3 = ys[ys.length - 4];
+  if (y3 && pos(y3.sh) && pos(L.sh)) { const ch = L.sh / y3.sh - 1; if (Math.abs(ch) < 1) o.buyback = -ch; }
+  // איכות רווח: רווח שלא נתמך בתזרים מפעילות, מול ההון המושקע (פחות = טוב)
+  const ic = (L.eq || 0) + Math.max(0, net + (L.cash || 0) + (L.sti || 0));
+  if (has(L.ni) && has(L.ocf) && ic > 0) o.accruals = -(L.ni - L.ocf) / ic;
+  // צמיחה בהכנסות בשלוש שנים
+  if (y3 && pos(y3.rev) && pos(L.rev)) o.revGrowth = Math.pow(L.rev / y3.rev, 1 / 3) - 1;
+  // שיפור בשולי הרווח התפעולי מול שלוש שנים קודם
+  if (y3 && pos(y3.rev) && pos(L.rev) && has(y3.opInc) && has(L.opInc)) o.marginUp = L.opInc / L.rev - y3.opInc / y3.rev;
+  // יציבות שולי הרווח בחמש שנים (פחות תנודה = טוב)
+  const mg = ys.slice(-5).filter(y => pos(y.rev) && has(y.opInc)).map(y => y.opInc / y.rev);
+  if (mg.length >= 4) { const m = mg.reduce((x, y) => x + y, 0) / mg.length; o.stable = -Math.sqrt(mg.reduce((x, y) => x + (y - m) ** 2, 0) / mg.length); }
+  // רווחיות תפעולית על ההון המושקע
+  if (has(L.opInc) && ic > 0) o.opProf = L.opInc / ic;
+  // תגמול במניות מול ההכנסות (פחות = טוב)
+  if (has(L.sbc) && pos(L.rev)) o.lowSbc = -L.sbc / L.rev;
+  return o;
+}
 // ציונים: גבוה יותר = זול יותר. כולם לפי דוחות שהסתיימו 90 יום לפני סוף השנה.
-function scores(c, Y, r) {
+function scores(c, Y, r, p) {
   const cut = new Date(Date.UTC(Y, 11, 31) - 90 * 864e5).toISOString().slice(0, 10);
   const ys = c.years.filter(y => y.end <= cut).sort((a, b) => a.end < b.end ? -1 : 1);
   const L = ys[ys.length - 1], mcap = r.mcap, mkt = SP_PE[Y], h = (RF[Y] ?? 2.5) / 100 + 0.1;
@@ -45,6 +73,7 @@ function scores(c, Y, r) {
     dcf: pos(dcf) ? (dcf - net) / mcap : null,                              // תזרים מהוון
     qualVal: has(fAvg) && has(r.roic) ? null : null,                        // מחושב אחר כך לפי דירוגים
     _fy: has(fAvg) ? fAvg / mcap : null, _roic: r.roic,
+    ...extra(ys, L, Y, p, net),
   };
 }
 const spearman = (a, b) => { const rk = v => { const idx = v.map((x, i) => [x, i]).sort((p, q) => p[0] - q[0]); const r = Array(v.length); idx.forEach(([, i], k) => { r[i] = k; }); return r; }; const n = a.length; if (n < 10) return null; const ra = rk(a), rb = rk(b); let d = 0; for (let i = 0; i < n; i++) d += (ra[i] - rb[i]) ** 2; return 1 - 6 * d / (n * (n * n - 1)); };
@@ -57,7 +86,7 @@ for (const t of list) {
   const c = JSON.parse(fs.readFileSync(f, 'utf8')), p = load(t); if (!p) continue;
   for (const Y of YEARS) {
     const r = evalAt(c, Y, p, 10); if (!r) continue;
-    const s = scores(c, Y, r);
+    const s = scores(c, Y, r, p);
     const ex = n => { const a = ret(p, Y, n), b = ret(spy, Y, n); return has(a) && has(b) ? a - b : null; };
     rows.push({ Y, ok: !r.fails.length, s, e1: ex(1), e3: ex(3), e5: ex(5) });
   }
@@ -68,7 +97,7 @@ for (const Y of YEARS) {
   const rank = k => { const s = [...ys].sort((a, b) => a.s[k] - b.s[k]); s.forEach((r, i) => { r['_r' + k] = i / s.length; }); };
   rank('_fy'); rank('_roic'); ys.forEach(r => { r.s.qualVal = (r._r_fy + r._r_roic) / 2; });
 }
-const VARS = ['blend', 'market', 'ownHist', 'earnYield', 'fcfYield', 'evFcf', 'expRet', 'dcf', 'qualVal'];
+const VARS = ['blend', 'market', 'ownHist', 'earnYield', 'fcfYield', 'evFcf', 'expRet', 'dcf', 'qualVal', 'momentum', 'lowVol', 'buyback', 'accruals', 'revGrowth', 'marginUp', 'stable', 'opProf', 'lowSbc'];
 const out = { upd: new Date().toISOString(), rows: rows.length, note: 'excess return over SPY; Q1 = cheapest fifth each year', sets: {} };
 for (const set of ['all', 'passedChecks']) {
   out.sets[set] = {};
