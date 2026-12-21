@@ -71,14 +71,15 @@ async function main() {
   for (const t of tickers) {
     if (Date.now() - start > BUDGET) break;
     const of = path.join(OUT, t + '.json');
-    if (fs.existsSync(of)) { const old = JSON.parse(fs.readFileSync(of, 'utf8')); if (old.v >= 3 && Date.now() - Date.parse(old.upd || 0) < STALE) { skipped++; continue; } }
+    if (fs.existsSync(of)) { const old = JSON.parse(fs.readFileSync(of, 'utf8')); if (old.v >= 4 && Date.now() - Date.parse(old.upd || 0) < STALE) { skipped++; continue; } }
     const ef = path.join('data/edgar', t + '.json'); if (!fs.existsSync(ef)) continue;
     const cik = JSON.parse(fs.readFileSync(ef, 'utf8')).cik;
     const fl = await filingsOf(cik);
     if (!fl) { console.log('no submissions', t); continue; }
     const years = {};
     // דיווחים מיידיים על עזיבה או מינוי של מנהלים בכירים (סעיף 5.02), לפי שנת ההגשה
-    for (const f of fl) if (/^8-K/.test(f.form) && /5\.02/.test(f.items || '')) { const y = Number(f.date.slice(0, 4)); if (y >= FROM && y <= TO) (years[y] ||= {}).exec = ((years[y] || {}).exec || 0) + 1; }
+    // רק הדיווח המקורי, בלי תיקונים (8-K/A), כדי שאותו אירוע לא ייספר פעמיים
+    for (const f of fl) if (f.form === '8-K' && /5\.02/.test(f.items || '')) { const y = Number(f.date.slice(0, 4)); if (y >= FROM && y <= TO) (years[y] ||= {}).exec = ((years[y] || {}).exec || 0) + 1; }
     // הדוחות השנתיים, מהישן לחדש
     const tenK = fl.filter(f => f.form === '10-K' && f.date >= `${FROM}-01-01` && f.date <= `${TO}-12-31`).sort((a, b) => a.date < b.date ? -1 : 1);
     let prev = null;
@@ -89,14 +90,14 @@ async function main() {
       const m = measure(text);
       const y = Number(f.date.slice(0, 4));
       const row = (years[y] ||= {});
-      Object.assign(row, { filed: f.date, cust: m.cust, weak: m.weak, gc: m.gc, riskLen: rs.length, riskSim: wv && prev ? Math.round(cosine(wv, prev) * 1000) / 1000 : null });
+      Object.assign(row, { filed: f.date, cust: m.cust, weak: m.weak, gc: m.gc, riskLen: rs.length, riskSim: wv && prev ? Math.round(cosine(wv, prev) * 1e6) / 1e6 : null });
       if (wv) prev = wv;
     }
-    fs.writeFileSync(of, JSON.stringify({ v: 3, upd: new Date().toISOString().slice(0, 10), t, cik, years }));
+    fs.writeFileSync(of, JSON.stringify({ v: 4, upd: new Date().toISOString().slice(0, 10), t, cik, years }));
     done++;
     if (done % 25 === 0) console.log(`done ${done}, ${Math.round((Date.now() - start) / 60000)} min`);
   }
-  const fresh = t => { const f = path.join(OUT, t + '.json'); if (!fs.existsSync(f)) return false; const o = JSON.parse(fs.readFileSync(f, 'utf8')); return o.v >= 3 && Date.now() - Date.parse(o.upd || 0) < STALE; };
+  const fresh = t => { const f = path.join(OUT, t + '.json'); if (!fs.existsSync(f)) return false; const o = JSON.parse(fs.readFileSync(f, 'utf8')); return o.v >= 4 && Date.now() - Date.parse(o.upd || 0) < STALE; };
   const left = tickers.filter(t => fs.existsSync(path.join('data/edgar', t + '.json')) && !fresh(t)).length;
   console.log(`done ${done}, had ${skipped}, left ${left}`);
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `done=${left === 0}\n`);

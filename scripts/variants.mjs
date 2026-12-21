@@ -50,7 +50,7 @@ function extra(ys, L, Y, p, net) {
 // ציונים: גבוה יותר = זול יותר. כולם לפי דוחות שהסתיימו 90 יום לפני סוף השנה.
 function scores(c, Y, r, p) {
   const cut = new Date(Date.UTC(Y, 11, 31) - 90 * 864e5).toISOString().slice(0, 10);
-  const ys = c.years.filter(y => y.end <= cut).sort((a, b) => a.end < b.end ? -1 : 1);
+  const ys = c.years.filter(y => y.filed ? y.filed <= `${Y}-12-31` && y.end <= `${Y}-12-31` : y.end <= cut).sort((a, b) => a.end < b.end ? -1 : 1);
   const L = ys[ys.length - 1], mcap = r.mcap, mkt = SP_PE[Y], h = (RF[Y] ?? 2.5) / 100 + 0.1;
   const fcf = y => has(y.ocf) ? y.ocf - (y.capex || 0) - (y.sbc || 0) : null;
   const f3 = ys.slice(-3).map(fcf).filter(has), fAvg = f3.length >= 2 ? f3.reduce((s, x) => s + x, 0) / f3.length : null;
@@ -66,7 +66,7 @@ function scores(c, Y, r, p) {
   const net = ((has(L.ltd) ? L.ltd : (L.ltdNc || 0) + (L.ltdCur || 0)) + (L.std || 0)) - (L.cash || 0) - (L.sti || 0);
   return {
     blend: has(r.gap) ? -r.gap : null,                                   // השיטה של המנתח היום
-    market: pos(L.ni) ? L.ni * Math.pow(1 + g, yrs) * mkt / Math.pow(1 + h, yrs) / mcap : null, // מכפיל המדד בלבד
+    market: pos(L.ni) ? L.ni * Math.pow(1 + g, yrs) * mkt / Math.pow(1 + h, 2) / mcap : null, // מכפיל המדד בלבד (רווח בעוד שנתיים, מהוון שנתיים)
     ownHist: pos(rel) && pos(relNow) ? rel / relNow : null,                 // המכפיל מול הממוצע של החברה עצמה
     earnYield: pos(L.ni) ? L.ni / mcap : null,                              // תשואת רווח
     fcfYield: has(fAvg) ? fAvg / mcap : null,                               // תשואת תזרים חופשי (אחרי תגמול במניות)
@@ -78,7 +78,12 @@ function scores(c, Y, r, p) {
     ...extra(ys, L, Y, p, net),
   };
 }
-const spearman = (a, b) => { const rk = v => { const idx = v.map((x, i) => [x, i]).sort((p, q) => p[0] - q[0]); const r = Array(v.length); idx.forEach(([, i], k) => { r[i] = k; }); return r; }; const n = a.length; if (n < 10) return null; const ra = rk(a), rb = rk(b); let d = 0; for (let i = 0; i < n; i++) d += (ra[i] - rb[i]) ** 2; return 1 - 6 * d / (n * (n * n - 1)); };
+// מתאם דירוג עם דירוג ממוצע לערכים זהים (בלי שהסדר ברשימה, שהוא הגודל של היום, ישבור שוויון)
+const avgRank = v => { const idx = v.map((x, i) => [x, i]).sort((p, q) => p[0] - q[0]); const r = Array(v.length); for (let k = 0; k < idx.length;) { let e = k; while (e + 1 < idx.length && idx[e + 1][0] === idx[k][0]) e++; for (let m = k; m <= e; m++) r[idx[m][1]] = (k + e) / 2; k = e + 1; } return r; };
+const spearman = (a, b) => { const n = a.length; if (n < 10) return null; const ra = avgRank(a), rb = avgRank(b), ma = ra.reduce((x, y) => x + y, 0) / n, mb = rb.reduce((x, y) => x + y, 0) / n; let sab = 0, saa = 0, sbb = 0; for (let i = 0; i < n; i++) { sab += (ra[i] - ma) * (rb[i] - mb); saa += (ra[i] - ma) ** 2; sbb += (rb[i] - mb) ** 2; } return saa && sbb ? sab / Math.sqrt(saa * sbb) : null; };
+// ערבוב קבוע לפני מיון, כדי ששוויון בציון לא ייקבע לפי סדר הרשימה (הגדולות היום קודם)
+const rnd = (z => () => (z = (z * 1103515245 + 12345) % 2147483648) / 2147483648)(12345);
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 const list = JSON.parse(fs.readFileSync(path.join(PXDIR, '_list.json'), 'utf8')).filter(t => t !== 'SPY');
 // מדידות מהדוחות (אם נאספו): לכל שנה, לפי מה שהוגש באותה שנה
@@ -99,13 +104,13 @@ function fileFactors(t, Y, mcap) {
 const spy = load('SPY'); if (!spy) throw new Error('no SPY prices');
 const rows = [];
 for (const t of list) {
-  const f = path.join('data/edgar', t + '.json'); if (!fs.existsSync(f)) continue;
+  const fp = path.join('data/edgar-pit', t + '.json'), f = fs.existsSync(fp) ? fp : path.join('data/edgar', t + '.json'); if (!fs.existsSync(f)) continue;
   const c = JSON.parse(fs.readFileSync(f, 'utf8')), p = load(t); if (!p) continue;
   for (const Y of YEARS) {
-    const r = evalAt(c, Y, p, 10); if (!r) continue;
+    const r = evalAt(c, Y, p, 10, FL[t]); if (!r) continue;
     const s = { ...scores(c, Y, r, p), ...fileFactors(t, Y, r.mcap) };
     // תוספת לחברות איכות: תשואה על ההון 20% ומעלה, תזרים חופשי 80% מהרווח ומעלה, ומספר מניות שלא גדל. המכפיל שלהן לא יורד מתחת למכפיל ההיסטורי שלהן
-    const r5 = evalAt(c, Y, p, 5);
+    const r5 = evalAt(c, Y, p, 5, FL[t]);
     const qual = has(r.roic) && r.roic >= 0.2 && has(r.fcfConv) && r.fcfConv >= 0.8 && has(s.buyback) && s.buyback >= 0;
     let gapQ = r5 && has(r5.gap) ? r5.gap : null;
     if (qual && r5 && pos(r5.fair) && pos(r5.relM) && r5.relM > r5.mult) gapQ = r5.mcap / (r5.fair * r5.relM / r5.mult) - 1;
@@ -131,7 +136,7 @@ for (const set of ['all', 'passedChecks']) {
     for (const k of ['e1', 'e3', 'e5']) {
       const qs = [[], [], [], [], []], ics = [];
       for (const Y of YEARS) {
-        const s = rows.filter(r => r.Y === Y && (set === 'all' || r.ok) && has(r.s[v]) && has(r[k])).sort((a, b) => b.s[v] - a.s[v]);
+        const s = shuffle(rows.filter(r => r.Y === Y && (set === 'all' || r.ok) && has(r.s[v]) && has(r[k]))).sort((a, b) => b.s[v] - a.s[v]);
         if (s.length < 25) continue;
         s.forEach((r, i) => qs[Math.min(4, Math.floor(i * 5 / s.length))].push(r[k]));
         const ic = spearman(s.map(r => r.s[v]), s.map(r => r[k])); if (has(ic)) ics.push(ic);
@@ -143,6 +148,11 @@ for (const set of ['all', 'passedChecks']) {
     out.sets[set][v] = R;
   }
 }
+// שינויים במנהלים לפי ערך ולא לפי חמישונים (משתנה בדיד עם הרבה ערכים זהים): 0, 1 עד 3, 4, 5 ומעלה. חציון בתוך כל שנה מול חציון השנה
+out.execGroups = {};
+{ const gs = { '0': x => x === 0, '1-3': x => x >= 1 && x <= 3, '4': x => x === 4, '5+': x => x >= 5 };
+  for (const [g, f] of Object.entries(gs)) { const byY = {}; let n = 0; for (const Y of YEARS) { const all = rows.filter(r => r.Y === Y && has(r.s.fewExecChanges) && has(r.e3)); const a = all.filter(r => f(-r.s.fewExecChanges)).map(r => r.e3); n += a.length; if (a.length >= 5) byY[Y] = Math.round((median(a) - median(all.map(r => r.e3))) * 1000) / 10; }
+    const v = Object.values(byY); out.execGroups[g] = { n, vsYearMedian3: byY, mean: v.length ? Math.round(v.reduce((x, y) => x + y, 0) / v.length * 10) / 10 : null, pos: v.filter(x => x > 0).length, years: v.length }; } }
 // סימנים של כן או לא: חברות עם הסימן מול חברות בלעדיו
 out.flags = {};
 for (const fg of FLAGS) {
@@ -163,5 +173,6 @@ for (const Y of YEARS) { const a = rows.filter(r => r.Y === Y && grp.qualExp(r) 
 fs.mkdirSync(OUT, { recursive: true });
 fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(out, null, 1));
 console.log('quality', JSON.stringify(out.quality));
+console.log('execGroups', JSON.stringify(out.execGroups));
 for (const fg of FLAGS) console.log(fg.padEnd(18), JSON.stringify(out.flags[fg]));
 for (const set of Object.keys(out.sets)) { console.log('==', set); for (const v of VARS) { const R = out.sets[set][v]; console.log(v.padEnd(10), 'Q1..Q5 3y', R.q.e3.map(q => q.med).join(' / '), '| IC3', R.ic.e3, '| IC1', R.ic.e1, '| Q1-Q5 by year', JSON.stringify(R.years)); } }

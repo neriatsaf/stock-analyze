@@ -13,13 +13,17 @@ on:
         description: 'כמה מניות לעדכן בריצה היומית'
         required: false
         default: '150'
+      force:
+        description: 'לעדכן הכל גם אם עודכן השבוע (כן או ריק)'
+        required: false
+        default: ''
 permissions:
   contents: write
 concurrency: edgar
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,9 +32,10 @@ jobs:
           MAX: ${{ github.event.inputs.max || '150' }}
           TICKERS: ${{ github.event.inputs.tickers }}
           SEC_UA: ${{ secrets.SEC_UA }}
+          FORCE: ${{ github.event.inputs.force }}
         run: node scripts/edgar.mjs
       - run: |
           git config user.name "edgar-data-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/edgar
+          git add data/edgar data/edgar-pit
           git diff --cached --quiet || (git commit -m "data: SEC EDGAR update" && git pull --rebase -q && git push)
