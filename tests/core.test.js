@@ -92,7 +92,7 @@ async function run({ now, mode, fmp, numbers, answers, q }) {
   ok(hc.fair === h.fair, 'estimated cyclical answer alone does not cut earnings', [h.fair, hc.fair]);
   const hci = await run({ now: '2026-12-17T10:00:00Z', mode: 'claude', numbers: numbersMock({ industry: 'Chemicals' }), answers: allYes('high'), q: 'MSFT' });
   ok(hci.calc.some(t => /שולי הרווח הצפויים .* מול ממוצע של .* חצי מהפער/.test(t)), 'cyclical step explained with margins', hci.calc);
-  ok(hci.calc.some(t => /ולא מכפיל הענף המחזורי/.test(t)), 'cyclical industry uses the sector multiple after the cut', hci.calc);
+  ok(hci.calc.some(t => /בין מכפיל הענף המחזורי למכפיל הסקטור/.test(t)), 'cyclical industry moves gradually toward the sector multiple after the cut', hci.calc);
 
   // 4. ביטחון נמוך ובדיקות סבירות
   const lo = await run({ now: '2026-12-17T10:00:00Z', mode: 'claude', numbers: numbersMock(), answers: allYes('low'), q: 'MSFT' });

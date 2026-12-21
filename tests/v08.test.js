@@ -131,6 +131,13 @@ async function run(f, q, edgar, filings) {
   ok(/המחיר מניח שהתזרים יצמח/.test(pricey.lead) && /המחיר שווה פי \d+ מהרווח הצפוי/.test(pricey.lead), 'expensive stock explained by implied growth and multiple', pricey.lead);
   const qa = await run(co({ eq: 5000 }));
   ok(qa.calc.some(t => /^חברת איכות .*המכפיל לא יורד מתחת למכפיל ההיסטורי/.test(t)) && !a.calc.some(t => /^חברת איכות/.test(t)) && !wk.calc.some(t => /^חברת איכות/.test(t)), 'quality companies keep their historical multiple', qa.calc.filter(t => /איכות|מכפיל/.test(t)));
+  // גרסה 0.8.6: שמות ענפים של הספק, בדיקת חוב בבנק, ושווי לפי תזרים בלי ספירה כפולה של רכישה עצמית
+  const au = await run(co({ industry: 'Auto - Manufacturers', sector: 'Consumer Cyclical' }));
+  ok(au.fv('industry') !== '', 'provider industry names with a dash are recognized', au.fv('industry'));
+  ok(bk.rows.some(r => /^חוב.*בבנק החוב הוא חומר הגלם/.test(r)), 'debt check skipped for banks', bk.rows.filter(r => /^חוב/.test(r)).map(r => r.slice(0, 80)));
+  const bb = await run(co({ shGrow: -0.05 }));
+  const dcfOf = t => { const m = String(t.note).match(/שווי לפי תזרים מזומנים: \$([\d,.]+)/); return m ? parseFloat(m[1].replace(/,/g, '')) : null; };
+  ok(dcfOf(bb) != null && dcfOf(a) != null && Math.abs(dcfOf(bb) / dcfOf(a) - 1) < 0.02, 'cash-flow value does not count buybacks twice', [dcfOf(bb), dcfOf(a)]);
   console.log(`v08 tests: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
