@@ -79,6 +79,21 @@ function scores(c, Y, r, p) {
 const spearman = (a, b) => { const rk = v => { const idx = v.map((x, i) => [x, i]).sort((p, q) => p[0] - q[0]); const r = Array(v.length); idx.forEach(([, i], k) => { r[i] = k; }); return r; }; const n = a.length; if (n < 10) return null; const ra = rk(a), rb = rk(b); let d = 0; for (let i = 0; i < n; i++) d += (ra[i] - rb[i]) ** 2; return 1 - 6 * d / (n * (n * n - 1)); };
 
 const list = JSON.parse(fs.readFileSync(path.join(PXDIR, '_list.json'), 'utf8')).filter(t => t !== 'SPY');
+// מדידות מהדוחות (אם נאספו): לכל שנה, לפי מה שהוגש באותה שנה
+const FL = {}; for (const t of list) { const f = path.join('data/filings', t + '.json'); if (fs.existsSync(f)) FL[t] = JSON.parse(fs.readFileSync(f, 'utf8')).years || {}; }
+const INS = fs.existsSync('data/filings/insiders.json') ? JSON.parse(fs.readFileSync('data/filings/insiders.json', 'utf8')) : {};
+function fileFactors(t, Y, mcap) {
+  const o = {}, f = FL[t], fy = f && f[Y], fp = f && f[Y - 1];
+  if (fy && has(fy.cust)) { o.noBigCustomer = -fy.cust; o.flagCustomer = fy.cust > 0 ? 1 : 0; }
+  if (fy && has(fy.riskSim)) o.riskSame = fy.riskSim;
+  if (fy && fp && pos(fy.riskLen) && pos(fp.riskLen)) o.riskShort = -(fy.riskLen / fp.riskLen - 1);
+  if (fy && has(fy.weak)) o.flagWeakControl = fy.weak;
+  if (fy && has(fy.gc)) o.flagGoingConcern = fy.gc;
+  if (f) { o.fewExecChanges = -((fy && fy.exec) || 0); o.flagExecChange = (fy && fy.exec) ? 1 : 0; }
+  const iy = INS[t] && INS[t][Y];
+  if (Object.keys(INS).length) { o.flagInsiderBuy = iy && iy.buys > 0 ? 1 : 0; o.insiderNet = iy ? (iy.buyUsd - iy.sellUsd) / (mcap * 1e6) : 0; }
+  return o;
+}
 const spy = load('SPY'); if (!spy) throw new Error('no SPY prices');
 const rows = [];
 for (const t of list) {
@@ -86,7 +101,7 @@ for (const t of list) {
   const c = JSON.parse(fs.readFileSync(f, 'utf8')), p = load(t); if (!p) continue;
   for (const Y of YEARS) {
     const r = evalAt(c, Y, p, 10); if (!r) continue;
-    const s = scores(c, Y, r, p);
+    const s = { ...scores(c, Y, r, p), ...fileFactors(t, Y, r.mcap) };
     const ex = n => { const a = ret(p, Y, n), b = ret(spy, Y, n); return has(a) && has(b) ? a - b : null; };
     rows.push({ Y, ok: !r.fails.length, s, e1: ex(1), e3: ex(3), e5: ex(5) });
   }
@@ -97,7 +112,8 @@ for (const Y of YEARS) {
   const rank = k => { const s = [...ys].sort((a, b) => a.s[k] - b.s[k]); s.forEach((r, i) => { r['_r' + k] = i / s.length; }); };
   rank('_fy'); rank('_roic'); ys.forEach(r => { r.s.qualVal = (r._r_fy + r._r_roic) / 2; });
 }
-const VARS = ['blend', 'market', 'ownHist', 'earnYield', 'fcfYield', 'evFcf', 'expRet', 'dcf', 'qualVal', 'momentum', 'lowVol', 'buyback', 'accruals', 'revGrowth', 'marginUp', 'stable', 'opProf', 'lowSbc'];
+const VARS = ['blend', 'market', 'ownHist', 'earnYield', 'fcfYield', 'evFcf', 'expRet', 'dcf', 'qualVal', 'momentum', 'lowVol', 'buyback', 'accruals', 'revGrowth', 'marginUp', 'stable', 'opProf', 'lowSbc', 'noBigCustomer', 'riskSame', 'riskShort', 'fewExecChanges', 'insiderNet'];
+const FLAGS = ['flagCustomer', 'flagWeakControl', 'flagGoingConcern', 'flagExecChange', 'flagInsiderBuy'];
 const out = { upd: new Date().toISOString(), rows: rows.length, note: 'excess return over SPY; Q1 = cheapest fifth each year', sets: {} };
 for (const set of ['all', 'passedChecks']) {
   out.sets[set] = {};
@@ -118,6 +134,18 @@ for (const set of ['all', 'passedChecks']) {
     out.sets[set][v] = R;
   }
 }
+// סימנים של כן או לא: חברות עם הסימן מול חברות בלעדיו
+out.flags = {};
+for (const fg of FLAGS) {
+  const R = {};
+  for (const k of ['e1', 'e3']) {
+    const on = rows.filter(r => r.s[fg] === 1 && has(r[k])).map(r => r[k]), off = rows.filter(r => r.s[fg] === 0 && has(r[k])).map(r => r[k]);
+    R[k] = { nOn: on.length, nOff: off.length, on: on.length ? Math.round(median(on) * 1000) / 10 : null, off: off.length ? Math.round(median(off) * 1000) / 10 : null };
+  }
+  R.years = {}; for (const Y of YEARS) { const on = rows.filter(r => r.Y === Y && r.s[fg] === 1 && has(r.e3)).map(r => r.e3), off = rows.filter(r => r.Y === Y && r.s[fg] === 0 && has(r.e3)).map(r => r.e3); if (on.length >= 3) R.years[Y] = Math.round((median(on) - median(off)) * 1000) / 10; }
+  out.flags[fg] = R;
+}
 fs.mkdirSync(OUT, { recursive: true });
 fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(out, null, 1));
+for (const fg of FLAGS) console.log(fg.padEnd(18), JSON.stringify(out.flags[fg]));
 for (const set of Object.keys(out.sets)) { console.log('==', set); for (const v of VARS) { const R = out.sets[set][v]; console.log(v.padEnd(10), 'Q1..Q5 3y', R.q.e3.map(q => q.med).join(' / '), '| IC3', R.ic.e3, '| IC1', R.ic.e1, '| Q1-Q5 by year', JSON.stringify(R.years)); } }
