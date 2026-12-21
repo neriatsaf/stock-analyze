@@ -7,7 +7,7 @@ node "$D/fx.test.js"
 node "$D/v08.test.js"
 node "$D/personal-unit.js" "$D/../src/personal.js" | tail -1
 node "$D/personal-integ.js" "$H" | tail -1
-for m in prov avgo2 p402 p402ovprem p402incprem migrate fail none; do node "$D/j26b.js" $m | grep -q "ERRORS \[\]" || { echo "FAIL provider $m"; exit 1; }; done
+for m in prov avgo2 avgoed p402 p402ovprem p402incprem migrate fail none; do node "$D/j26b.js" $m | grep -q "ERRORS \[\]" || { echo "FAIL provider $m"; exit 1; }; done
 for m in claude deepfail nf denied mismatch; do node "$D/j27b.js" $m | grep -q "ERRORS \[\]" || { echo "FAIL claude $m"; exit 1; }; done
 for m in stopclaude stopdeep stopprov; do node "$D/j28.js" $m | grep -q "ERRORS \[\]" || { echo "FAIL stop $m"; exit 1; }; done
 node "$D/j29.js" claude | grep -q "ERRORS \[\]" || { echo "FAIL text"; exit 1; }

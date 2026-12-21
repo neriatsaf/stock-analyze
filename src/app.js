@@ -344,18 +344,38 @@ const template = () => ['ticker=', ...CONFIG.fields.map(f => `${f.k}=`), ...CONF
 
 /* ---------- ספקי נתונים ---------- */
 const M = v => { const x = num(v); return x == null ? null : x / 1e6; };
+// מסתיר מפתחות גישה בכל טקסט שמגיע מהספק, כדי שלא יוצגו בדף
+const redactKeys = t => String(t || '').replace(/(api ?key( as| is|:|=)?\s*)[A-Za-z0-9_-]{8,}/gi, '$1***').replace(/\b[A-Za-z0-9]{16,40}\b/g, '***');
+// שמירה בדפדפן של תשובות הספקים ל־24 שעות, כדי שחיפוש חוזר לא יגזול בקשות מהמכסה היומית
+const CACHE_P = 'sa.c.', CACHE_TTL = 24 * 3600e3, CACHE_MAX = 60;
+// מחיר עדכני נשמר רק לרבע שעה, ודוחות ותחזיות ליום
+const cacheTtl = url => /GLOBAL_QUOTE|CURRENCY_EXCHANGE|\/quote|\/profile|search/i.test(url) ? 15 * 60e3 : CACHE_TTL;
+const cacheKey = url => CACHE_P + String(url).replace(/([?&](apikey|key|token)=)[^&]*/gi, '$1');
+function cacheGet(url) {
+  try { const raw = localStorage.getItem(cacheKey(url)); if (!raw) return null; const o = JSON.parse(raw); if (!o || Date.now() - o.at > cacheTtl(url)) { localStorage.removeItem(cacheKey(url)); return null; } return o.j; } catch (e) { return null; }
+}
+function cachePut(url, j) {
+  try {
+    const k = cacheKey(url), all = [];
+    for (let i = 0; i < localStorage.length; i++) { const kk = localStorage.key(i); if (kk && kk.startsWith(CACHE_P)) all.push(kk); }
+    if (all.length >= CACHE_MAX) all.map(kk => { let at = 0; try { at = JSON.parse(localStorage.getItem(kk)).at || 0; } catch (e) {} return [kk, at]; }).sort((a, b) => a[1] - b[1]).slice(0, all.length - CACHE_MAX + 1).forEach(([kk]) => localStorage.removeItem(kk));
+    localStorage.setItem(k, JSON.stringify({ at: Date.now(), j }));
+  } catch (e) { /* הדפדפן מלא או חוסם שמירה: ממשיכים בלי */ }
+}
 async function getJSON(url) {
+  const hit = cacheGet(url); if (hit != null) return hit;
   const r = await fetch(url, CTRL ? { signal: CTRL.signal } : undefined);
   if (!r.ok) { const e = new Error('הספק החזיר שגיאה ' + r.status); e.status = r.status; throw e; }
   const j = await r.json();
   if (j && !Array.isArray(j) && (j['Error Message'] || j.Note || j.Information)) {
-    const t = String(j['Error Message'] || j.Note || j.Information), e = new Error(t);
+    const t = redactKeys(j['Error Message'] || j.Note || j.Information), e = new Error(t);
     // מכסה יומית או בקשות מהירות מדי, ואחר כך נתון שזמין רק בתשלום
     if (/rate limit|requests per day|per second|per minute|burst|call frequency|limit reach|daily limit|sparingly|spreading out|quota|too many/i.test(t)) e.status = 429;
     else if (/premium endpoint|this is a premium|premium feature|not available under your current|special endpoint|exclusive endpoint/i.test(t)) e.status = 402;
     else e.status = 400;
     throw e;
   }
+  if (j && (Array.isArray(j) ? j.length : Object.keys(j).length)) cachePut(url, j);
   return j;
 }
 function fromAnnual(rows, revKey, niKey) {
@@ -730,7 +750,7 @@ async function avGet(u, again = true) {
   try { return await getJSON(u); }
   catch (e) { if (again && e && e.status === 429 && /second|minute|burst|sparingly|spreading/i.test(e.message)) { await nap(AV_GAP * 2); return avGet(u, false); } throw e; }
 }
-async function fetchAV(t, key, base) {
+async function fetchAV(t, key, base, ed) {
   const url = fn => `https://www.alphavantage.co/query?function=${fn}&symbol=${encodeURIComponent(t)}&apikey=${encodeURIComponent(key)}`;
   const miss = [];
   // need: בלי הקריאה הזו אין ניתוח. כל השאר מדולגות כשהן בתשלום, וממשיכים בלעדיהן
@@ -746,9 +766,15 @@ async function fetchAV(t, key, base) {
   };
   const softQ = fn => call(fn, false);
   const P = base || {};
+  // לחברה אמריקאית שיש לה דוחות במאגר של רשות ניירות הערך: הדוחות השנתיים נלקחים משם, וחוסכים 3 בקשות מהמכסה היומית
+  const eys = ed && Array.isArray(ed.years) ? ed.years.filter(y => y && y.end && has(y.rev) && has(y.ni)).sort((a, b) => a.end < b.end ? 1 : -1) : [];
+  const fresh = eys.length >= 2 && Date.now() - Date.parse(eys[0].end) < 470 * 864e5;
+  const u = v => has(v) ? v * 1e6 : undefined;
+  const edDebt = y => (has(y.ltd) ? y.ltd : (has(y.ltdNc) ? y.ltdNc : 0) + (has(y.ltdCur) ? y.ltdCur : 0)) + (has(y.std) ? y.std : 0);
   const ov = (await call('OVERVIEW', false)) || {};
-  const inc = await call('INCOME_STATEMENT', true);
-  const gq = await softQ('GLOBAL_QUOTE'), bal = await softQ('BALANCE_SHEET');
+  const inc = fresh ? { annualReports: eys.slice(0, 5).map(y => ({ fiscalDateEnding: y.end, reportedCurrency: 'USD', totalRevenue: u(y.rev), netIncome: u(y.ni), operatingIncome: u(y.opInc), interestExpense: u(y.intExp) })), quarterlyReports: [] } : await call('INCOME_STATEMENT', true);
+  const gq = await softQ('GLOBAL_QUOTE');
+  const bal = fresh ? { annualReports: eys.slice(0, 5).map(y => ({ fiscalDateEnding: y.end, shortLongTermDebtTotal: u(edDebt(y)), cashAndShortTermInvestments: u((y.cash || 0) + (y.sti || 0)), commonStockSharesOutstanding: y.sh, totalShareholderEquity: u(y.eq), totalCurrentAssets: u(y.curA), totalCurrentLiabilities: u(y.curL) })) } : await softQ('BALANCE_SHEET');
   const mcap0 = num(ov.MarketCapitalization) ?? num(P.marketCap), sh0 = num(ov.SharesOutstanding);
   let price = num(((gq || {})['Global Quote'] || {})['05. price']);
   if (!pos(price) && pos(num(P.price))) price = num(P.price);
@@ -780,7 +806,9 @@ async function fetchAV(t, key, base) {
   };
   if (has(num(ov.PercentInsiders))) o.insiderPct = r1(num(ov.PercentInsiders));
   // תזרים מהדוחות השנתיים, ותשואה על ההון, כיסוי ריבית ונזילות מהדוחות שכבר נמשכו
-  const cfa = ((await softQ('CASH_FLOW')) || {}).annualReports || [];
+  const cfa = fresh ? eys.slice(0, 5).map(y => ({ fiscalDateEnding: y.end, operatingCashflow: u(y.ocf), capitalExpenditures: u(y.capex), netIncome: u(y.ni), depreciationDepletionAndAmortization: u(y.dna) }))
+    : ((await softQ('CASH_FLOW')) || {}).annualReports || [];
+  if (fresh) noteEst(o, 'revTTM', `מהדוח השנתי האחרון במאגר של רשות ניירות הערך (${eys[0].end}), כדי לחסוך בקשות מ־Alpha Vantage. בלי דוחות רבעוניים`);
   const fcfAV = c => has(num(c.operatingCashflow)) ? num(c.operatingCashflow) - (num(c.capitalExpenditures) || 0) : null;
   if (cfa.length) { o.fcfTTM = M(fcfAV(cfa[0])); o._dna = M(cfa[0].depreciationDepletionAndAmortization); o._fcfH = cfa.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfAV(c)), ocf: M(c.operatingCashflow), ni: M(c.netIncome) })); }
   o._eq = M(b.totalShareholderEquity);
@@ -1006,8 +1034,12 @@ function valuation(d, x, type, q, risk, sc) {
     // תחזית שרחוקה מאוד מהצמיחה בעבר מקבלת משקל קטן יותר
     if (has(d.histG) && pos(d.niTTM) && pos(ni) && o.yrs > 0.5) {
       const baseY = TTMY || (HIST && HIST.length ? HIST[HIST.length - 1].y : fyL(0) - 1), span = Math.max(o.yrs, fyL(year) - baseY);
-      const gF = Math.pow(ni / d.niTTM, 1 / span) - 1, gH = d.histG / 100, gap = T.relGap / 100;
-      if (gF > gH + gap) { const gU = gF - 0.5 * (gF - gH - gap); eps *= Math.pow((1 + gU) / (1 + gF), span); o.relCut = true;
+      // בסיס יציב: לא פחות מהחציון של שלוש השנים האחרונות, כדי ששנה עם הוצאה חד־פעמית (למשל רכישה) לא תיראה כבסיס
+      const hn = (HIST || []).slice(-3).map(h => h.ni).filter(pos), niB = Math.max(d.niTTM, hn.length ? median(hn) : 0);
+      // הצמיחה בעבר: הגבוהה מבין צמיחת הרווח לצמיחת ההכנסות, כי הוצאה חד־פעמית מורידה את הרווח אבל לא את ההכנסות
+      const hr = (HIST || []).filter(h => pos(h.rev)).slice(-4), gRev = hr.length >= 3 ? Math.pow(hr[hr.length - 1].rev / hr[0].rev, 1 / (hr.length - 1)) - 1 : null;
+      const gF = Math.pow(ni / niB, 1 / span) - 1, gH = Math.max(d.histG / 100, has(gRev) ? gRev : -1), gap = T.relGap / 100;
+      if (gF > gH + gap) { const gU = gF - 0.5 * (gF - gH - gap); eps *= Math.max(0.5, Math.pow((1 + gU) / (1 + gF), span)); o.relCut = true;
         o.steps.push(`התחזית מניחה צמיחה של ${pct(gF)} בשנה, הרבה מעל ${pct(gH)} בשנים שעברו. לכן היא נלקחה רק בחלקה: ${pct(gU)} בשנה`); epsSrc += ', מותאם לצמיחה בעבר'; }
     }
     // תגמול במניות הוא הוצאה אמיתית, גם כשהרווח המתואם לא סופר אותו
@@ -1159,6 +1191,14 @@ function analyze(d, q, S) {
     res.lead = `המספרים עומדים בכללים, אבל ${res.unknownKey} שאלות חשובות על העסק לא נבדקו או נענו בביטחון נמוך. כדאי לבדוק אותן.`;
   }
   warnFail.forEach(r => why.push(`לתשומת לב: ${concern(r)}`));
+  // בדיקת סבירות: שווי הוגן רחוק מאוד מהמחיר הוא כמעט תמיד נתון חריג, לא הערכת שווי
+  const fp = pos(val.fair) && pos(res.d && res.d.price) ? val.fair / res.d.price : null;
+  if (fp != null && (fp < 0.2 || fp > 5)) {
+    res.dataIssue = true;
+    if (res.verdict.c !== 'v-out') res.verdict = { v: 'דורשת בדיקה', c: 'v-deep' };
+    res.lead = `השווי ההוגן שיצא, ${money(val.fair)}, רחוק מאוד מהמחיר, ${money(res.d.price)}. זה כמעט תמיד סימן לנתון חריג, למשל רווח שירד בשנה אחת בגלל הוצאה חד־פעמית, ולא להערכת שווי. כדאי לבדוק את הרווח והתחזיות בעריכה למטה.`;
+    why.unshift('בעיה בנתונים: השווי ההוגן רחוק מהמחיר ביותר מפי 5, ולכן הוא לא מוצג כהקשר למסקנה');
+  }
   res.why = why;
   res.strengths = all.filter(r => r.s === 'pass' && !r.info).sort((a, b) => (b.must - a.must)).slice(0, 6);
   res.risks = all.filter(r => !r.ctx && (r.s === 'border' || (r.s === 'fail' && !r.must && !r.red)));
@@ -2292,12 +2332,12 @@ function sayKeyBtn(text, p) {
 function explainFail(sym, fails, keys, err, tp, why = {}) {
   const msg = $('goMsg');
   // התשובה המקורית של הספק, בסוגריים בסוף, כדי שיהיה אפשר להבין מה קרה
-  const said = p => why[p] ? ` (התשובה של ${PROV_NAME[p]}: ${why[p]})` : '';
+  const said = p => why[p] ? ` (התשובה של ${PROV_NAME[p]}: ${redactKeys(why[p])})` : '';
   if (tp && fails[tp] === 'auth') { openKeyBox(tp); return say(msg, `${PROV_NAME[tp]} לא קיבל את המפתח שהודבק (${keyTail(keys[tp])}). בדקו שהעתקתם את המפתח הנכון ושבחרתם את הספק הנכון.`, false); }
   if (fails.fmp === 'premium') {
     const head = `המניה ${sym} לא כלולה בתוכנית החינמית של Financial Modeling Prep, שפתוחה רק לכמה עשרות מניות גדולות.`;
     if (!keys.av) return sayKeyBtn(`${head} Alpha Vantage נותן מפתח חינמי שפתוח לכל המניות האמריקאיות, עד 25 בקשות ביום (בערך 5 ניתוחים). אחרי שמוסיפים אותו, האתר עובר אליו לבד כשצריך.`, 'av');
-    if (fails.av === 'limit') return say(msg, `${head} מפתח Alpha Vantage שמור, אבל הוא הגיע למגבלת הבקשות שלו, ולכן אפשר לנסות שוב מחר. בתוכנית החינמית שלו יש 25 בקשות ביום, וכל ניתוח דרכו משתמש ב־5 בקשות.${said('av')}`, false);
+    if (fails.av === 'limit') return say(msg, `${head} מפתח Alpha Vantage שמור, אבל הוא הגיע למגבלת הבקשות שלו, ולכן אפשר לנסות שוב מחר. בתוכנית החינמית שלו יש 25 בקשות ביום, וכל ניתוח דרכו משתמש ב־5 בקשות.`, false);
     if (fails.av === 'auth') return sayKeyBtn(`${head} מפתח Alpha Vantage השמור לא התקבל, ולכן כדאי להדביק אותו מחדש.${said('av')}`, 'av');
     if (fails.av === 'premium') return say(msg, `${head} גם ב־Alpha Vantage הדוחות של ${sym} פתוחים רק בתוכנית בתשלום, ולכן אי אפשר לנתח אותה כאן אוטומטית. אפשר להכניס את הנתונים בעריכה, למטה.${said('av')}`, false);
     if (fails.av === 'empty') return say(msg, `${head} גם Alpha Vantage לא החזיר נתונים על ${sym}. בדקו שהטיקר נכון, או הכניסו את הנתונים בעריכה, למטה.`, false);
@@ -2458,9 +2498,12 @@ async function goProv(q) {
     }
     if (!m) return say(msg, `לא מצאתי מניה אמריקאית בשם "${q}". נסו את השם באנגלית או את הטיקר.`, false);
     const fails = {}, why = {}; let data = null, prov = null, lastErr = null, fmpBase = null;
+    // הדוחות מהמאגר של רשות ניירות הערך נטענים לפני הספק, כדי לחסוך בקשות ממנו
+    const ed0 = await edgarFor(m.s).catch(e => { if (e && e.name === 'AbortError') throw e; return null; });
+    if (my !== RUN) return;
     for (const p of avail) {
       busyMsg(fails.fmp === 'premium' ? `${m.s} לא בתוכנית החינמית של Financial Modeling Prep. מושך מ־Alpha Vantage…` : `מושך נתונים על ${m.s}…`);
-      try { data = p === 'av' ? await fetchAV(m.s, keys[p], fmpBase) : await fetchFMP(m.s, keys[p]); prov = p; break; }
+      try { data = p === 'av' ? await fetchAV(m.s, keys[p], fmpBase, ed0) : await fetchFMP(m.s, keys[p]); prov = p; break; }
       catch (e) {
         if (my !== RUN) return;
         fails[p] = e && e.noData ? 'empty' : errKind(e); lastErr = e;
@@ -2501,7 +2544,7 @@ async function goProv(q) {
     if (!data.productRevenue && has(data.revTTM)) data.productRevenue = data.revTTM > 0 ? 'yes' : 'no';
     // דוחות של עשר שנים מהמאגר של רשות ניירות הערך, לחברות אמריקאיות
     busyMsg(`משלים היסטוריה של ${m.s}…`);
-    const ed = isUS ? await edgarFor(m.s).catch(e => { if (e && e.name === 'AbortError') throw e; return null; }) : null;
+    const ed = isUS ? ed0 : null;
     if (my !== RUN) return;
     if (ed) mergeEdgar(data, ed);
     const fl = isUS ? await filingsFor(m.s).catch(e => { if (e && e.name === 'AbortError') throw e; return null; }) : null;

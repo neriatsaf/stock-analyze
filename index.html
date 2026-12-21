@@ -215,6 +215,33 @@ button.link{min-width:36px;min-height:36px}
 table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.stack td:first-child{padding-inline-start:0;font-weight:600}.stack td:first-child::before{display:none}
 footer{padding-bottom:96px}
 }
+/* חי יותר: תנועה ומשוב (גרסה 0.8.4) */
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes pop{0%{opacity:0;transform:scale(.6)}70%{opacity:1;transform:scale(1.06)}100%{transform:scale(1)}}
+@keyframes ringin{from{stroke-dashoffset:163.4}}
+@keyframes bar{from{background-position:-40% 100%}to{background-position:140% 100%}}
+@keyframes breathe{0%,100%{opacity:.55}50%{opacity:.3}}
+.res.fresh>*{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+.res.fresh>*:nth-child(2){animation-delay:.05s}.res.fresh>*:nth-child(3){animation-delay:.1s}.res.fresh>*:nth-child(4){animation-delay:.15s}.res.fresh>*:nth-child(5){animation-delay:.2s}.res.fresh>*:nth-child(6){animation-delay:.25s}.res.fresh>*:nth-child(7){animation-delay:.3s}.res.fresh>*:nth-child(n+8){animation-delay:.35s}
+.res.fresh .verdict{animation:pop .55s .2s cubic-bezier(.2,1.3,.4,1) both}
+.res.fresh .ring circle:last-child{animation:ringin 1.1s .25s cubic-bezier(.2,.8,.2,1) both}
+#report:has(.hero .v-buy){box-shadow:inset 0 4px 0 var(--pass),var(--shadow)}
+#report:has(.hero .v-watch){box-shadow:inset 0 4px 0 var(--border),var(--shadow)}
+#report:has(.hero .v-deep){box-shadow:inset 0 4px 0 var(--blue),var(--shadow)}
+#report:has(.hero .v-out){box-shadow:inset 0 4px 0 var(--fail),var(--shadow)}
+.hero .verdict{font-size:19px;padding:10px 22px}
+.kpi{transition:transform .2s ease,box-shadow .2s ease}
+.kpi:hover{transform:translateY(-2px);box-shadow:0 6px 18px light-dark(#0000001a,#0006)}
+/* בזמן הניתוח: פס התקדמות מתחת לחיפוש, והתוצאה הקודמת מתעמעמת */
+.card:has(#goMsg.busy) .search{background-image:linear-gradient(90deg,transparent,var(--blue),transparent);background-size:40% 3px;background-repeat:no-repeat;animation:bar 1.1s linear infinite}
+main:has(#goMsg.busy) #report:not(:empty){animation:breathe 1.6s ease-in-out infinite;pointer-events:none}
+.msg.busy{color:var(--ink);font-weight:500}
+/* שורת המעקב והחיפושים */
+.sap-chip{transition:transform .15s ease,border-color .2s}
+.sap-chip:hover{transform:translateY(-1px)}
+.sap-chip .sap-star{transition:transform .2s}
+.sap-chip .sap-star:active{transform:scale(1.3)}
+.sap-try{color:var(--blue)}
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
 .picks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pick{font:inherit;font-size:15px;padding:9px 14px;border-radius:12px;border:1px solid var(--line,#d2d2d7);background:var(--card,#fff);color:inherit;cursor:pointer}.pick b{font-weight:600;margin-inline-start:6px;opacity:.7}
 .deep{margin-top:18px;padding:16px 18px;border-radius:18px;background:var(--card2,var(--card));border:1px solid var(--line)}
@@ -409,7 +436,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.8.3', currency: '$' },
+  meta: { version: '0.8.4', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -677,18 +704,38 @@ const template = () => ['ticker=', ...CONFIG.fields.map(f => `${f.k}=`), ...CONF
 
 /* ---------- ספקי נתונים ---------- */
 const M = v => { const x = num(v); return x == null ? null : x / 1e6; };
+// מסתיר מפתחות גישה בכל טקסט שמגיע מהספק, כדי שלא יוצגו בדף
+const redactKeys = t => String(t || '').replace(/(api ?key( as| is|:|=)?\s*)[A-Za-z0-9_-]{8,}/gi, '$1***').replace(/\b[A-Za-z0-9]{16,40}\b/g, '***');
+// שמירה בדפדפן של תשובות הספקים ל־24 שעות, כדי שחיפוש חוזר לא יגזול בקשות מהמכסה היומית
+const CACHE_P = 'sa.c.', CACHE_TTL = 24 * 3600e3, CACHE_MAX = 60;
+// מחיר עדכני נשמר רק לרבע שעה, ודוחות ותחזיות ליום
+const cacheTtl = url => /GLOBAL_QUOTE|CURRENCY_EXCHANGE|\/quote|\/profile|search/i.test(url) ? 15 * 60e3 : CACHE_TTL;
+const cacheKey = url => CACHE_P + String(url).replace(/([?&](apikey|key|token)=)[^&]*/gi, '$1');
+function cacheGet(url) {
+  try { const raw = localStorage.getItem(cacheKey(url)); if (!raw) return null; const o = JSON.parse(raw); if (!o || Date.now() - o.at > cacheTtl(url)) { localStorage.removeItem(cacheKey(url)); return null; } return o.j; } catch (e) { return null; }
+}
+function cachePut(url, j) {
+  try {
+    const k = cacheKey(url), all = [];
+    for (let i = 0; i < localStorage.length; i++) { const kk = localStorage.key(i); if (kk && kk.startsWith(CACHE_P)) all.push(kk); }
+    if (all.length >= CACHE_MAX) all.map(kk => { let at = 0; try { at = JSON.parse(localStorage.getItem(kk)).at || 0; } catch (e) {} return [kk, at]; }).sort((a, b) => a[1] - b[1]).slice(0, all.length - CACHE_MAX + 1).forEach(([kk]) => localStorage.removeItem(kk));
+    localStorage.setItem(k, JSON.stringify({ at: Date.now(), j }));
+  } catch (e) { /* הדפדפן מלא או חוסם שמירה: ממשיכים בלי */ }
+}
 async function getJSON(url) {
+  const hit = cacheGet(url); if (hit != null) return hit;
   const r = await fetch(url, CTRL ? { signal: CTRL.signal } : undefined);
   if (!r.ok) { const e = new Error('הספק החזיר שגיאה ' + r.status); e.status = r.status; throw e; }
   const j = await r.json();
   if (j && !Array.isArray(j) && (j['Error Message'] || j.Note || j.Information)) {
-    const t = String(j['Error Message'] || j.Note || j.Information), e = new Error(t);
+    const t = redactKeys(j['Error Message'] || j.Note || j.Information), e = new Error(t);
     // מכסה יומית או בקשות מהירות מדי, ואחר כך נתון שזמין רק בתשלום
     if (/rate limit|requests per day|per second|per minute|burst|call frequency|limit reach|daily limit|sparingly|spreading out|quota|too many/i.test(t)) e.status = 429;
     else if (/premium endpoint|this is a premium|premium feature|not available under your current|special endpoint|exclusive endpoint/i.test(t)) e.status = 402;
     else e.status = 400;
     throw e;
   }
+  if (j && (Array.isArray(j) ? j.length : Object.keys(j).length)) cachePut(url, j);
   return j;
 }
 function fromAnnual(rows, revKey, niKey) {
@@ -1063,7 +1110,7 @@ async function avGet(u, again = true) {
   try { return await getJSON(u); }
   catch (e) { if (again && e && e.status === 429 && /second|minute|burst|sparingly|spreading/i.test(e.message)) { await nap(AV_GAP * 2); return avGet(u, false); } throw e; }
 }
-async function fetchAV(t, key, base) {
+async function fetchAV(t, key, base, ed) {
   const url = fn => `https://www.alphavantage.co/query?function=${fn}&symbol=${encodeURIComponent(t)}&apikey=${encodeURIComponent(key)}`;
   const miss = [];
   // need: בלי הקריאה הזו אין ניתוח. כל השאר מדולגות כשהן בתשלום, וממשיכים בלעדיהן
@@ -1079,9 +1126,15 @@ async function fetchAV(t, key, base) {
   };
   const softQ = fn => call(fn, false);
   const P = base || {};
+  // לחברה אמריקאית שיש לה דוחות במאגר של רשות ניירות הערך: הדוחות השנתיים נלקחים משם, וחוסכים 3 בקשות מהמכסה היומית
+  const eys = ed && Array.isArray(ed.years) ? ed.years.filter(y => y && y.end && has(y.rev) && has(y.ni)).sort((a, b) => a.end < b.end ? 1 : -1) : [];
+  const fresh = eys.length >= 2 && Date.now() - Date.parse(eys[0].end) < 470 * 864e5;
+  const u = v => has(v) ? v * 1e6 : undefined;
+  const edDebt = y => (has(y.ltd) ? y.ltd : (has(y.ltdNc) ? y.ltdNc : 0) + (has(y.ltdCur) ? y.ltdCur : 0)) + (has(y.std) ? y.std : 0);
   const ov = (await call('OVERVIEW', false)) || {};
-  const inc = await call('INCOME_STATEMENT', true);
-  const gq = await softQ('GLOBAL_QUOTE'), bal = await softQ('BALANCE_SHEET');
+  const inc = fresh ? { annualReports: eys.slice(0, 5).map(y => ({ fiscalDateEnding: y.end, reportedCurrency: 'USD', totalRevenue: u(y.rev), netIncome: u(y.ni), operatingIncome: u(y.opInc), interestExpense: u(y.intExp) })), quarterlyReports: [] } : await call('INCOME_STATEMENT', true);
+  const gq = await softQ('GLOBAL_QUOTE');
+  const bal = fresh ? { annualReports: eys.slice(0, 5).map(y => ({ fiscalDateEnding: y.end, shortLongTermDebtTotal: u(edDebt(y)), cashAndShortTermInvestments: u((y.cash || 0) + (y.sti || 0)), commonStockSharesOutstanding: y.sh, totalShareholderEquity: u(y.eq), totalCurrentAssets: u(y.curA), totalCurrentLiabilities: u(y.curL) })) } : await softQ('BALANCE_SHEET');
   const mcap0 = num(ov.MarketCapitalization) ?? num(P.marketCap), sh0 = num(ov.SharesOutstanding);
   let price = num(((gq || {})['Global Quote'] || {})['05. price']);
   if (!pos(price) && pos(num(P.price))) price = num(P.price);
@@ -1113,7 +1166,9 @@ async function fetchAV(t, key, base) {
   };
   if (has(num(ov.PercentInsiders))) o.insiderPct = r1(num(ov.PercentInsiders));
   // תזרים מהדוחות השנתיים, ותשואה על ההון, כיסוי ריבית ונזילות מהדוחות שכבר נמשכו
-  const cfa = ((await softQ('CASH_FLOW')) || {}).annualReports || [];
+  const cfa = fresh ? eys.slice(0, 5).map(y => ({ fiscalDateEnding: y.end, operatingCashflow: u(y.ocf), capitalExpenditures: u(y.capex), netIncome: u(y.ni), depreciationDepletionAndAmortization: u(y.dna) }))
+    : ((await softQ('CASH_FLOW')) || {}).annualReports || [];
+  if (fresh) noteEst(o, 'revTTM', `מהדוח השנתי האחרון במאגר של רשות ניירות הערך (${eys[0].end}), כדי לחסוך בקשות מ־Alpha Vantage. בלי דוחות רבעוניים`);
   const fcfAV = c => has(num(c.operatingCashflow)) ? num(c.operatingCashflow) - (num(c.capitalExpenditures) || 0) : null;
   if (cfa.length) { o.fcfTTM = M(fcfAV(cfa[0])); o._dna = M(cfa[0].depreciationDepletionAndAmortization); o._fcfH = cfa.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfAV(c)), ocf: M(c.operatingCashflow), ni: M(c.netIncome) })); }
   o._eq = M(b.totalShareholderEquity);
@@ -1339,8 +1394,12 @@ function valuation(d, x, type, q, risk, sc) {
     // תחזית שרחוקה מאוד מהצמיחה בעבר מקבלת משקל קטן יותר
     if (has(d.histG) && pos(d.niTTM) && pos(ni) && o.yrs > 0.5) {
       const baseY = TTMY || (HIST && HIST.length ? HIST[HIST.length - 1].y : fyL(0) - 1), span = Math.max(o.yrs, fyL(year) - baseY);
-      const gF = Math.pow(ni / d.niTTM, 1 / span) - 1, gH = d.histG / 100, gap = T.relGap / 100;
-      if (gF > gH + gap) { const gU = gF - 0.5 * (gF - gH - gap); eps *= Math.pow((1 + gU) / (1 + gF), span); o.relCut = true;
+      // בסיס יציב: לא פחות מהחציון של שלוש השנים האחרונות, כדי ששנה עם הוצאה חד־פעמית (למשל רכישה) לא תיראה כבסיס
+      const hn = (HIST || []).slice(-3).map(h => h.ni).filter(pos), niB = Math.max(d.niTTM, hn.length ? median(hn) : 0);
+      // הצמיחה בעבר: הגבוהה מבין צמיחת הרווח לצמיחת ההכנסות, כי הוצאה חד־פעמית מורידה את הרווח אבל לא את ההכנסות
+      const hr = (HIST || []).filter(h => pos(h.rev)).slice(-4), gRev = hr.length >= 3 ? Math.pow(hr[hr.length - 1].rev / hr[0].rev, 1 / (hr.length - 1)) - 1 : null;
+      const gF = Math.pow(ni / niB, 1 / span) - 1, gH = Math.max(d.histG / 100, has(gRev) ? gRev : -1), gap = T.relGap / 100;
+      if (gF > gH + gap) { const gU = gF - 0.5 * (gF - gH - gap); eps *= Math.max(0.5, Math.pow((1 + gU) / (1 + gF), span)); o.relCut = true;
         o.steps.push(`התחזית מניחה צמיחה של ${pct(gF)} בשנה, הרבה מעל ${pct(gH)} בשנים שעברו. לכן היא נלקחה רק בחלקה: ${pct(gU)} בשנה`); epsSrc += ', מותאם לצמיחה בעבר'; }
     }
     // תגמול במניות הוא הוצאה אמיתית, גם כשהרווח המתואם לא סופר אותו
@@ -1492,6 +1551,14 @@ function analyze(d, q, S) {
     res.lead = `המספרים עומדים בכללים, אבל ${res.unknownKey} שאלות חשובות על העסק לא נבדקו או נענו בביטחון נמוך. כדאי לבדוק אותן.`;
   }
   warnFail.forEach(r => why.push(`לתשומת לב: ${concern(r)}`));
+  // בדיקת סבירות: שווי הוגן רחוק מאוד מהמחיר הוא כמעט תמיד נתון חריג, לא הערכת שווי
+  const fp = pos(val.fair) && pos(res.d && res.d.price) ? val.fair / res.d.price : null;
+  if (fp != null && (fp < 0.2 || fp > 5)) {
+    res.dataIssue = true;
+    if (res.verdict.c !== 'v-out') res.verdict = { v: 'דורשת בדיקה', c: 'v-deep' };
+    res.lead = `השווי ההוגן שיצא, ${money(val.fair)}, רחוק מאוד מהמחיר, ${money(res.d.price)}. זה כמעט תמיד סימן לנתון חריג, למשל רווח שירד בשנה אחת בגלל הוצאה חד־פעמית, ולא להערכת שווי. כדאי לבדוק את הרווח והתחזיות בעריכה למטה.`;
+    why.unshift('בעיה בנתונים: השווי ההוגן רחוק מהמחיר ביותר מפי 5, ולכן הוא לא מוצג כהקשר למסקנה');
+  }
   res.why = why;
   res.strengths = all.filter(r => r.s === 'pass' && !r.info).sort((a, b) => (b.must - a.must)).slice(0, 6);
   res.risks = all.filter(r => !r.ctx && (r.s === 'border' || (r.s === 'fail' && !r.must && !r.red)));
@@ -2625,12 +2692,12 @@ function sayKeyBtn(text, p) {
 function explainFail(sym, fails, keys, err, tp, why = {}) {
   const msg = $('goMsg');
   // התשובה המקורית של הספק, בסוגריים בסוף, כדי שיהיה אפשר להבין מה קרה
-  const said = p => why[p] ? ` (התשובה של ${PROV_NAME[p]}: ${why[p]})` : '';
+  const said = p => why[p] ? ` (התשובה של ${PROV_NAME[p]}: ${redactKeys(why[p])})` : '';
   if (tp && fails[tp] === 'auth') { openKeyBox(tp); return say(msg, `${PROV_NAME[tp]} לא קיבל את המפתח שהודבק (${keyTail(keys[tp])}). בדקו שהעתקתם את המפתח הנכון ושבחרתם את הספק הנכון.`, false); }
   if (fails.fmp === 'premium') {
     const head = `המניה ${sym} לא כלולה בתוכנית החינמית של Financial Modeling Prep, שפתוחה רק לכמה עשרות מניות גדולות.`;
     if (!keys.av) return sayKeyBtn(`${head} Alpha Vantage נותן מפתח חינמי שפתוח לכל המניות האמריקאיות, עד 25 בקשות ביום (בערך 5 ניתוחים). אחרי שמוסיפים אותו, האתר עובר אליו לבד כשצריך.`, 'av');
-    if (fails.av === 'limit') return say(msg, `${head} מפתח Alpha Vantage שמור, אבל הוא הגיע למגבלת הבקשות שלו, ולכן אפשר לנסות שוב מחר. בתוכנית החינמית שלו יש 25 בקשות ביום, וכל ניתוח דרכו משתמש ב־5 בקשות.${said('av')}`, false);
+    if (fails.av === 'limit') return say(msg, `${head} מפתח Alpha Vantage שמור, אבל הוא הגיע למגבלת הבקשות שלו, ולכן אפשר לנסות שוב מחר. בתוכנית החינמית שלו יש 25 בקשות ביום, וכל ניתוח דרכו משתמש ב־5 בקשות.`, false);
     if (fails.av === 'auth') return sayKeyBtn(`${head} מפתח Alpha Vantage השמור לא התקבל, ולכן כדאי להדביק אותו מחדש.${said('av')}`, 'av');
     if (fails.av === 'premium') return say(msg, `${head} גם ב־Alpha Vantage הדוחות של ${sym} פתוחים רק בתוכנית בתשלום, ולכן אי אפשר לנתח אותה כאן אוטומטית. אפשר להכניס את הנתונים בעריכה, למטה.${said('av')}`, false);
     if (fails.av === 'empty') return say(msg, `${head} גם Alpha Vantage לא החזיר נתונים על ${sym}. בדקו שהטיקר נכון, או הכניסו את הנתונים בעריכה, למטה.`, false);
@@ -2791,9 +2858,12 @@ async function goProv(q) {
     }
     if (!m) return say(msg, `לא מצאתי מניה אמריקאית בשם "${q}". נסו את השם באנגלית או את הטיקר.`, false);
     const fails = {}, why = {}; let data = null, prov = null, lastErr = null, fmpBase = null;
+    // הדוחות מהמאגר של רשות ניירות הערך נטענים לפני הספק, כדי לחסוך בקשות ממנו
+    const ed0 = await edgarFor(m.s).catch(e => { if (e && e.name === 'AbortError') throw e; return null; });
+    if (my !== RUN) return;
     for (const p of avail) {
       busyMsg(fails.fmp === 'premium' ? `${m.s} לא בתוכנית החינמית של Financial Modeling Prep. מושך מ־Alpha Vantage…` : `מושך נתונים על ${m.s}…`);
-      try { data = p === 'av' ? await fetchAV(m.s, keys[p], fmpBase) : await fetchFMP(m.s, keys[p]); prov = p; break; }
+      try { data = p === 'av' ? await fetchAV(m.s, keys[p], fmpBase, ed0) : await fetchFMP(m.s, keys[p]); prov = p; break; }
       catch (e) {
         if (my !== RUN) return;
         fails[p] = e && e.noData ? 'empty' : errKind(e); lastErr = e;
@@ -2834,7 +2904,7 @@ async function goProv(q) {
     if (!data.productRevenue && has(data.revTTM)) data.productRevenue = data.revTTM > 0 ? 'yes' : 'no';
     // דוחות של עשר שנים מהמאגר של רשות ניירות הערך, לחברות אמריקאיות
     busyMsg(`משלים היסטוריה של ${m.s}…`);
-    const ed = isUS ? await edgarFor(m.s).catch(e => { if (e && e.name === 'AbortError') throw e; return null; }) : null;
+    const ed = isUS ? ed0 : null;
     if (my !== RUN) return;
     if (ed) mergeEdgar(data, ed);
     const fl = isUS ? await filingsFor(m.s).catch(e => { if (e && e.name === 'AbortError') throw e; return null; }) : null;
@@ -2921,7 +2991,7 @@ run();
    כל ערך שמגיע מבחוץ עובר esc לפני שהוא נכנס ל־HTML. */
 (function () {
   'use strict';
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
   const KEY = 'sa4.personal';
   const MAX_HIST = 20;        // ניתוחים שמורים לכל מניה
   const MAX_TICKERS = 150;    // מניות שמורות לכל היותר
@@ -3023,7 +3093,7 @@ run();
     for (const k of trim()) S.store.del(k).catch(() => {});
     await persist(e);
     S.current = t; S.lastRes = res;
-    decorate(); drawPanel();
+    decorate(); drawPanel(); drawQuick();
   }
   // נקרא בסוף כל run(): מוסיף לדוח את שורת המעקב ואת ההשוואה לניתוח הקודם
   function decorate(res) {
@@ -3065,6 +3135,26 @@ run();
     }
     parts.push(ch.length ? `<b>${ch.join(', ')}.</b>` : 'אין שינוי גדול מאז.');
     return parts.join(' ');
+  }
+
+  /* ---------- שורה מהירה ליד החיפוש: רשימת המעקב והחיפושים האחרונים ---------- */
+  function drawQuick() {
+    const form = $('goForm'); if (!form) return;
+    let q = $('sapQuick');
+    if (!q) { q = document.createElement('div'); q.id = 'sapQuick'; q.className = 'sap-quick'; q.setAttribute('aria-label', 'רשימת המעקב והחיפושים האחרונים'); form.parentNode.insertBefore(q, form.nextSibling); }
+    if (!S.ready) { q.innerHTML = ''; return; }
+    const all = Object.values(S.items).filter(e => latest(e));
+    const w = all.filter(e => e.watch).sort((a, b) => a.t.localeCompare(b.t));
+    const recent = all.slice().sort((a, b) => lastAt(b) - lastAt(a)).slice(0, 8);
+    const chip = e => `<span class="sap-chip${e.watch ? ' on' : ''}"><button type="button" class="sap-go" data-sap="again" data-t="${esc(e.t)}" title="לנתח שוב">${ltr(e.t)}${e.name ? ` <span class="sap-nm">${esc(e.name.slice(0, 22))}</span>` : ''}</button><button type="button" class="sap-star" data-sap="watch" data-t="${esc(e.t)}" aria-pressed="${e.watch ? 'true' : 'false'}" aria-label="${e.watch ? 'הסרה מרשימת המעקב' : 'הוספה לרשימת המעקב'}" title="${e.watch ? 'הסרה מרשימת המעקב' : 'הוספה לרשימת המעקב'}">${e.watch ? '★' : '☆'}</button></span>`;
+    let h = '';
+    if (w.length) h += `<div class="sap-row"><span class="sap-lbl">רשימת המעקב</span>${w.map(chip).join('')}</div>`;
+    if (recent.length) h += `<div class="sap-row"><span class="sap-lbl">חיפושים אחרונים</span>${recent.map(chip).join('')}</div>`;
+    // בפעם הראשונה: כמה דוגמאות כדי להתחיל בלחיצה אחת
+    if (!all.length) h += `<div class="sap-row"><span class="sap-lbl">לדוגמה</span>${[['AAPL', 'אפל'], ['MSFT', 'מיקרוסופט'], ['NVDA', 'אנבידיה'], ['KO', 'קוקה קולה']].map(([t, nm]) => `<span class="sap-chip"><button type="button" class="sap-go sap-try" data-sap="again" data-t="${t}">${esc(nm)} <span class="sap-nm">${ltr(t)}</span></button></span>`).join('')}</div>`;
+    if (h) h += `<p class="small sap-tip">לחיצה על מניה מנתחת אותה שוב. הכוכב מוסיף אותה לרשימת המעקב או מסיר אותה. הכול נשמר ${S.store && S.store.kind === 'claude' ? 'בחשבון שלכם בדף הזה' : 'בדפדפן הזה בלבד'}.</p>`;
+    h += `<div class="msg" data-sap-msg role="status"></div>`;
+    q.innerHTML = h;
   }
 
   /* ---------- לוח המעקב ---------- */
@@ -3111,7 +3201,7 @@ run();
     const a = b.dataset.sap, t = normT(b.dataset.t);
     if (a === 'watch' && T_RE.test(t)) {
       const e = S.items[t]; if (!e) return;
-      e.watch = !e.watch; await persist(e); decorate(); drawPanel();
+      e.watch = !e.watch; await persist(e); decorate(); drawPanel(); drawQuick();
       msg(b, e.watch ? 'נוספה לרשימת המעקב.' : 'הוסרה מרשימת המעקב.', true);
     } else if (a === 'again' && T_RE.test(t)) analyzeTicker(t);
     else if (a === 'hist') { S.open = S.open === t ? null : t; drawPanel(); }
@@ -3119,13 +3209,13 @@ run();
     else if (a === 'csv') exportCSV(b);
     else if (a === 'alerts') copy(alertText(), b, 'הועתק. אפשר להדביק את זה בצ׳אט ולבקש התראה.');
     else if (a === 'clear') {
-      if (Date.now() < S.clearArm) { S.clearArm = 0; S.items = {}; S.current = null; S.prevForReport = null; try { await S.store.clear(); } catch (e) {} decorate(); drawPanel(); }
+      if (Date.now() < S.clearArm) { S.clearArm = 0; S.items = {}; S.current = null; S.prevForReport = null; try { await S.store.clear(); } catch (e) {} decorate(); drawPanel(); drawQuick(); }
       else { S.clearArm = Date.now() + 5000; drawPanel(); setTimeout(() => { if (S.clearArm && Date.now() >= S.clearArm) { S.clearArm = 0; drawPanel(); } }, 5100); }
     }
   }
-  document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('#report [data-sap]'); if (b) onClick(ev); });
+  document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('#report [data-sap], #sapQuick [data-sap]'); if (b) onClick(ev); });
   function msg(b, text, ok) {
-    const box = b.closest('.sap-bar, #sapPanel');
+    const box = b.closest('.sap-bar, #sapPanel, #sapQuick');
     const el = box && box.querySelector('[data-sap-msg], [data-sap-pmsg]');
     if (el) { el.className = 'msg ' + (ok ? 'ok' : 'bad'); el.textContent = text; }
   }
@@ -3186,7 +3276,7 @@ run();
   function style() {
     if ($('sapStyle')) return;
     const st = document.createElement('style'); st.id = 'sapStyle';
-    st.textContent = '.sap-bar{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}.sap-diff{margin:12px 0 0}.sap-h{font-size:20px;margin:0 0 8px}.sap-t td{vertical-align:middle}.sap-act{white-space:nowrap}.sap-act .sm{margin-block:2px}.sap-rec{margin:6px 0;padding-inline-start:20px}.sap-rec li{margin:6px 0}.sap-hrow td{background:var(--card2)}#sapPanel{margin-top:16px}@media (max-width:600px){.sap-act{white-space:normal}}';
+    st.textContent = '.sap-bar{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}.sap-diff{margin:12px 0 0}.sap-h{font-size:20px;margin:0 0 8px}.sap-t td{vertical-align:middle}.sap-act{white-space:nowrap}.sap-act .sm{margin-block:2px}.sap-rec{margin:6px 0;padding-inline-start:20px}.sap-rec li{margin:6px 0}.sap-hrow td{background:var(--card2)}#sapPanel{margin-top:16px}@media (max-width:600px){.sap-act{white-space:normal}}.sap-quick{margin-top:12px}.sap-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.sap-lbl{font-size:13px;color:var(--muted,#666);margin-inline-end:4px}.sap-chip{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card,#fff)}.sap-chip.on{border-color:#d4a017}.sap-chip button{border:0;background:transparent;padding:4px 10px;font:inherit;font-size:14px;cursor:pointer;color:inherit;min-height:32px}.sap-chip .sap-star{padding:4px 8px;border-inline-start:1px solid var(--line);color:#b8860b;font-size:16px}.sap-nm{font-size:12px;color:var(--muted,#666)}.sap-tip{margin-top:6px}';
     document.head.appendChild(st);
   }
 
@@ -3203,13 +3293,15 @@ run();
       S.store = st || localAdapter();
       try { S.items = (await S.store.load()) || {}; } catch (e) { S.items = {}; }
       for (const k of Object.keys(S.items)) { const e = S.items[k]; if (!e || !T_RE.test(e.t || '') || !Array.isArray(e.hist)) delete S.items[k]; }
-      S.ready = true; drawPanel(); decorate();
+      S.ready = true; drawPanel(); decorate(); drawQuick();
     })();
     if (S.opts.deepLink !== false) deepLink();
     return readyP;
   }
 
   window.SAP = Object.freeze({ version: VERSION, init, saved, decorate, _state: S });
+  // מציגים את רשימת המעקב והחיפושים האחרונים כבר בפתיחת הדף, לא רק אחרי הניתוח הראשון
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => whenReady()); else setTimeout(() => whenReady(), 0);
 })();
 </script>
 <script>SAP.init(window.claude ? { storage: 'claude', links: false, deepLink: false } : {});</script>

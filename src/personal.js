@@ -3,7 +3,7 @@
    כל ערך שמגיע מבחוץ עובר esc לפני שהוא נכנס ל־HTML. */
 (function () {
   'use strict';
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
   const KEY = 'sa4.personal';
   const MAX_HIST = 20;        // ניתוחים שמורים לכל מניה
   const MAX_TICKERS = 150;    // מניות שמורות לכל היותר
@@ -105,7 +105,7 @@
     for (const k of trim()) S.store.del(k).catch(() => {});
     await persist(e);
     S.current = t; S.lastRes = res;
-    decorate(); drawPanel();
+    decorate(); drawPanel(); drawQuick();
   }
   // נקרא בסוף כל run(): מוסיף לדוח את שורת המעקב ואת ההשוואה לניתוח הקודם
   function decorate(res) {
@@ -147,6 +147,26 @@
     }
     parts.push(ch.length ? `<b>${ch.join(', ')}.</b>` : 'אין שינוי גדול מאז.');
     return parts.join(' ');
+  }
+
+  /* ---------- שורה מהירה ליד החיפוש: רשימת המעקב והחיפושים האחרונים ---------- */
+  function drawQuick() {
+    const form = $('goForm'); if (!form) return;
+    let q = $('sapQuick');
+    if (!q) { q = document.createElement('div'); q.id = 'sapQuick'; q.className = 'sap-quick'; q.setAttribute('aria-label', 'רשימת המעקב והחיפושים האחרונים'); form.parentNode.insertBefore(q, form.nextSibling); }
+    if (!S.ready) { q.innerHTML = ''; return; }
+    const all = Object.values(S.items).filter(e => latest(e));
+    const w = all.filter(e => e.watch).sort((a, b) => a.t.localeCompare(b.t));
+    const recent = all.slice().sort((a, b) => lastAt(b) - lastAt(a)).slice(0, 8);
+    const chip = e => `<span class="sap-chip${e.watch ? ' on' : ''}"><button type="button" class="sap-go" data-sap="again" data-t="${esc(e.t)}" title="לנתח שוב">${ltr(e.t)}${e.name ? ` <span class="sap-nm">${esc(e.name.slice(0, 22))}</span>` : ''}</button><button type="button" class="sap-star" data-sap="watch" data-t="${esc(e.t)}" aria-pressed="${e.watch ? 'true' : 'false'}" aria-label="${e.watch ? 'הסרה מרשימת המעקב' : 'הוספה לרשימת המעקב'}" title="${e.watch ? 'הסרה מרשימת המעקב' : 'הוספה לרשימת המעקב'}">${e.watch ? '★' : '☆'}</button></span>`;
+    let h = '';
+    if (w.length) h += `<div class="sap-row"><span class="sap-lbl">רשימת המעקב</span>${w.map(chip).join('')}</div>`;
+    if (recent.length) h += `<div class="sap-row"><span class="sap-lbl">חיפושים אחרונים</span>${recent.map(chip).join('')}</div>`;
+    // בפעם הראשונה: כמה דוגמאות כדי להתחיל בלחיצה אחת
+    if (!all.length) h += `<div class="sap-row"><span class="sap-lbl">לדוגמה</span>${[['AAPL', 'אפל'], ['MSFT', 'מיקרוסופט'], ['NVDA', 'אנבידיה'], ['KO', 'קוקה קולה']].map(([t, nm]) => `<span class="sap-chip"><button type="button" class="sap-go sap-try" data-sap="again" data-t="${t}">${esc(nm)} <span class="sap-nm">${ltr(t)}</span></button></span>`).join('')}</div>`;
+    if (h) h += `<p class="small sap-tip">לחיצה על מניה מנתחת אותה שוב. הכוכב מוסיף אותה לרשימת המעקב או מסיר אותה. הכול נשמר ${S.store && S.store.kind === 'claude' ? 'בחשבון שלכם בדף הזה' : 'בדפדפן הזה בלבד'}.</p>`;
+    h += `<div class="msg" data-sap-msg role="status"></div>`;
+    q.innerHTML = h;
   }
 
   /* ---------- לוח המעקב ---------- */
@@ -193,7 +213,7 @@
     const a = b.dataset.sap, t = normT(b.dataset.t);
     if (a === 'watch' && T_RE.test(t)) {
       const e = S.items[t]; if (!e) return;
-      e.watch = !e.watch; await persist(e); decorate(); drawPanel();
+      e.watch = !e.watch; await persist(e); decorate(); drawPanel(); drawQuick();
       msg(b, e.watch ? 'נוספה לרשימת המעקב.' : 'הוסרה מרשימת המעקב.', true);
     } else if (a === 'again' && T_RE.test(t)) analyzeTicker(t);
     else if (a === 'hist') { S.open = S.open === t ? null : t; drawPanel(); }
@@ -201,13 +221,13 @@
     else if (a === 'csv') exportCSV(b);
     else if (a === 'alerts') copy(alertText(), b, 'הועתק. אפשר להדביק את זה בצ׳אט ולבקש התראה.');
     else if (a === 'clear') {
-      if (Date.now() < S.clearArm) { S.clearArm = 0; S.items = {}; S.current = null; S.prevForReport = null; try { await S.store.clear(); } catch (e) {} decorate(); drawPanel(); }
+      if (Date.now() < S.clearArm) { S.clearArm = 0; S.items = {}; S.current = null; S.prevForReport = null; try { await S.store.clear(); } catch (e) {} decorate(); drawPanel(); drawQuick(); }
       else { S.clearArm = Date.now() + 5000; drawPanel(); setTimeout(() => { if (S.clearArm && Date.now() >= S.clearArm) { S.clearArm = 0; drawPanel(); } }, 5100); }
     }
   }
-  document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('#report [data-sap]'); if (b) onClick(ev); });
+  document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('#report [data-sap], #sapQuick [data-sap]'); if (b) onClick(ev); });
   function msg(b, text, ok) {
-    const box = b.closest('.sap-bar, #sapPanel');
+    const box = b.closest('.sap-bar, #sapPanel, #sapQuick');
     const el = box && box.querySelector('[data-sap-msg], [data-sap-pmsg]');
     if (el) { el.className = 'msg ' + (ok ? 'ok' : 'bad'); el.textContent = text; }
   }
@@ -268,7 +288,7 @@
   function style() {
     if ($('sapStyle')) return;
     const st = document.createElement('style'); st.id = 'sapStyle';
-    st.textContent = '.sap-bar{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}.sap-diff{margin:12px 0 0}.sap-h{font-size:20px;margin:0 0 8px}.sap-t td{vertical-align:middle}.sap-act{white-space:nowrap}.sap-act .sm{margin-block:2px}.sap-rec{margin:6px 0;padding-inline-start:20px}.sap-rec li{margin:6px 0}.sap-hrow td{background:var(--card2)}#sapPanel{margin-top:16px}@media (max-width:600px){.sap-act{white-space:normal}}';
+    st.textContent = '.sap-bar{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}.sap-diff{margin:12px 0 0}.sap-h{font-size:20px;margin:0 0 8px}.sap-t td{vertical-align:middle}.sap-act{white-space:nowrap}.sap-act .sm{margin-block:2px}.sap-rec{margin:6px 0;padding-inline-start:20px}.sap-rec li{margin:6px 0}.sap-hrow td{background:var(--card2)}#sapPanel{margin-top:16px}@media (max-width:600px){.sap-act{white-space:normal}}.sap-quick{margin-top:12px}.sap-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.sap-lbl{font-size:13px;color:var(--muted,#666);margin-inline-end:4px}.sap-chip{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card,#fff)}.sap-chip.on{border-color:#d4a017}.sap-chip button{border:0;background:transparent;padding:4px 10px;font:inherit;font-size:14px;cursor:pointer;color:inherit;min-height:32px}.sap-chip .sap-star{padding:4px 8px;border-inline-start:1px solid var(--line);color:#b8860b;font-size:16px}.sap-nm{font-size:12px;color:var(--muted,#666)}.sap-tip{margin-top:6px}';
     document.head.appendChild(st);
   }
 
@@ -285,11 +305,13 @@
       S.store = st || localAdapter();
       try { S.items = (await S.store.load()) || {}; } catch (e) { S.items = {}; }
       for (const k of Object.keys(S.items)) { const e = S.items[k]; if (!e || !T_RE.test(e.t || '') || !Array.isArray(e.hist)) delete S.items[k]; }
-      S.ready = true; drawPanel(); decorate();
+      S.ready = true; drawPanel(); decorate(); drawQuick();
     })();
     if (S.opts.deepLink !== false) deepLink();
     return readyP;
   }
 
   window.SAP = Object.freeze({ version: VERSION, init, saved, decorate, _state: S });
+  // מציגים את רשימת המעקב והחיפושים האחרונים כבר בפתיחת הדף, לא רק אחרי הניתוח הראשון
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => whenReady()); else setTimeout(() => whenReady(), 0);
 })();

@@ -27,12 +27,13 @@ const answers={ticker:mode==='mismatch'?'AAPL':'MSFT',answers:{oneTime:{a:'yes',
 const dom=new JSDOM(html,{runScripts:'dangerously',pretendToBeVisual:true,url:'https://neriatsaf.github.io/stock-analyze/',beforeParse(w){w.addEventListener('error',e=>errs.push(e.message));
  w.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=function(){};
  w.__t=[];w.fetch=async u=>{if(/alphavantage/.test(u))w.__t.push(Date.now());urls.push(u.replace(/apikey=[^&]+/,'apikey=***'));if(mode==='fail')throw new w.TypeError('Failed to fetch');
-  if(/alphavantage/.test(u)){const fn=u.match(/function=([A-Z_]+)/)[1]; if(mode==='p402lim') return {ok:true,status:200,json:async()=>({Information:'Thank you for using Alpha Vantage! Our standard API rate limit is 25 requests per day. Please subscribe to any of our premium plans'})};
+  if(mode==='avgoed' && /data\/edgar\/AVGO/.test(u)) return {ok:true,status:200,json:async()=>({t:'AVGO',years:[2021,2022,2023,2024,2025,2026].map((y,i)=>({end:y+'-11-01',rev:27000+i*6000,ni:6700+i*2500,ocf:13000+i*3000,capex:450,sbc:1700+i*600,dna:3500,opInc:8500+i*3000,intExp:1600,eq:25000+i*10000,ltd:39000+i*5000,cash:12000,sti:0,curA:20000,curL:15000,sh:4700e6,eps:1.5+i*0.5})),float:[{d:'2025-05-01',v:1.2e6}]})};
+  if(/alphavantage/.test(u)){const fn=u.match(/function=([A-Z_]+)/)[1]; if(process.env.AVFN) console.log('AVFN',fn); if(mode==='p402lim') return {ok:true,status:200,json:async()=>({Information:'Thank you for using Alpha Vantage! Our standard API rate limit is 25 requests per day. Please subscribe to any of our premium plans'})};
   if(mode==='p402daily') return {ok:true,status:200,json:async()=>({Information:'Thank you for using Alpha Vantage! You have reached the daily limit for free API requests. Please visit https://www.alphavantage.co/premium/ to upgrade.'})};
   if(mode==='p402empty') return {ok:true,status:200,json:async()=>({})};
   if(mode==='p402burst' && fn==='OVERVIEW' && !w.__b){w.__b=1;return {ok:true,status:200,json:async()=>({Information:'Please consider spreading out your free API requests more sparingly (1 request per second).'})};}
   const PREM={Information:'Thank you for using Alpha Vantage! This is a premium endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium endpoints'};
-  if((mode==='p402ovprem'||mode==='avgo'||mode==='avgo2') && fn==='OVERVIEW') return {ok:true,status:200,json:async()=>PREM};
+  if((mode==='p402ovprem'||mode==='avgo'||mode==='avgo2'||mode==='avgoed') && fn==='OVERVIEW') return {ok:true,status:200,json:async()=>PREM};
   if(mode==='p402incprem' && fn==='INCOME_STATEMENT') return {ok:true,status:200,json:async()=>PREM};
   if(mode==='p402noquote' && fn==='GLOBAL_QUOTE') return {ok:true,status:200,json:async()=>({Information:'Thank you for using Alpha Vantage! This is a premium endpoint.'})}; return {ok:true,status:200,json:async()=>av[fn]||{}};}
   const ep=u.match(/stable\/([a-z-]+)/)[1];

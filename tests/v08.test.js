@@ -13,6 +13,7 @@ function co(o = {}) {
   const rows = [inc(2025, 10000, 1500, sh, 2000, 100, 1.5), inc(2024, 9000, 1300, sh, 1800, 100, 1.3), inc(2023, 8200, 1150, sh, 1600, 100, 1.15), inc(2022, 7500, 1000, sh, 1450, 100, 1.0), inc(2021, 7000, 900, sh, 1300, 100, 0.9)];
   if (o.margins) rows.forEach((r, i) => { r.netIncome = r.revenue * [0.2, 0.1, 0.1, 0.1, 0.1][i]; });
   if (o.ie) rows.forEach(r => { r.interestExpense = o.ie * M; });
+  if (o.oneOff) { rows[0].netIncome = 150 * M; rows[0].epsDiluted = 0.15; }
   if (o.shGrow) rows.forEach((r, i) => { r.weightedAverageShsOutDil = sh * M * Math.pow(1 + o.shGrow, -i); });
   return {
     'search-symbol': [{ symbol: o.t || 'TEST', name: 'Test Co', exchange: 'NASDAQ', currency: 'USD' }], 'search-name': [],
@@ -42,7 +43,7 @@ async function run(f, q, edgar, filings) {
   await wait(150); $('q').value = q || 'TEST'; $('goForm').dispatchEvent(new w.Event('submit', { cancelable: true })); await wait(500);
   const tx = s => [...d.querySelectorAll(s)].map(x => x.textContent.replace(/\s+/g, ' ').trim());
   const fv = k => $('f-' + k).value;
-  return { errs, msg: $('goMsg').textContent, verdict: tx('#report .verdict')[0], calc: tx('#report .calc li'), scen: tx('#report .scen > div'), note: tx('#report .scen-note')[0] || '', rows: tx('#report table.stack tr'), srcs: tx('#srcList li'), fv };
+  return { errs, msg: $('goMsg').textContent, verdict: tx('#report .verdict')[0], lead: tx('#report .lead')[0] || '', calc: tx('#report .calc li'), scen: tx('#report .scen > div'), note: tx('#report .scen-note')[0] || '', rows: tx('#report table.stack tr'), srcs: tx('#srcList li'), fv };
 }
 (async () => {
   // ענף, מכפיל משולב, ריבית, תרחישים ומחיר קנייה
@@ -97,7 +98,7 @@ async function run(f, q, edgar, filings) {
   ok(a.rows.some(r => /^רווח שמגובה בתזרים מפעילות.*130%.*עובר/.test(r)) && a.rows.some(r => /^רכישה עצמית או הנפקה.*קטן ב־0%|^רכישה עצמית או הנפקה.*עובר/.test(r)), 'cash-backed profit and share count checks', a.rows.filter(r => /^(רווח שמגובה|רכישה עצמית)/.test(r)).map(r => r.slice(0, 160)));
   const wk = await run(co({ ocfK: 0.6, shGrow: 0.05 }));
   ok(wk.rows.some(r => /^רווח שמגובה בתזרים מפעילות.*60%.*נכשל/.test(r)) && wk.rows.some(r => /^רכישה עצמית או הנפקה.*גדל ב־5%.*נכשל/.test(r)) && wk.verdict !== 'עומדת בכללים', 'weak cash backing and share issuance fail', [wk.verdict, wk.rows.filter(r => /^(רווח שמגובה|רכישה עצמית)/.test(r)).map(r => r.slice(0, 160))]);
-  const ex = await run(co({ price: 900 }));
+  const ex = await run(co({ price: 60 }));
   ok(ex.rows.some(r => /^תשואה צפויה מול הנדרש.*הקשר בלבד/.test(r)) && ex.verdict === a.verdict, 'an expensive price is context, not the verdict', [ex.verdict, a.verdict, ex.lead]);
   // גרסה 0.8.3: מדידות מהדוחות השנתיים
   const flOk = { v: 3, t: 'TEST', years: { 2025: { filed: '2025-02-20', riskSim: 0.997, exec: 1 }, 2026: { filed: '2026-02-20', riskSim: 0.996, exec: 2 } } };
@@ -108,6 +109,13 @@ async function run(f, q, edgar, filings) {
   ok(f2.rows.some(r => /^שינוי בגורמי הסיכון בדוח השנתי.*שינוי של 3%.*נכשל/.test(r)) && f2.rows.some(r => /^שינויים במנהלים הבכירים.*לתשומת לב בלבד.*7 דיווחים.*נכשל/.test(r)) && f2.verdict !== 'עומדת בכללים', 'big risk-factor change fails; executive changes are a warning', [f2.verdict, f2.rows.filter(r => /^(שינוי בגורמי|שינויים במנהלים)/.test(r)).map(r => r.slice(0, 160))]);
   const f3 = await run(co(), 'TEST', null, { v: 3, t: 'TEST', years: { 2025: { filed: '2025-02-20', riskSim: 0.997, exec: 1 }, 2026: { filed: '2026-02-20', riskSim: 0.996, exec: 9 } } });
   ok(f3.verdict === f1.verdict, 'executive changes alone do not change the verdict', [f3.verdict, f1.verdict]);
+  // גרסה 0.8.4: שנה עם הוצאה חד־פעמית לא מוחקת את התחזית, ושווי רחוק מאוד מהמחיר מסומן כבעיה בנתונים
+  const one = await run(co({ oneOff: true, sbc: 900 }));
+  const fv = s => parseFloat(String(s).replace(/[^0-9.]/g, ''));
+  const fair1 = (one.scen.find(t => /רגיל/.test(t)) || '').match(/\$[\d,.]+/), fairA = (a.scen.find(t => /רגיל/.test(t)) || '').match(/\$[\d,.]+/);
+  ok(fair1 && fairA && fv(fair1[0]) > fv(fairA[0]) * 0.4, 'a one-off profit drop does not wipe out the fair value', [fair1 && fair1[0], fairA && fairA[0], one.calc.filter(t => /בחלקה|תגמול/.test(t))]);
+  const far = await run(co({ price: 4000 }));
+  ok(/רחוק מאוד מהמחיר/.test(far.lead) && far.verdict === 'דורשת בדיקה', 'fair value far below price is flagged as a data problem', [far.verdict, far.lead]);
   console.log(`v08 tests: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

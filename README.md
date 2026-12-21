@@ -1,4 +1,4 @@
-# מנתח המניות, גרסה 0.8.3
+# מנתח המניות, גרסה 0.8.4
 
 ## מה השתנה
 
@@ -17,5 +17,5 @@
 
 ## קוד ובדיקות
 
-- הבנייה: python3 src/build.py 0.8.3. הבדיקות: sh tests/run-all.sh stock-analyzer-v0.8.3.html
+- הבנייה: python3 src/build.py 0.8.4. הבדיקות: sh tests/run-all.sh stock-analyzer-v0.8.4.html
 - tests/v08.test.js בודק את החידושים. כל הבדיקות רצות על נתונים מדומים.
