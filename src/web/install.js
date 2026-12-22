@@ -8,6 +8,9 @@
   const btn = document.getElementById('installBtn');
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; if (btn) btn.hidden = false; });
   addEventListener('appinstalled', () => { prompt = null; if (btn) btn.hidden = true; });
+  // באייפון אין כפתור התקנה: שורה אחת בחלון המידע מסבירה איך
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone;
+  const hint = document.getElementById('iosHint'); if (hint) hint.hidden = !ios;
   if (btn) btn.addEventListener('click', async () => {
     if (!prompt) return;
     btn.hidden = true; prompt.prompt();

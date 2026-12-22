@@ -54,7 +54,7 @@
   }
 
   /* ---------- מצב ---------- */
-  const S = { items: {}, store: null, ready: false, ctx: null, last: null, clearArm: 0, open: null, opts: {} };
+  const S = { items: {}, store: null, ready: false, ctx: null, last: null, clearArm: 0, open: null, opts: {}, panel: false };
 
   function recordOf(res, ctx) {
     const d = res.d || {}, v = res.val || {};
@@ -163,7 +163,7 @@
     const row = w.concat(recent).slice(0, 10);
     const chip = e => `<button type="button" class="sap-go${e.watch ? ' on' : ''}" data-sap="again" data-t="${esc(e.t)}" title="${esc(e.name || e.t)}" aria-label="${esc((e.name || e.t) + (e.watch ? ', במעקב' : ''))}">${e.watch ? '<span class="sap-dot" aria-hidden="true">★</span>' : ''}${ltr(e.t)}</button>`;
     let h = '';
-    if (row.length) h += `<div class="sap-row">${row.map(chip).join('')}</div>`;
+    if (row.length) h += `<div class="sap-row">${row.map(chip).join('')}${w.length ? `<button type="button" class="sap-go sap-open" data-sap="panel" aria-expanded="${S.panel ? 'true' : 'false'}">${S.panel ? 'סגירת המעקב' : 'המעקב שלי'}</button>` : ''}</div>`;
     // בפעם הראשונה: כמה דוגמאות כדי להתחיל בלחיצה אחת
     else h += `<div class="sap-row">${[['AAPL', 'אפל'], ['MSFT', 'מיקרוסופט'], ['NVDA', 'אנבידיה'], ['KO', 'קוקה קולה']].map(([t, nm]) => `<button type="button" class="sap-go sap-try" data-sap="again" data-t="${t}" title="${t}">${esc(nm)}</button>`).join('')}</div>`;
     h += `<div class="msg" data-sap-msg role="status"></div>`;
@@ -188,21 +188,32 @@
     const recent = all.filter(e => latest(e)).sort((a, b) => lastAt(b) - lastAt(a)).slice(0, 10);
     let h = `<h2 class="sap-h">המעקב שלי</h2>`;
     if (!S.ready) { p.hidden = true; p.innerHTML = h; return; }
-    p.hidden = S.ready && !all.length;
-    if (!all.length) { p.innerHTML = h; return; }
+    p.hidden = !S.panel || !w.length;
+    if (!w.length) { p.innerHTML = h; drawMore(all, recent); return; }
     if (w.length) {
-      h += `<p class="small">המחיר הוא המחיר ביום הניתוח, לא המחיר עכשיו.</p><div class="scroll"><table class="stack sap-t"><thead><tr><th>מניה</th><th>מסקנה</th><th>מחיר</th><th>שווי הוגן</th><th>פער</th><th>תאריך</th><th></th></tr></thead><tbody>`;
+      h += `<p class="small">המחירים הם מיום הניתוח.</p><div class="scroll"><table class="stack sap-t"><thead><tr><th>מניה</th><th>מסקנה</th><th>מחיר</th><th>שווי הוגן</th><th>מחיר מול שווי</th><th>תאריך</th><th></th></tr></thead><tbody>`;
       for (const e of w) {
         const r = latest(e) || {};
         const gap = fin(r.price) && fin(r.fair) && r.fair > 0 ? r.price / r.fair - 1 : null;
-        h += `<tr><td data-l="מניה"><b>${ltr(e.t)}</b> <span class="small">${esc(e.name)}</span></td><td data-l="מסקנה">${esc(r.verdict || '—')}</td><td data-l="מחיר">${money(r.price)}</td><td data-l="שווי הוגן">${money(r.fair)}</td><td data-l="פער">${gap == null ? '—' : (gap <= 0 ? `${pctS(-gap)} מתחת` : `${pctS(gap)} מעל`)}</td><td data-l="תאריך">${r.at ? dateS(r.at) : '—'}</td><td class="sap-act"><button type="button" class="sm" data-sap="again" data-t="${esc(e.t)}">נתח שוב</button> <button type="button" class="sm" data-sap="hist" data-t="${esc(e.t)}" aria-expanded="${S.open === e.t}">היסטוריה</button> <button type="button" class="sm" data-sap="watch" data-t="${esc(e.t)}">הסרה</button></td></tr>`;
+        h += `<tr><td data-l="מניה"><b>${ltr(e.t)}</b> <bdi class="small">${esc(e.name)}</bdi></td><td data-l="מסקנה">${esc(r.verdict || '—')}</td><td data-l="מחיר">${money(r.price)}</td><td data-l="שווי הוגן">${money(r.fair)}</td><td data-l="מחיר מול שווי">${gap == null ? '—' : Math.abs(gap) < 0.005 ? 'שווה לשווי' : gap < 0 ? `נמוך ב־${pctS(-gap)}` : `גבוה ב־${pctS(gap)}`}</td><td data-l="תאריך">${r.at ? dateS(r.at) : '—'}</td><td class="sap-act"><button type="button" class="sm" data-sap="again" data-t="${esc(e.t)}">נתח שוב</button> <button type="button" class="sm" data-sap="hist" data-t="${esc(e.t)}" aria-expanded="${S.open === e.t}">היסטוריה</button> <button type="button" class="sm" data-sap="watch" data-t="${esc(e.t)}">הסרה</button></td></tr>`;
         if (S.open === e.t) h += `<tr class="sap-hrow"><td colspan="7">${histHTML(e)}</td></tr>`;
       }
       h += `</tbody></table></div>`;
-    } else h += `<p class="small">עוד אין מניות ברשימת המעקב. אפשר להוסיף מניה מהכפתור שמתחת לתוצאה.</p>`;
-    h += `<details class="more"><summary>ניתוחים אחרונים (${ltr(String(recent.length))})</summary><div class="in"><ul class="sap-rec">${recent.map(e => { const r = latest(e); return `<li><button type="button" class="link" data-sap="again" data-t="${esc(e.t)}">${ltr(e.t)}</button> ${esc(e.name)}: ${esc(r.verdict || '—')}, שווי הוגן ${money(r.fair)}, ${dateS(r.at)}${e.watch ? '' : ` <button type="button" class="link" data-sap="watch" data-t="${esc(e.t)}">הוספה למעקב</button>`}</li>`; }).join('')}</ul></div></details>`;
-    h += `<details class="more"><summary>עוד</summary><div class="in"><div class="actions" style="margin-top:0"><button type="button" class="sm" data-sap="csv">הורדת ההיסטוריה כקובץ טבלה</button><button type="button" class="sm" data-sap="alerts">העתקת הרשימה להתראה</button><button type="button" class="sm" data-sap="clear">${Date.now() < S.clearArm ? 'לחצו שוב כדי למחוק הכול' : 'מחיקת הכול'}</button></div></div></details><div class="msg" data-sap-pmsg role="status"></div>`;
+    }
     p.innerHTML = h;
+    drawMore(all, recent);
+  }
+  // ניתוחים אחרונים והורדה: בחלון המידע (בדף בלי חלון כזה, בתחתית לוח המעקב)
+  function drawMore(all, recent) {
+    const host = $('infoDlg') || $('sapPanel'); if (!host) return;
+    let m = $('sapMore');
+    if (!m) { m = document.createElement('div'); m.id = 'sapMore'; m.className = 'sap-more'; const ver = $('ver'); const at = ver && host.contains(ver) ? ver.closest('p') : null; at ? host.insertBefore(m, at) : host.appendChild(m); m.addEventListener('click', onClick); }
+    let h = '';
+    if (all.length) {
+      h += `<details class="more"><summary><span>ניתוחים אחרונים</span><span class="small">${ltr(String(recent.length))}</span></summary><div class="in"><ul class="sap-rec">${recent.map(e => { const r = latest(e); return `<li><button type="button" class="link" data-sap="again" data-t="${esc(e.t)}">${ltr(e.t)}</button> <bdi>${esc(e.name)}</bdi>: ${esc(r.verdict || '—')}, שווי הוגן ${money(r.fair)}, ${dateS(r.at)}${e.watch ? '' : ` <button type="button" class="link" data-sap="watch" data-t="${esc(e.t)}">הוספה למעקב</button>`}</li>`; }).join('')}</ul></div></details>`;
+      h += `<details class="more"><summary>עוד</summary><div class="in"><div class="actions" style="margin-top:0"><button type="button" class="sm" data-sap="csv">הורדת ההיסטוריה כקובץ טבלה</button><button type="button" class="sm" data-sap="alerts">העתקת הרשימה להתראה</button><button type="button" class="sm" data-sap="clear">${Date.now() < S.clearArm ? 'לחצו שוב כדי למחוק הכול' : 'מחיקת הכול'}</button></div></div></details><div class="msg" data-sap-pmsg role="status"></div>`;
+    }
+    m.innerHTML = h;
   }
   function histHTML(e) {
     const rows = (e.hist || []).slice().reverse();
@@ -222,6 +233,7 @@
       const nb = document.querySelector(`${where} [data-sap="watch"][data-t="${t}"]`) || document.querySelector(`${where} [data-sap]`);
       if (nb) msg(nb, e.watch ? 'נוספה לרשימת המעקב.' : 'הוסרה מרשימת המעקב.', true);
     } else if (a === 'again' && T_RE.test(t)) analyzeTicker(t);
+    else if (a === 'panel') { S.panel = !S.panel; drawPanel(); drawQuick(); const p = $('sapPanel'); if (S.panel && p && p.scrollIntoView) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (a === 'hist') { S.open = S.open === t ? null : t; drawPanel(); }
     else if (a === 'link' && T_RE.test(t)) copy(linkBase() + '?t=' + encodeURIComponent(t), b);
     else if (a === 'csv') exportCSV(b);
@@ -233,7 +245,7 @@
   }
   document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('#report [data-sap], #sapQuick [data-sap]'); if (b) onClick(ev); });
   function msg(b, text, ok) {
-    const box = b.closest('.sap-bar, #sapPanel, #sapQuick');
+    const box = b.closest('.sap-bar, #sapPanel, #sapQuick, #sapMore');
     const el = box && box.querySelector('[data-sap-msg], [data-sap-pmsg]');
     if (el) { el.className = 'msg ' + (ok ? 'ok' : 'bad'); el.textContent = text; }
   }

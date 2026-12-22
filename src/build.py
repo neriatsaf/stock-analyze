@@ -31,7 +31,7 @@ wout = os.path.join(out_dir, f'web-v{version}')
 if os.path.isdir(wout): shutil.rmtree(wout)
 os.makedirs(os.path.join(wout, 'icons'))
 head = read('web/head.html').rstrip('\n')
-btn = '<button type="button" id="installBtn" class="sm" hidden>התקנה כאפליקציה</button>'
+btn = '<button type="button" id="installBtn" class="sm" hidden>התקנה כאפליקציה</button>\n  <p class="small" id="iosHint" hidden>להתקנה כאפליקציה: כפתור השיתוף בספארי, ואז ״הוספה למסך הבית״.</p>'
 wpage = out.replace('</head>', head + '\n</head>', 1)
 assert wpage != out
 assert wpage.count('<!--install-->') == 1

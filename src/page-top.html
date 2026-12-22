@@ -245,7 +245,13 @@ main:has(#goMsg.busy) #report:not(:empty){animation:breathe 1.6s ease-in-out inf
 /* עיצוב נקי (גרסה 0.9.3): כותרת וחיפוש בלבד במסך הראשי, ההסברים מאחורי סמל המידע */
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:start;padding:28px 20px 4px;flex-wrap:wrap}
 header h1{font-size:clamp(30px,7vw,40px)}
-#installBtn{order:3;flex-basis:100%;margin:6px 0 0;justify-self:start;width:max-content;min-height:36px;padding:4px 14px;font-size:14px}
+#installBtn{margin-top:12px}
+.srcwrap{padding:0 4px}.srcwrap #srcDet{border-top:0}
+.sap-row .sap-go.sap-open{background:none;box-shadow:none;color:var(--blue);padding:4px 6px}
+.sap-row{padding:0 2px}
+.sap-more{margin-top:12px}.sap-more details.more{border-top:1px solid var(--line)}.sap-more .actions{flex-direction:column;align-items:stretch}
+main:has(#report .hero) #goMsg.ok{display:none}
+body:has(#report .hero) footer{display:none}
 .ibtn{flex:none;width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;display:grid;place-items:center;background:transparent;color:var(--mute);font-size:18px}
 .ibtn:hover{background:var(--card2);color:var(--ink)}
 main>section.card:first-child{background:none;box-shadow:none;padding:0}
@@ -342,13 +348,13 @@ footer{padding-top:8px}
 <header>
   <h1>מנתח מניות</h1>
   <button type="button" class="ibtn" id="infoBtn" aria-label="מידע והגדרות" aria-haspopup="dialog" title="מידע והגדרות"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="7.6" r="1.25" fill="currentColor"/><path d="M12 10.8v6.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
-  <!--install-->
 </header>
 <dialog id="infoDlg" aria-labelledby="infoTitle">
   <div class="dlg-head"><h2 id="infoTitle">מידע והגדרות</h2><button type="button" class="ibtn" id="infoClose" aria-label="סגירה">✕</button></div>
   <p id="goIntro"></p>
   <p class="small" id="keySaved" hidden>מפתחות שמורים בדפדפן הזה<span id="keyTail"></span>. <button type="button" class="link" id="keyEdit">החלפה</button> <button type="button" class="link" id="keyDel">מחיקה</button></p>
   <p class="small">חישוב אוטומטי לפי כללים קבועים, על נתונים שעלולים להיות חסרים או שגויים. לא ייעוץ השקעות.</p>
+  <!--install-->
   <p class="small"><span id="ver"></span></p>
 </dialog>
 
@@ -356,7 +362,7 @@ footer{padding-top:8px}
   <section class="card" aria-label="חיפוש חברה">
     <form class="search" id="goForm" role="search" autocomplete="off">
       <label for="q" class="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">שם החברה או הטיקר</label>
-      <input id="q" type="search" enterkeyhint="search" spellcheck="false" autocapitalize="off" placeholder="שם חברה בעברית או באנגלית, או טיקר" maxlength="60">
+      <input id="q" type="search" enterkeyhint="search" spellcheck="false" autocapitalize="off" placeholder="שם חברה או טיקר" maxlength="60">
       <button type="submit" class="main" id="goBtn">נתח</button>
       <button type="button" class="stopb" id="stopBtn" hidden>עצור</button>
     </form>
@@ -370,15 +376,17 @@ footer{padding-top:8px}
       <p class="small" style="margin-top:10px"><a id="provLink" target="_blank" rel="noopener noreferrer">איפה מקבלים מפתח חינמי</a></p>
     </div>
     <div class="msg" id="goMsg" role="status" aria-live="polite"></div>
-    <details class="more" id="srcDet" hidden style="margin-top:12px"><summary>מקורות ופרטים <span class="small" id="srcCount"></span></summary><div class="in">
-      <ul id="srcList" class="srcs"></ul>
-    </div></details>
     <div id="demos" hidden></div>
     <div class="demo-note" id="demoNote" hidden><span id="demoTxt"></span><button type="button" class="sm" id="clearBtn">ניקוי</button></div>
     <input type="hidden" id="ticker">
   </section>
 
   <section class="card res" id="report" aria-live="polite" aria-label="התוצאה" tabindex="-1"></section>
+  <div class="srcwrap">
+    <details class="more" id="srcDet" hidden style="margin-top:12px"><summary>מקורות ופרטים <span class="small" id="srcCount"></span></summary><div class="in">
+      <ul id="srcList" class="srcs"></ul>
+    </div></details>
+  </div>
 
   <details class="card grp" id="editDet">
     <summary>עריכת המספרים והתשובות</summary>

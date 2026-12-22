@@ -49,7 +49,7 @@ async function analyze(w, t, ms = 8000) {
   const add = d.querySelector('[data-sap="watch"], .sap-bar button'); if (add) add.click(); await sleep(50);
   let csv = null; const OB = w.Blob; w.Blob = function (p, o) { csv = p.join(''); return new OB(p, o); }; w.URL.createObjectURL = () => 'blob:x'; w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () {};
   const P = d.getElementById('sapPanel'); assert(P && /AAPL/.test(P.textContent), 'watchlist shows AAPL');
-  P.querySelector('[data-sap="csv"]').click(); await sleep(50);
+  d.querySelector('[data-sap="csv"]').click(); await sleep(50);
   assert(csv && /AAPL/.test(csv), 'export to spreadsheet');
   // 3. נתונים ישנים/שבורים בזיכרון הדפדפן
   w = await page({ 'sa.key.fmp': 'OLDFMPKEY1234567890ab', 'sa4.personal': '{not json', 'sa.prov': 'fmp' });
@@ -63,8 +63,8 @@ async function analyze(w, t, ms = 8000) {
   await sleep(300);
   assert(Object.keys(store).some(k => /^data\/users\/u1\/MSFT$/.test(k)), 'saved to private db doc: ' + Object.keys(store).join(','));
   w = await page({}, { claude: claudeFake(store) }); await sleep(800);
-  assert(/MSFT/.test((w.document.getElementById('sapPanel') || {}).textContent || ''), 'history back after reopening Claude page');
-  const P2 = w.document.getElementById('sapPanel'); const c2 = P2 && P2.querySelector('[data-sap="csv"]');
+  assert(/MSFT/.test((w.document.getElementById('sapMore') || {}).textContent || '') && /MSFT/.test((w.document.getElementById('sapQuick') || {}).textContent || ''), 'history back after reopening Claude page');
+  const P2 = w.document.getElementById('sapPanel'); const c2 = P2 && w.document.querySelector('[data-sap="csv"]');
   if (c2) { c2.click(); await sleep(100); assert(globalThis.saved && /MSFT/.test(String(globalThis.saved.data)), 'export via downloads on Claude page'); }
   // 5. רוחב טלפון: אין רוחב קבוע גדול מ־360 פיקסלים
   const css = html.match(/<style[^>]*>([\s\S]*?)<\/style>/g).join('\n');
