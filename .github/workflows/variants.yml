@@ -20,7 +20,7 @@ jobs:
           key: tiingo-prices-v1-${{ github.event.inputs.cache }}
           fail-on-cache-miss: true
       - run: node scripts/backtest.mjs
-        env: { BT_ERP: '10,5,15' }
+        env: { BT_ERP: '5,4,8' }
       - run: node scripts/variants.mjs
       - run: |
           git config user.name "backtest-bot"

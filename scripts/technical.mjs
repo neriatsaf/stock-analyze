@@ -78,12 +78,15 @@ const monthRet = (m, M, i) => { const a = m[M[i]], b = m[M[i + 1]]; return has(a
 function maxDD(rets) { let v = 1, peak = 1, dd = 0; for (const r of rets) { v *= 1 + r; peak = Math.max(peak, v); dd = Math.min(dd, v / peak - 1); } return dd; }
 
 // quintile cohorts for one signal: cohorts[i] = [Q1..Q5] arrays of tickers formed at month i
+const shRand = (a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; })(777);
 function cohorts(D, sig, filter) {
   const out = [];
   for (let i = 0; i < D.months.length - 1; i++) {
     const v = [];
     for (const t of D.tickers) { if (filter && !filter(t, D.months[i])) continue; const x = sig(D.px[t], D.months, i); if (has(x) && has(monthRet(D.px[t], D.months, i))) v.push([t, x]); }
     if (v.length < 25) { out.push(null); continue; }
+    // ערבוב לפני המיון, כדי ששוויון לא יוכרע לפי סדר הרשימה (הגודל של היום)
+    for (let k = v.length - 1; k > 0; k--) { const j = Math.floor(shRand() * (k + 1)); [v[k], v[j]] = [v[j], v[k]]; }
     v.sort((a, b) => a[1] - b[1]);
     const q = [[], [], [], [], []]; v.forEach(([t], k) => q[Math.min(4, Math.floor(k * 5 / v.length))].push(t));
     out.push(q);

@@ -53,34 +53,62 @@ const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
 // big: לוקחים את המושג עם הערך הגדול ביותר ולא את הראשון ברשימה (להכנסות, כשחברה מדווחת גם מושג חלקי)
 function series(facts, names, flow, pit, big) {
   // כמה מושגים לאותו נתון: לכל תאריך לוקחים את הראשון ברשימה שיש לו ערך (חברות מחליפות מושגים לאורך השנים)
-  const merged = {};
-  for (const n of names) {
-    const f = facts['us-gaap'] && facts['us-gaap'][n]; if (!f) continue;
-    const units = f.units.USD || f.units['USD/shares'] || f.units.shares; if (!units) continue;
-    const by = {}, first = {};
+  // pit: לכל תאריך לוקחים את המושג שהוגש ראשון, ולא את הראשון ברשימה. מושג שאומץ מאוחר מופיע לשנים קודמות רק בעמודות ההשוואה
+  // של דוח מאוחר, ולכן לקחת אותו לפי סדר העדיפות מכניס מספר מתוקן מהעתיד. שומרים גם את הערך המתוקן מהדוח הבא (rv),
+  // כי בעמודת ההשוואה מספר המניות כבר מתוקן לפיצול אבל לא למיזוג, וזה מה שמזהה פיצול. old: הבחירה הישנה, למדידת הדליפה בלבד
+  const merged = {}, cand = {};
+  names.forEach((n, pi) => {
+    const f = facts['us-gaap'] && facts['us-gaap'][n]; if (!f) return;
+    const units = f.units.USD || f.units['USD/shares'] || f.units.shares; if (!units) return;
+    const by = {}, all = {};
     for (const u of units) {
       if (!/^10-K/.test(u.form || '') || u.fp !== 'FY') continue;
       if (flow && (!u.start || days(u.start, u.end) < 330 || days(u.start, u.end) > 400)) continue;
       const k = u.end; if (!by[k] || u.filed > by[k].filed) by[k] = u;
-      if (!first[k] || u.filed < first[k].filed) first[k] = u;
+      (all[k] ||= []).push(u);
     }
     for (const [k, u] of Object.entries(by)) {
-      const v = pit ? { val: first[k].val, filed: first[k].filed } : u.val, cur = merged[k];
-      if (cur == null) merged[k] = v;
-      else if (big && (pit ? v.val > cur.val : v > cur)) merged[k] = v;
+      if (!pit) { const cur = merged[k]; if (cur == null || (big && u.val > cur)) merged[k] = u.val; continue; }
+      const list = all[k].sort((a, b) => a.filed < b.filed ? -1 : a.filed > b.filed ? 1 : 0);
+      (cand[k] ||= []).push({ pi, first: list[0], list });
     }
+  });
+  if (!pit) return merged;
+  for (const [k, cs] of Object.entries(cand)) {
+    let best = null, old = null;
+    for (const c of cs) {
+      if (!best || c.first.filed < best.first.filed || (c.first.filed === best.first.filed && big && c.first.val > best.first.val)) best = c;
+      if (!old || (big && c.first.val > old.first.val)) old = c;
+    }
+    const nx = best.list.find(u => days(best.first.filed, u.filed) > 30);
+    merged[k] = { val: best.first.val, filed: best.first.filed, rv: nx ? nx.val : null, rf: nx ? nx.filed : null, old: { val: old.first.val, filed: old.first.filed } };
   }
   return merged;
 }
+// מדידת הדליפה שהבחירה הישנה הייתה גורמת, על כל הקבצים בריצה
+const LEAK = { fields: 0, oldLate: 0, oldLateDiff: 0, lateFields: 0, rows: 0 };
 // הדוחות כפי שהוגשו לראשונה, לכל שנה, עם תאריך ההגשה (לבדיקה לאחור). נשמר בקובץ נפרד כדי שהאתר לא יטען אותו
-function compactPit(t, j, ends) {
-  const facts = j.facts || {}, s = {};
-  for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k), true, k === 'rev');
-  const near = (ser, e) => { if (ser[e] != null) return ser[e]; for (const [k, v] of Object.entries(ser)) if (Math.abs(days(k, e)) <= 10) return v; return null; };
+// filed: תאריך הדוח של השנה (המוקדם מבין הרווח וההכנסות). fd: תאריך הגשה לנתון שהוגש לראשונה יותר מחודש אחרי הדוח,
+// ולמספר המניות והרווח למניה המתוקנים מהדוח הבא (shR, epsR). הבדיקה לאחור משמיטה נתון שהוגש אחרי תאריך הבדיקה
+function pitSeries(j) { const facts = j.facts || {}, s = {}; for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k), true, k === 'rev'); return s; }
+const near = (ser, e) => { if (ser[e] != null) return ser[e]; for (const [k, v] of Object.entries(ser)) if (Math.abs(days(k, e)) <= 10) return v; return null; };
+const fmt = (k, v) => k === 'eps' ? v : k === 'sh' ? Math.round(v) : Math.round(v / 1e5) / 10;
+function compactPit(t, s, ends) {
   return ends.map(e => {
     const r = { end: e }; let filed = null;
-    for (const k of Object.keys(C)) { const v = near(s[k], e); if (v == null) continue; r[k] = k === 'eps' ? v.val : k === 'sh' ? Math.round(v.val) : Math.round(v.val / 1e5) / 10; if (k === 'ni' || k === 'rev') filed = filed == null || v.filed < filed ? v.filed : filed; }
+    for (const k of ['ni', 'rev']) { const v = near(s[k], e); if (v) filed = filed == null || v.filed < filed ? v.filed : filed; }
+    const fd = {};
+    for (const k of Object.keys(C)) {
+      const v = near(s[k], e); if (v == null) continue;
+      r[k] = fmt(k, v.val);
+      if (filed && days(filed, v.filed) > 30) { fd[k] = v.filed; LEAK.lateFields++; }
+      LEAK.fields++;
+      if (filed && days(filed, v.old.filed) > 30 && v.old.filed !== v.filed) { LEAK.oldLate++; if (Math.abs(v.old.val - v.val) > 0.01 * Math.abs(v.val || 1)) LEAK.oldLateDiff++; }
+      if ((k === 'sh' || k === 'eps') && v.rv != null) { r[k + 'R'] = fmt(k, v.rv); fd[k + 'R'] = v.rf; }
+    }
     if (filed) r.filed = filed;
+    if (Object.keys(fd).length) r.fd = fd;
+    LEAK.rows++;
     return r;
   });
 }
@@ -88,19 +116,25 @@ function compact(t, cik, j) {
   const facts = j.facts || {}, s = {};
   for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k), false, k === 'rev');
   // סופי שנים: לפי ההכנסות או הרווח
-  const ends = [...new Set([...Object.keys(s.ni), ...Object.keys(s.rev)])].sort().slice(-16);
+  // סופי שנים: לפי ההכנסות או הרווח. תאריכים שרחוקים פחות מ־15 יום זה מזה הם אותה שנה (מושגים שמדווחים יום אחר), נשאר המאוחר
+  const raw = [...new Set([...Object.keys(s.ni), ...Object.keys(s.rev)])].sort(), ends = [];
+  for (const e of raw) { if (ends.length && days(ends[ends.length - 1], e) < 15) ends[ends.length - 1] = e; else ends.push(e); }
+  ends.splice(0, Math.max(0, ends.length - 16));
+  const ps = pitSeries(j);
   // תאריכי סוף שנה של המאזן לא תמיד זהים ביום, אז מחפשים ערך קרוב (עד 10 ימים)
-  const near = (ser, e) => { if (ser[e] != null) return ser[e]; for (const [k, v] of Object.entries(ser)) if (Math.abs(days(k, e)) <= 10) return v; return null; };
+  // לכל שנה גם מספר המניות והרווח למניה כפי שהוגשו לראשונה (shF, epsF) וכפי שתוקנו בדוח הבא (shR, epsR), לזיהוי פיצולים באתר
   const years = ends.map(e => {
     const r = { end: e };
-    for (const k of Object.keys(C)) { const v = near(s[k], e); if (v != null) r[k] = k === 'eps' ? v : k === 'sh' ? Math.round(v) : Math.round(v / 1e5) / 10; }
+    for (const k of Object.keys(C)) { const v = near(s[k], e); if (v != null) r[k] = fmt(k, v); }
+    for (const k of ['sh', 'eps']) { const v = near(ps[k], e); if (v) { r[k + 'F'] = fmt(k, v.val); if (v.rv != null) r[k + 'R'] = fmt(k, v.rv); } }
     return r;
   });
   // שווי הציבור (public float) מהעמוד הראשון של הדוח השנתי: שווי השוק של המניות שאינן בידי בעלי עניין, בתאריך מסוים
   const fl = ((facts.dei || {}).EntityPublicFloat || { units: {} }).units.USD || [];
-  const float = fl.filter(u => /^10-K/.test(u.form || '')).map(u => ({ d: u.end, v: Math.round(u.val / 1e5) / 10 }))
+  // f: תאריך ההגשה של הדוח שבו השווי פורסם. ערך אפס או שלילי הוא טעות בדיווח
+  const float = fl.filter(u => /^10-K/.test(u.form || '') && u.val > 0).map(u => ({ d: u.end, f: u.filed, v: Math.round(u.val / 1e5) / 10 }))
     .sort((a, b) => a.d < b.d ? -1 : 1).filter((u, i, a) => !i || u.d !== a[i - 1].d).slice(-16);
-  return { t, cik, name: j.entityName || '', upd: new Date().toISOString().slice(0, 10), unit: 'USD millions, shares in units, eps in USD', src: 'SEC EDGAR companyfacts', years, float, _pit: compactPit(t, j, ends) };
+  return { t, cik, name: j.entityName || '', upd: new Date().toISOString().slice(0, 10), unit: 'USD millions, shares in units, eps in USD', src: 'SEC EDGAR companyfacts', years, float, _pit: compactPit(t, ps, ends) };
 }
 async function main() {
   if (!UA) { console.error('Missing SEC_UA: add a repository secret named SEC_UA with a name and email, for example "Neria name@example.com" (Settings, Secrets and variables, Actions).'); process.exit(1); }
@@ -125,14 +159,19 @@ async function main() {
       if (!j) { miss.push(t); continue; }
       const c = compact(t, x.cik, j);
       if (!c.years.length) { miss.push(t); continue; }
+      // קוד הענף של הרשות (SIC), כדי לזהות בנקים, חברות ביטוח וקרנות נדל״ן כמו באתר
+      const sub = await get(`https://data.sec.gov/submissions/CIK${x.cik}.json`).catch(() => null);
+      if (sub && Number(sub.sic)) c.sic = Number(sub.sic);
       const pit = c._pit; delete c._pit;
       fs.writeFileSync(path.join(OUT, t + '.json'), JSON.stringify(c));
-      fs.writeFileSync(path.join(PIT, t + '.json'), JSON.stringify({ t, upd: c.upd, unit: c.unit, note: 'each value as first filed in a 10-K; filed = first filing date of revenue or net income', years: pit, float: c.float }));
+      fs.writeFileSync(path.join(PIT, t + '.json'), JSON.stringify({ t, upd: c.upd, sic: c.sic, unit: c.unit, note: 'each value as first filed in a 10-K, choosing the concept filed first; filed = first filing date of revenue or net income; fd = filing date of a field filed more than 30 days later, and of shR/epsR (prior-year values as restated in the next 10-K)', years: pit, float: c.float }));
       ok++;
     } catch (e) { console.log('error', t, e.message); miss.push(t); }
   }
   const have = fs.readdirSync(OUT).filter(f => /^[A-Z.]+\.json$/.test(f) && f !== 'index.json').map(f => f.replace(/\.json$/, '')).sort();
   fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify({ upd: new Date().toISOString(), count: have.length, tickers: have }));
+  console.log('leak', JSON.stringify(LEAK));
+  if (ok) fs.writeFileSync(path.join(PIT, '_leak.json'), JSON.stringify({ upd: new Date().toISOString(), note: 'fields: values written. oldLate: fields where the old tag choice would have taken a value first filed more than 30 days after the year report; oldLateDiff: of those, value differs by more than 1%. lateFields: fields first filed more than 30 days after the year report (now dated and dropped until filed)', ...LEAK }));
   console.log(`updated ${ok}, missing ${miss.length}${miss.length ? ': ' + miss.slice(0, 30).join(' ') : ''}, total ${have.length}`);
 }
 export { compact };

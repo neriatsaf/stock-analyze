@@ -32,7 +32,7 @@ for (let y = 2014; y <= 2024; y++) for (let q = 1; q <= 4; q++) {
     const a = acc.get(r[jA]); if (!a) continue;
     const code = r[jC]; if (code !== 'P' && code !== 'S') continue;
     const yr = (String(a[1]).match(/(20\d\d)/) || [])[1]; if (!yr) continue;
-    const v = (Number(r[jS]) || 0) * (Number(r[jP]) || 0);
+    const sh = Number(r[jS]) || 0, pr = Number(r[jP]) || 0, v = sh * pr; if (!(sh > 0 && pr > 0 && pr < 1e5 && v < 2e10)) continue; // טעויות הקלדה בטפסים
     const o = ((res[a[0]] ||= {})[yr] ||= { buys: 0, buyUsd: 0, sells: 0, sellUsd: 0 });
     if (code === 'P') { o.buys++; o.buyUsd += v; } else { o.sells++; o.sellUsd += v; }
   }

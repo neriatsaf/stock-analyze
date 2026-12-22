@@ -85,13 +85,15 @@ async function main() {
     let prev = null;
     for (const f of tenK) {
       const h = await get(`https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${f.acc.replace(/-/g, '')}/${f.doc}`);
-      if (!h) continue;
+      // דוח שלא נקרא: השנה הבאה לא תושווה לדוח ישן יותר
+      if (!h) { prev = null; continue; }
       const text = strip(h), rs = riskSection(text), wv = rs.length > 2000 ? words(rs) : null;
       const m = measure(text);
       const y = Number(f.date.slice(0, 4));
       const row = (years[y] ||= {});
       Object.assign(row, { filed: f.date, cust: m.cust, weak: m.weak, gc: m.gc, riskLen: rs.length, riskSim: wv && prev ? Math.round(cosine(wv, prev) * 1e6) / 1e6 : null });
-      if (wv) prev = wv;
+      // פרק שלא חולץ: גם כן לא משווים את השנה הבאה לדוח ישן יותר
+      prev = wv;
     }
     fs.writeFileSync(of, JSON.stringify({ v: 4, upd: new Date().toISOString().slice(0, 10), t, cik, years }));
     done++;

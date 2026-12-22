@@ -4,7 +4,7 @@ name: backtest
 on:
   workflow_dispatch:
     inputs:
-      erp: { description: 'פרמיות לבדיקה, מופרדות בפסיק', required: false, default: '10,5,15' }
+      erp: { description: 'פרמיות לבדיקה, מופרדות בפסיק', required: false, default: '5,4,8' }
 permissions:
   contents: write
   actions: write
@@ -33,7 +33,7 @@ jobs:
           key: tiingo-prices-v1-${{ github.run_id }}
       - if: steps.px.outputs.done == 'true'
         env:
-          BT_ERP: ${{ github.event.inputs.erp || '10,5,15' }}
+          BT_ERP: ${{ github.event.inputs.erp || '5,4,8' }}
         run: node scripts/backtest.mjs
       - if: steps.px.outputs.done == 'true'
         run: |
@@ -44,4 +44,4 @@ jobs:
       - if: steps.px.outputs.done == 'false' && steps.px.outputs.stopped != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/backtest.yml/dispatches" -f ref=main -f "inputs[erp]=${{ github.event.inputs.erp || '10,5,15' }}"
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/backtest.yml/dispatches" -f ref=main -f "inputs[erp]=${{ github.event.inputs.erp || '5,4,8' }}"

@@ -8,9 +8,10 @@ const OUT = process.env.BT_OUT || 'data/backtest';
 // מכפיל רווח של מדד S&P 500 בסוף שנה (דמודרן, מדד חלקי רווח 12 החודשים)
 const SP_PE = { 2012: 13.92, 2013: 17.2, 2014: 18.22, 2015: 19.22, 2016: 20.57, 2017: 21.4, 2018: 16.9, 2019: 19.9, 2020: 26.88, 2021: 23.09, 2022: 17.49, 2023: 21.55, 2024: 24.17, 2025: 25.21 };
 // תשואת אג״ח ארה״ב ל־10 שנים בסוף שנה, בקירוב
-const RF = { 2015: 2.27, 2016: 2.45, 2017: 2.4, 2018: 2.69, 2019: 1.92, 2020: 0.93, 2021: 1.52, 2022: 3.88, 2023: 3.88 };
-const YEARS = (process.env.BT_YEARS || '2015,2016,2017,2018,2019,2020,2021,2022,2023').split(',').map(Number);
-const ERP = (process.env.BT_ERP || '10').split(',').map(Number); // פרמיה לבדיקה (בנקודות אחוז)
+const RF = { 2015: 2.27, 2016: 2.45, 2017: 2.4, 2018: 2.69, 2019: 1.92, 2020: 0.93, 2021: 1.52, 2022: 3.88, 2023: 3.88, 2024: 4.58 };
+const YEARS = (process.env.BT_YEARS || '2015,2016,2017,2018,2019,2020,2021,2022,2023,2024').split(',').map(Number);
+// פרמיה לבדיקה (בנקודות אחוז). הראשונה היא ברירת המחדל של האתר (5), ושאר הפרמיות לפי רמת הסיכון באתר
+const ERP = (process.env.BT_ERP || '5,4,8').split(',').map(Number);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const has = x => typeof x === 'number' && isFinite(x), pos = x => has(x) && x > 0;
 const median = a => { const s = a.filter(has).sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
@@ -24,58 +25,97 @@ async function monthly(t) {
   const m = JSON.parse(fs.readFileSync(f, 'utf8'));
   return Object.keys(m).length ? m : null;
 }
-const px = (m, ym) => { if (!m) return null; if (m[ym]) return m[ym]; const [y, mo] = ym.split('-').map(Number); for (let k = 1; k <= 2; k++) { const d = new Date(Date.UTC(y, mo - 1 - k, 1)); const kk = d.toISOString().slice(0, 7); if (m[kk]) return m[kk]; } return null; };
-const ret = (m, y, n) => { const a = px(m, `${y}-12`), b = px(m, `${y + n}-12`) ?? (y + n === 2026 ? px(m, '2026-11') : null); return pos(a) && pos(b) ? b / a - 1 : null; };
+// מחיר של חודש מסוים בלבד, בלי מחיר חלופי מחודש אחר. החודש האחרון המלא הוא נובמבר 2026 (דצמבר עוד לא הסתיים)
+const LAST = process.env.BT_LAST || '2026-11';
+const px = (m, ym) => m && pos(m[ym]) ? m[ym] : null;
+const endYM = (y, n) => `${y + n}-12` > LAST ? (y + n === Number(LAST.slice(0, 4)) ? LAST : null) : `${y + n}-12`;
+const ret = (m, y, n) => { const e = endYM(y, n); if (!e) return null; const a = px(m, `${y}-12`), b = px(m, e); return pos(a) && pos(b) ? b / a - 1 : null; };
 
-// המצב בסוף שנה Y: רק דוחות שכבר הוגשו עד אז. בנתונים כפי שהוגשו לראשונה (data/edgar-pit) לפי תאריך ההגשה,
-// ובנתונים הרגילים לפי סוף השנה ועוד 90 יום. fm: מדידות מהדוחות לפי שנה (data/filings)
+// השורות שהיו ידועות בסוף שנה Y: רק דוחות שכבר הוגשו. בנתונים כפי שהוגשו לראשונה (data/edgar-pit) לפי תאריך ההגשה,
+// ונתון שהוגש לראשונה אחרי תאריך הבדיקה (fd) מושמט. בנתונים הרגילים לפי סוף השנה ועוד 90 יום
+function rowsAt(c, Y) {
+  const D = `${Y}-12-31`, cut = new Date(Date.UTC(Y, 11, 31) - 90 * 864e5).toISOString().slice(0, 10);
+  return c.years.filter(y => y.filed ? y.filed <= D && y.end <= D : y.end <= cut).sort((a, b) => a.end < b.end ? -1 : 1)
+    .map(y => { if (!y.fd) return y; const o = { ...y }; for (const [k, f] of Object.entries(y.fd)) if (f > D) delete o[k]; delete o.fd; return o; });
+}
+// סוג החברה כמו באתר: בנק או חברת ביטוח (לפי ההון העצמי), קרן נדל״ן, או רגילה. לפי קוד הענף של הרשות כשיש,
+// ואחרת לפי היעדר נכסים שוטפים ורווח תפעולי
+function methodOf(c, L) {
+  const sic = Number(c.sic);
+  if (sic) return (sic >= 6020 && sic <= 6099) || (sic >= 6311 && sic <= 6399) || sic === 6162 || sic === 6163 ? 'bank' : sic === 6798 ? 'reit' : 'pe';
+  return !has(L.curA) && !has(L.opInc) ? 'bank' : 'pe';
+}
+// שווי הציבור שהיה ידוע בסוף השנה: מדוח שהוגש עד אז, בלי ערכים רחוקים פי 50 מהחציון של החברה (טעות יחידות)
+function floatAt(c, D, cut) {
+  const all = (c.float || []).filter(f => f.v > 0), vs = all.map(f => f.v).sort((a, b) => a - b), med = vs[Math.floor(vs.length / 2)];
+  return all.filter(f => f.v < med * 50 && f.v > med / 50 && (f.f ? f.f <= D : f.d <= cut) && f.d <= D);
+}
+// תאריך בעשרת הימים הראשונים של חודש מותאם למחיר של סוף החודש הקודם
+const monthOf = d => Number(d.slice(8, 10)) <= 10 ? new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7) : d.slice(0, 7);
+// חוב: הסעיף הכולל, אבל לא פחות מסכום החלקים (לפעמים הסעיף הכולל הוא רק חלק), ובלי לספור חוב קצר פעמיים
+function debtOf(y) {
+  const parts = (y.ltdNc || 0) + (y.ltdCur || 0), std = y.std || 0;
+  let lt = Math.max(has(y.ltd) ? y.ltd : 0, parts);
+  // הסעיף הכולל כבר כולל את החוב הקצר
+  if (has(y.ltd) && y.ltd >= parts && std > 0 && parts > 0 && Math.abs(y.ltd - parts - std) <= 0.03 * y.ltd) return y.ltd;
+  // החוב השוטף והחוב הקצר הם אותו מספר בשני מושגים
+  if (!has(y.ltd) && (y.ltdCur || 0) > 0 && std > 0 && Math.abs(y.ltdCur - std) <= 0.03 * Math.max(y.ltdCur, std)) return lt;
+  return lt + std;
+}
+const hasDebt = y => has(y.ltd) || has(y.ltdNc) || has(y.ltdCur) || has(y.std);
+// חוב לא ידוע: אין אף מושג חוב, אבל יש הוצאות ריבית
+const debtUnknown = y => !hasDebt(y) && pos(y.intExp);
+// גורמי הסיכון: השוואה רק כשהדוח של השנה הקודמת נקרא. אחרי דוח שלא נקרא, ההשוואה היא מול דוח ישן יותר, ולכן לא נספרת
+function riskSimAt(fm, Y) { const a = fm && fm[Y]; if (!a || !has(a.riskSim)) return null; const ys = Object.keys(fm).map(Number).filter(y => y < Y).sort((p, q) => q - p), b = ys.length ? fm[ys[0]] : null; return b && b.riskLen > 2000 && ys[0] === Y - 1 ? a.riskSim : null; }
+// המצב בסוף שנה Y. fm: מדידות מהדוחות לפי שנה (data/filings). tested: הבדיקות שרצו בפועל על השורה, כדי שבדיקה שלא רצה לא תיספר כעוברת
 function evalAt(c, Y, prices, erp, fm) {
   const D = `${Y}-12-31`, cut = new Date(Date.UTC(Y, 11, 31) - 90 * 864e5).toISOString().slice(0, 10);
-  const ys = c.years.filter(y => y.filed ? y.filed <= D && y.end <= D : y.end <= cut).sort((a, b) => a.end < b.end ? -1 : 1);
+  const ys = rowsAt(c, Y);
   if (ys.length < 4) return null;
   const L = ys[ys.length - 1];
   if (!has(L.ni)) return null;
-  // שווי שוק בסוף השנה: שווי הציבור האחרון כפול שינוי המחיר מאז
-  const fl = (c.float || []).filter(f => f.d <= D).pop();
-  const pF = fl && px(prices, fl.d.slice(0, 7)), pD = px(prices, `${Y}-12`);
+  // שווי שוק בסוף השנה: שווי הציבור האחרון שהוגש, כפול שינוי המחיר מאז. שווי שהקפיצה בו לא מוסברת במחיר (פי 3 ויותר) נחשב שגוי
+  const fls = floatAt(c, D, cut), fl = fls[fls.length - 1], pv = fls[fls.length - 2];
+  const pF = fl && px(prices, monthOf(fl.d)), pD = px(prices, `${Y}-12`);
   if (!fl || !pos(pF) || !pos(pD)) return null;
+  const pP = pv && px(prices, monthOf(pv.d)); if (pv && pos(pP)) { const k = (fl.v / pv.v) / (pF / pP); if (k > 3 || k < 1 / 3) return null; }
   const mcap = fl.v * pD / pF;
   if (!(mcap > 300)) return null;
-  // חוב חסר כשאין אף מושג חוב בדוח. חברה בלי מושג חוב שמשלמת ריבית כנראה מדווחת את החוב במושג אחר
-  const hasDebt = y => has(y.ltd) || has(y.ltdNc) || has(y.ltdCur) || has(y.std), debtUnknown = y => !hasDebt(y) && pos(y.intExp);
-  const debtOf = y => (has(y.ltd) ? y.ltd : (y.ltdNc || 0) + (y.ltdCur || 0)) + (y.std || 0);
   const cashOf = y => (y.cash || 0) + (y.sti || 0);
-  const r = { t: c.t, Y, mcap, fails: [], notes: [], must: [], fin: !has(L.curA) && !has(L.opInc) };
-  // בדיקות, באותם ספים כמו באתר (גרסה 0.8.5): חוב היא בדיקת חובה, כיסוי ריבית הערה בלבד, ובבנקים תשואה על ההון העצמי
+  const method = methodOf(c, L);
+  const r = { t: c.t, Y, mcap, method, sic: Number(c.sic) || null, fails: [], tested: [], notes: [], must: [], fin: method === 'bank' };
+  const test = (ck, fail) => { r.tested.push(ck); if (fail) r.fails.push(ck); };
+  // בדיקות, באותם ספים כמו באתר: חוב היא בדיקת חובה, כיסוי ריבית הערה בלבד, ובבנקים תשואה על ההון העצמי
   let py = 0; for (let i = ys.length - 1; i >= 0; i--) { if (pos(ys[i].ni)) py++; else break; }
-  if (!(L.ni > 0)) r.fails.push('loss');
-  else if (py < 3) r.fails.push('pyears');
+  test('loss', !(L.ni > 0));
+  if (L.ni > 0) test('pyears', py < 3);
   const net = debtOf(L) - cashOf(L);
-  if (L.ni > 0 && net > 4 * L.ni && !r.fin && !debtUnknown(L)) { r.fails.push('lev'); r.must.push('lev'); }
+  // חוב: לא בבנק ובקרן נדל״ן. חברה מפסידה עם חוב נכשלת כמו באתר (באתר חברת צמיחה נבדקת אחרת, ובבדיקה לאחור אין סוג חברה)
+  if (method === 'pe' && !debtUnknown(L)) { const f = L.ni > 0 ? net > 4 * L.ni : net > 0; test('lev', f); if (f) { r.must.push('lev'); if (!(L.ni > 0)) r.levLoss = true; } }
   // השקעות הוניות שלא דווחו לא נחשבות אפס: בלעדיהן אין תזרים חופשי
   const f5 = ys.slice(-5).filter(y => has(y.ocf) && has(y.ni) && has(y.capex));
   const sn = f5.reduce((s, y) => s + y.ni, 0), sf = f5.reduce((s, y) => s + y.ocf - y.capex, 0);
-  if (!r.fin && f5.length >= 3 && sn > 0 && sf / sn < 0.5) r.fails.push('fcf');
+  if (method !== 'bank' && f5.length >= 3 && sn > 0) test('fcf', sf / sn < 0.5);
   // רווח שמגובה בתזרים מפעילות, שלוש השנים האחרונות
   const o3 = ys.slice(-3).filter(y => has(y.ocf) && has(y.ni)), on = o3.reduce((s, y) => s + y.ni, 0), oo = o3.reduce((s, y) => s + y.ocf, 0);
-  if (!r.fin && o3.length >= 2 && on > 0) { r.ocfConv = oo / on; if (r.ocfConv < 0.8) r.fails.push('ocf'); }
+  if (method !== 'bank' && o3.length >= 2 && on > 0) { r.ocfConv = oo / on; test('ocf', r.ocfConv < 0.8); }
   // מספר המניות, אחרי התאמה לפיצולים: גידול של יותר מ־2% בשנה נכשל
   const sa = splitAdjust(ys), A3 = sa[sa.length - 4], AL = sa[sa.length - 1];
-  if (A3 && pos(A3.shA) && pos(AL.shA)) { r.dil = Math.pow(AL.shA / A3.shA, 1 / 3) - 1; if (r.dil > 0.02) r.fails.push('shares'); }
+  if (A3 && pos(A3.shA) && pos(AL.shA)) { r.dil = Math.pow(AL.shA / A3.shA, 1 / 3) - 1; test('shares', r.dil > 0.02); }
   const roic = median(ys.slice(-5).map(y => { if (debtUnknown(y)) return null; const ic = (y.eq || 0) + debtOf(y) - cashOf(y); return has(y.opInc) && ic > 0 ? y.opInc * 0.79 / ic : null; }));
-  if (!r.fin && has(roic) && roic < 0.08) r.fails.push('roic');
-  if (r.fin) { const roe = median(ys.slice(-5).map(y => pos(y.eq) && has(y.ni) ? y.ni / y.eq : null)); if (has(roe) && roe < 0.08) r.fails.push('roe'); }
-  if (!r.fin && pos(L.intExp) && has(L.opInc) && L.opInc / L.intExp < 3) r.notes.push('icov');
-  if (!r.fin && pos(L.curL) && has(L.curA) && L.curA / L.curL < 0.9) r.fails.push('liq');
+  if (method === 'pe' && has(roic)) test('roic', roic < 0.08);
+  if (method === 'bank') { const roe = median(ys.slice(-5).map(y => pos(y.eq) && has(y.ni) ? y.ni / y.eq : null)); if (has(roe)) test('roe', roe < 0.08); }
+  if (method === 'pe' && pos(L.intExp) && has(L.opInc) && L.opInc / L.intExp < 3) r.notes.push('icov');
+  if (method === 'pe' && pos(L.curL) && has(L.curA)) test('liq', L.curA / L.curL < 0.9);
   // שינוי בפרק גורמי הסיכון בדוח השנתי שהוגש בשנה Y
-  const fy = fm && fm[Y]; if (fy && has(fy.riskSim)) { r.riskChg = 1 - fy.riskSim; if (r.riskChg > 0.012) r.fails.push('riskchg'); }
+  const rs = riskSimAt(fm, Y); if (has(rs)) { r.riskChg = 1 - rs; test('riskchg', r.riskChg > 0.012); }
   // שווי: רווח בעוד שנתיים לפי הצמיחה בעבר, כפול מכפיל משולב של המדד והחברה בעבר, מהוון בתשואה הנדרשת
   r.roic = roic; r.fcfConv = sn > 0 ? sf / sn : null;
   const n3 = ys.slice(-4); const g = pos(n3[0].ni) && pos(L.ni) ? clamp(Math.pow(L.ni / n3[0].ni, 1 / 3) - 1, -0.1, 0.25) : 0.03;
   const yrs = 2 + (Date.UTC(Y, 11, 31) - Date.parse(L.end)) / 864e5 / 365.25;
   const niT = L.ni * Math.pow(1 + g, yrs);
   const mkt = SP_PE[Y];
-  const pts = (c.float || []).filter(f => f.d <= D && SP_PE[Number(f.d.slice(0, 4))]).map(f => { const yr = ys.find(y => y.end >= f.d && (Date.parse(y.end) - Date.parse(f.d)) / 864e5 <= 366); return yr && pos(yr.ni) ? (f.v / yr.ni) / SP_PE[Number(f.d.slice(0, 4))] : null; }).filter(v => has(v) && v > 0.15 && v < 5);
+  const pts = fls.filter(f => SP_PE[Number(f.d.slice(0, 4))]).map(f => { const yr = ys.find(y => y.end >= f.d && (Date.parse(y.end) - Date.parse(f.d)) / 864e5 <= 366); return yr && pos(yr.ni) ? (f.v / yr.ni) / SP_PE[Number(f.d.slice(0, 4))] : null; }).filter(v => has(v) && v > 0.15 && v < 5);
   const rel = pts.length >= 2 ? clamp(median(pts), 0.4, 3) : null;
   const gf = clamp(Math.pow((1 + g) / 1.07, 3), 0.7, 1.4);
   const parts = [[mkt, 40], ...(rel ? [[rel * mkt, 35]] : []), [mkt * gf, 25]];
@@ -95,6 +135,22 @@ function loadCo(t) {
   return fs.existsSync(fe) ? JSON.parse(fs.readFileSync(fe, 'utf8')) : null;
 }
 const flOf = t => { const f = path.join('data/filings', t + '.json'); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).years || {} : null; };
+// מדד מובהקות לממוצע של סדרה שנתית: t רגיל, ובחפיפה של L שנים גם t מתוקן לחפיפה (tMA, לפי מקדם ניפוח של ברטלט)
+// ו־t של ניואי־ווסט (tNW). p דו־צדדי לפי התפלגות t עם n−1 דרגות חופש, מהמדד הזהיר מבין השניים
+function tcdf(t, df) { const x = df / (df + t * t); let a = df / 2, b = 0.5; // P(|T|>t) = I_x(df/2, 1/2)
+  const lbeta = (p, q) => lgam(p) + lgam(q) - lgam(p + q); const lgam = z => { const g = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = z, tmp = z + 5.5; tmp -= (z + 0.5) * Math.log(tmp); let ser = 1.000000000190015; for (const c of g) ser += c / ++y; return -tmp + Math.log(2.5066282746310005 * ser / z); };
+  const cf = (x, a, b) => { let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap; d = 1 / d; let h = d; for (let m = 1; m <= 200; m++) { const m2 = 2 * m; let aa = m * (b - m) * x / ((qam + m2) * (a + m2)); d = 1 + aa * d; c = 1 + aa / c; d = 1 / d; h *= d * c; aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2)); d = 1 + aa * d; c = 1 + aa / c; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-10) break; } return h; };
+  const bt = Math.exp(a * Math.log(x) + b * Math.log(1 - x) - lbeta(a, b)); return x < (a + 1) / (a + b + 2) ? bt * cf(x, a, b) / a : 1 - bt * cf(1 - x, b, a) / b; }
+function tstat(v, L) {
+  const n = v.length; if (n < 3) return { mean: n ? Math.round(v.reduce((x, y) => x + y, 0) / n * 10) / 10 : null };
+  const m = v.reduce((x, y) => x + y, 0) / n, e = v.map(x => x - m), g = l => e.slice(l).reduce((s, x, i) => s + x * e[i], 0) / n, sd = Math.sqrt(g(0) * n / (n - 1));
+  const t = sd > 0 ? m / (sd / Math.sqrt(n)) : null; const R = x => x == null ? null : Math.round(x * 100) / 100;
+  if (!L) return { mean: Math.round(m * 10) / 10, t: R(t), p: t == null ? null : Math.round(tcdf(Math.abs(t), n - 1) * 1000) / 1000 };
+  let vif = 1; for (let k = 1; k <= L; k++) vif += 2 * (1 - k / n) * (1 - k / (L + 1));
+  let s2 = g(0); for (let j = 1; j <= L; j++) s2 += 2 * (1 - j / (L + 1)) * g(j);
+  const tMA = sd > 0 ? m / (sd * Math.sqrt(vif / n)) : null, tNW = s2 > 0 ? m / Math.sqrt(s2 / n) : null, tc = tMA != null && tNW != null ? Math.min(Math.abs(tMA), Math.abs(tNW)) : null;
+  return { mean: Math.round(m * 10) / 10, tMA: R(tMA), tNW: R(tNW), p: tc == null ? null : Math.round(tcdf(tc, Math.max(1, n / vif - 1)) * 1000) / 1000 };
+}
 const stat = a => { const v = a.filter(has); return v.length ? { n: v.length, mean: v.reduce((s, x) => s + x, 0) / v.length, median: median(v) } : { n: 0 }; };
 
 async function main() {
@@ -113,6 +169,8 @@ async function main() {
       rows.push(r);
     }
   }
+  // גודל: שליש קטן, בינוני וגדול לפי שווי השוק בכל שנה
+  for (const erp of ERP) for (const Y of YEARS) { const s = rows.filter(r => r.erp === erp && r.Y === Y).sort((a, b) => a.mcap - b.mcap); s.forEach((r, i) => { r.size = ['small', 'mid', 'large'][Math.min(2, Math.floor(i * 3 / s.length))]; }); }
   const out = { upd: new Date().toISOString(), universe: cos.length, priced: cos.length - noPx.length, years: YEARS, erp: ERP, groups: {}, byCheck: {}, byYear: {}, gapBins: {} };
   for (const erp of ERP) {
     const rr = rows.filter(r => r.erp === erp);
@@ -128,18 +186,38 @@ async function main() {
   }
   const rr = rows.filter(r => r.erp === ERP[0]);
   const exOf = (r, k) => has(r['r' + k]) && has(r['b' + k]) ? r['r' + k] - r['b' + k] : null;
-  // פער בתוך כל שנה (חציון הקבוצה פחות חציון האחרות באותה שנה), ואז ממוצע על השנים. חלונות של 3 ו־5 שנים חופפים,
-  // ולכן מדווחים גם את השנים שאינן חופפות לחלון של 3 שנים (2015, 2018, 2021)
-  const within = (isA, isB, k) => { const byY = {}; for (const Y of YEARS) { const s = rr.filter(r => r.Y === Y), a = s.filter(isA).map(r => exOf(r, k)).filter(has), b = s.filter(isB).map(r => exOf(r, k)).filter(has); if (a.length >= 5 && b.length >= 5) byY[Y] = Math.round((median(a) - median(b)) * 1000) / 10; }
-    const v = Object.values(byY), m = v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; return { byYear: byY, mean: m == null ? null : Math.round(m * 10) / 10, pos: v.filter(x => x > 0).length, years: v.length, nonOverlap3: [2015, 2018, 2021].map(Y => byY[Y] ?? null) }; };
+  // פער בתוך כל שנה: חציון הקבוצה פחות חציון האחרות באותה שנה, ואז ממוצע על השנים, עם מדד מובהקות.
+  // שנה אחת: השנים לא חופפות, וזו התוצאה הראשית. 3 ו־5 שנים: השנים חופפות, ולכן המובהקות מתוקנת לחפיפה
+  // (tMA: לפי חפיפה של h−1 שנים, הגבול הזהיר; tNW: ניואי־ווסט). sub: תת־קבוצה, למשל לפי ענף
+  const within = (isA, isB, k, sub) => { const byY = {}, nA = {}; for (const Y of YEARS) { const s = rr.filter(r => r.Y === Y && (!sub || sub(r))), a = s.filter(isA).map(r => exOf(r, k)).filter(has), b = s.filter(isB).map(r => exOf(r, k)).filter(has); if (a.length >= 5 && b.length >= 5) { byY[Y] = Math.round((median(a) - median(b)) * 1000) / 10; nA[Y] = [a.length, b.length]; } }
+    const v = Object.values(byY); return { byYear: byY, n: nA, ...tstat(v, k - 1), pos: v.filter(x => x > 0).length, years: v.length }; };
+  // השוואה בתוך ענף: לכל שנה, ממוצע משוקלל של הפער בתוך כל ענף (לפי שתי הספרות הראשונות של קוד הענף), כשבענף יש לפחות 3 בכל צד
+  const withinSector = (isA, isB, k) => { const byY = {}; for (const Y of YEARS) { const s = rr.filter(r => r.Y === Y && r.sic); const secs = [...new Set(s.map(r => Math.floor(r.sic / 100)))]; let sw = 0, sv = 0;
+      for (const sc of secs) { const g = s.filter(r => Math.floor(r.sic / 100) === sc), a = g.filter(isA).map(r => exOf(r, k)).filter(has), b = g.filter(isB).map(r => exOf(r, k)).filter(has); if (a.length >= 3 && b.length >= 3) { const w = Math.min(a.length, b.length); sw += w; sv += w * (median(a) - median(b)); } }
+      if (sw >= 10) byY[Y] = Math.round(sv / sw * 1000) / 10; }
+    const v = Object.values(byY); return { byYear: byY, ...tstat(v, k - 1), pos: v.filter(x => x > 0).length, years: v.length }; };
   out.withinYear = {};
-  for (const k of [1, 3, 5]) out.withinYear['y' + k] = { passVsFail: within(r => !r.fails.length, r => r.fails.length > 0, k), passVsAll: within(r => !r.fails.length, () => true, k), mustFailVsRest: within(r => r.must.length > 0, r => !r.must.length, k) };
-  for (const ck of ['loss', 'pyears', 'lev', 'fcf', 'ocf', 'shares', 'roic', 'roe', 'liq', 'riskchg']) {
-    const f = rr.filter(r => r.fails.includes(ck)), p = rr.filter(r => !r.fails.includes(ck));
+  const passAll = r => !r.fails.length, failAny = r => r.fails.length > 0;
+  for (const k of [1, 3, 5]) out.withinYear['y' + k] = { passVsFail: within(passAll, failAny, k), passVsAll: within(passAll, () => true, k), mustFailVsRest: within(r => r.must.length > 0, r => r.tested.includes('lev') && !r.must.length, k) };
+  out.withinYear.y1.passVsFailSector = withinSector(passAll, failAny, 1);
+  // כל בדיקה: רק שורות שהבדיקה רצה עליהן. חיובי = מי שעבר הקדים את מי שנכשל. coverage: חלק השורות שהבדיקה רצה עליהן
+  const CK = ['loss', 'pyears', 'lev', 'fcf', 'ocf', 'shares', 'roic', 'roe', 'liq', 'riskchg'];
+  for (const ck of CK) {
+    const ran = r => r.tested.includes(ck), f = r => ran(r) && r.fails.includes(ck), p = r => ran(r) && !r.fails.includes(ck);
     const ex = (s, k) => stat(s.map(r => exOf(r, k)));
-    out.byCheck[ck] = { failN: f.length, fail3: ex(f, 3), pass3: ex(p, 3), fail1: ex(f, 1), pass1: ex(p, 1), within3: within(r => r.fails.includes(ck), r => !r.fails.includes(ck), 3), within1: within(r => r.fails.includes(ck), r => !r.fails.includes(ck), 1) };
+    out.byCheck[ck] = { failN: rr.filter(f).length, passN: rr.filter(p).length, coverage: Math.round(rr.filter(ran).length / rr.length * 100), fail1: ex(rr.filter(f), 1), pass1: ex(rr.filter(p), 1),
+      y1: within(p, f, 1), y3: within(p, f, 3), y5: within(p, f, 5), y1Sector: withinSector(p, f, 1), y1Early: within(p, f, 1, r => r.Y <= 2019), y1Late: within(p, f, 1, r => r.Y >= 2020),
+      y1Size: Object.fromEntries(['small', 'mid', 'large'].map(z => [z, within(p, f, 1, r => r.size === z)])) };
   }
-  { const f = rr.filter(r => r.notes.includes('icov')), p = rr.filter(r => !r.notes.includes('icov')); out.byCheck.icovNote = { failN: f.length, fail3: stat(f.map(r => exOf(r, 3))), pass3: stat(p.map(r => exOf(r, 3))), within3: within(r => r.notes.includes('icov'), r => !r.notes.includes('icov'), 3) }; }
+  out.byCheck.levNoLoss = { note: 'debt check without loss-making companies (in the app a growth company with losses is checked by cash runway instead)', y1: within(r => r.tested.includes('lev') && !r.must.length, r => r.must.length && !r.levLoss, 1), y3: within(r => r.tested.includes('lev') && !r.must.length, r => r.must.length && !r.levLoss, 3) };
+  { const f = r => r.notes.includes('icov'), p = r => r.method === 'pe' && pos(r.mcap) && !r.notes.includes('icov'); out.byCheck.icovNote = { failN: rr.filter(f).length, y1: within(p, f, 1), y3: within(p, f, 3) }; }
+  // תיקון לבדיקות מרובות (בנימיני־הוכברג) על התוצאות של שנה אחת: כל הבדיקות, כל בדיקה גם בתוך ענף, והשוואה הכוללת
+  { const tests = [['passVsFail', out.withinYear.y1.passVsFail], ['passVsFailSector', out.withinYear.y1.passVsFailSector], ...CK.flatMap(ck => [[ck, out.byCheck[ck].y1], [ck + 'Sector', out.byCheck[ck].y1Sector]])].filter(([, x]) => has(x.p));
+    const m = tests.length, ord = tests.map(([n, x]) => ({ n, p: x.p })).sort((a, b) => a.p - b.p); let qmin = 1;
+    for (let i = m - 1; i >= 0; i--) { qmin = Math.min(qmin, ord[i].p * m / (i + 1)); ord[i].q = Math.round(qmin * 1000) / 1000; }
+    out.fdr1y = { note: 'Benjamini-Hochberg q over the 1-year tests (non-overlapping years); q < 0.1 = significant after correcting for the number of tests', tests: ord }; }
+  out.coverage = Object.fromEntries(CK.map(ck => [ck, out.byCheck[ck].coverage]));
+  out.methods = { bank: rr.filter(r => r.method === 'bank').length, reit: rr.filter(r => r.method === 'reit').length, pe: rr.filter(r => r.method === 'pe').length, withSic: rr.filter(r => r.sic).length };
   out.pitShare = Math.round(cos.filter(c => c.pit).length / cos.length * 100);
   for (const Y of YEARS) { const s = rr.filter(r => r.Y === Y); out.byYear[Y] = { n: s.length, pass: s.filter(r => r.group === 'pass').length, passEx3: stat(s.filter(r => r.group === 'pass').map(r => has(r.r3) && has(r.b3) ? r.r3 - r.b3 : null)), allEx3: stat(s.map(r => has(r.r3) && has(r.b3) ? r.r3 - r.b3 : null)) }; }
   out.noPrices = noPx.slice(0, 50); out.noPricesCount = noPx.length;
@@ -150,7 +228,9 @@ async function main() {
   console.log(`rows ${rows.length}, priced ${out.priced}/${out.universe}, first-filed data ${out.pitShare}%`);
   console.log(JSON.stringify(out.groups[ERP[0]]));
   console.log('withinYear', JSON.stringify(out.withinYear));
-  for (const [k, v] of Object.entries(out.byCheck)) console.log('check', k, v.failN, 'within3', JSON.stringify(v.within3));
+  for (const [k, v] of Object.entries(out.byCheck)) console.log('check', k, v.failN, v.passN, 'cov', v.coverage, '1y', JSON.stringify(v.y1 && { m: v.y1.mean, t: v.y1.t, p: v.y1.p, pos: v.y1.pos, n: v.y1.years }), '3y', JSON.stringify(v.y3 && { m: v.y3.mean, tMA: v.y3.tMA, pos: v.y3.pos }), 'sector1y', JSON.stringify(v.y1Sector && { m: v.y1Sector.mean, t: v.y1Sector.t }));
+  console.log('fdr1y', JSON.stringify(out.fdr1y.tests));
+  console.log('methods', JSON.stringify(out.methods));
 }
-export { evalAt };
+export { evalAt, rowsAt, debtOf, debtUnknown, riskSimAt, floatAt, monthOf, tstat, endYM };
 if (!process.env.BT_NO_RUN) main().catch(e => { console.error(e); process.exit(1); });
