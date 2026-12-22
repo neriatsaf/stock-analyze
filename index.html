@@ -430,7 +430,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.9.0', currency: '$' },
+  meta: { version: '0.9.1', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -539,7 +539,7 @@ const N = s => B(s);
 const pct = (x, d = 1) => x == null || !isFinite(x) ? '—' : (x * 100).toFixed(d) + '%';
 const money = v => v == null || !isFinite(v) ? '—' : (v < 0 ? '-' : '') + CONFIG.meta.currency + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const CUR_WORD = () => CONFIG.meta.currency === '$' ? 'דולר' : CONFIG.meta.currency;
-const mil = v => v == null || !isFinite(v) ? '—' : Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' מיליארד ' + CUR_WORD() : v.toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' מיליון ' + CUR_WORD();
+const mil = v => v == null || !isFinite(v) ? '—' : Math.abs(v) >= 1e6 ? (v / 1e6).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' טריליון ' + CUR_WORD() : Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' מיליארד ' + CUR_WORD() : v.toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' מיליון ' + CUR_WORD();
 const r1 = v => Math.round(v * 10) / 10;
 function num(s) {
   if (s == null) return null;
@@ -555,7 +555,7 @@ function yn(v) { const s = String(v ?? '').trim(); return /^(yes|כן|true|1|y)$
 const AUTO = { on: false };
 let HIST = null, ANALYST = null, REVF = null, NIF = null, TTMY = null, DEEP = null, SANITY = [];
 // מכפיל הסקטור לפני ההחלפה במכפיל הענף, ויחס ההתאמה בין התחזית לרווח בדוחות ('off' כשהפער גדול מדי)
-let SECM = null, BASISK = null;
+let SECM = null, BASISK = null, FCFNI = null;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
 
 /* ---------- הסברים לשדות ---------- */
@@ -734,7 +734,7 @@ function fromAnnual(rows, revKey, niKey) {
   const o = {};
   if (!rows.length) return o;
   o.revTTM = M(rows[0][revKey]); o.niTTM = M(rows[0][niKey]);
-  if (rows[1] && pos(num(rows[1][revKey]))) o.revGrowth = r1((num(rows[0][revKey]) / num(rows[1][revKey]) - 1) * 100);
+  if (rows[1] && has(num(rows[0][revKey])) && pos(num(rows[1][revKey]))) o.revGrowth = r1((num(rows[0][revKey]) / num(rows[1][revKey]) - 1) * 100);
   o.revPeak = Math.max(...rows.map(r => M(r[revKey]) ?? -Infinity));
   o.niPeak = Math.max(...rows.map(r => M(r[niKey]) ?? -Infinity));
   let n = 0; for (const r of rows) { if (num(r[niKey]) > 0) n++; else break; } o.profitYears = n; o._pyAvail = rows.length;
@@ -780,7 +780,8 @@ function noteEst(o, k, basis) { (o._est = o._est || []).push([k, basis]); }
 // משווים את התחזית לשנה שכבר דווחה מול הרווח בפועל, ומתאימים את התחזיות קדימה לאותו בסיס.
 const dayDiff = (a, b) => { const x = Date.parse(a), y = Date.parse(b); return isFinite(x) && isFinite(y) ? Math.abs(x - y) / 864e5 : Infinity; };
 function basisAdjust(o, ests, actuals, fromAdj) {
-  for (const e of ests) {
+  // מהשנה האחרונה שדווחה: הספקים לא תמיד מחזירים את התחזיות מהחדשה לישנה
+  for (const e of [...ests].sort((p, q) => String(q.date || '').localeCompare(String(p.date || '')))) {
     if (!pos(e.ni) || !e.date) continue;
     const a = actuals.find(r => pos(r.ni) && r.date && dayDiff(r.date, e.date) <= 20);
     if (!a) continue;
@@ -822,7 +823,7 @@ function applyEstimates(o, ests, lastRev, lastY, actuals) {
   }
   if (best && pos(lastRev)) { o.revGrowth3y = cagrPct(lastRev, best.rev, best.n); noteEst(o, 'revGrowth3y', `לפי תחזית ההכנסות של האנליסטים ל־${best.y} מול ${o._ttm && lastRev === o.revTTM ? 'ארבעת הרבעונים האחרונים' : lastY}`); }
   // חברה שמדווחת במטבע אחר: ההתאמה רצה רק אחרי ההמרה לדולר, אחרת היא משווה רווח במטבע מקומי לתחזית בדולר
-  if (o._cur && o._cur !== 'USD') { o._past = ests.filter(e => e.year < FISC.base).map(e => ({ year: e.year, rev: e.rev })); if (actuals) o._basisArgs = { ests, actuals }; }
+  if (o._cur && o._cur !== 'USD') { o._past = ests.filter(e => e.year <= FISC.base).map(e => ({ year: e.year, rev: e.rev })); if (actuals) o._basisArgs = { ests, actuals }; }
   else if (actuals) o._basisK = basisAdjust(o, ests, actuals);
 }
 const actualsOf = (o, rows, niKey) => [{ date: o._ttmEnd, ni: o.niTTM }].concat((rows || []).map(r => ({ date: String(r.date || r.fiscalDateEnding || '').slice(0, 10), ni: M(r[niKey]) })));
@@ -881,7 +882,7 @@ async function getFx(cur, keys) {
 // exp: מה היה צפוי במטבע הדוחות (בפועל לשנה שכבר דווחה, או ההכנסות האחרונות כפול הצמיחה בעבר). בוחרים את ההסבר הקרוב יותר,
 // כי בשער קרוב ל־1 (אירו, פאונד, פרנק, דולר קנדי) גם תחזית בדולר נראית סבירה במטבע הדוחות
 function estCur(est, exp, rate) {
-  if (!has(est) || !pos(exp) || !pos(rate)) return null;
+  if (!has(est) || est === 0 || !pos(exp) || !pos(rate)) return null;
   const a = Math.abs(Math.log(Math.abs(est) / exp)), b = Math.abs(Math.log(Math.abs(est) / (exp * rate)));
   if (Math.min(a, b) > Math.log(3)) return 'bad';
   return b < a ? 'usd' : 'rep';
@@ -897,7 +898,8 @@ function toUsd(o, fx, ticker, hint) {
   const mc = o.marketCap, pr = o.price, ord = o._ordSh;
   if (pos(mc) && pos(pr) && pos(ord)) {
     const k = ord * pr / mc;
-    if (ratio != null && Math.abs(k / ratio - 1) < 0.15) { shares = mc / pr; how = 'checked'; }
+    // היחס בטבלה מתאים: מספר המניות הרגילות חלקי היחס הוא המדויק (שווי שוק של הבורסה המקומית יכול לסטות בכמה אחוזים)
+    if (ratio != null && Math.abs(k / ratio - 1) < 0.15) { shares = ord / ratio; mcapFix = true; how = 'checked'; }
     else if (ratio != null && ratio !== 1 && Math.abs(k - 1) < 0.15) {
       // הספק אולי כבר נותן את מספר המניות ביחידות שנסחרות בארה״ב: אז הרווח חלקי מספר המניות שווה לרווח למניה בדוח
       const eh = (o._epsH || []).filter(e => pos(e.eps)).sort((p, q) => q.y - p.y)[0], hn = eh && Array.isArray(o._hist) ? (o._hist.find(h => h.y === eh.y) || {}).ni : null;
@@ -912,21 +914,38 @@ function toUsd(o, fx, ticker, hint) {
   else return { ok: false, msg: curStop(name, cur, 'חסר שווי השוק או מספר המניות, ולכן אי אפשר לחשב רווח ליחידה שנסחרת בארה״ב.') };
   o.shares = shares; if (mcapFix && pos(pr)) o.marketCap = shares * pr;
   // תחזיות: לפעמים בדולר ולפעמים במטבע הדוחות
-  const ni0 = [1, 2, 3, 4, 5].map(i => o['ni' + i]).find(has);
-  const rv0 = has(o.rev2) ? o.rev2 : o._revF ? Object.values(o._revF).find(has) : null;
+  const ni0 = [1, 2, 3, 4, 5].map(i => o['ni' + i]).find(v => has(v) && v !== 0);
+  // תחזית ההכנסות הקרובה ביותר אחרי השנה האחרונה שדווחה, כי ככל שהשנה רחוקה יותר, הצמיחה מטשטשת את ההבדל בין המטבעות
+  const ly0 = Array.isArray(o._hist) && o._hist.length ? o._hist[o._hist.length - 1].y : fyL(0) - 1;
+  const ryN = o._revF ? Object.keys(o._revF).map(Number).filter(y => y > ly0 && pos(o._revF[y])).sort((p, q) => p - q)[0] : null;
+  const rv0 = ryN != null ? o._revF[ryN] : has(o.rev2) ? o.rev2 : null;
   // ההכנסות קובעות, כי הן חיוביות ויציבות. קודם לפי שנה שכבר דווחה ויש לה תחזית, אחר כך לפי ההכנסות האחרונות כפול הצמיחה בעבר
   const hy = Array.isArray(o._hist) ? o._hist.filter(h => pos(h.rev)) : [];
   const pair = (o._past || []).map(e => ({ e, h: hy.find(h => h.y === e.year) })).find(p => p.h && pos(p.e.rev));
   let rvC = null;
   if (pair) rvC = estCur(pair.e.rev, pair.h.rev, r);
   if (!rvC && pos(rv0) && pos(o.revTTM)) {
-    const ry = has(o.rev2) && rv0 === o.rev2 ? fyL(2) : o._revF ? Number(Object.keys(o._revF).find(y => o._revF[y] === rv0)) : fyL(2);
+    const ry = ryN != null ? ryN : fyL(2);
     const ly = hy.length ? hy[hy.length - 1].y : fyL(0) - 1, n = Math.max(0.5, ry - ly);
     const gh = hy.length >= 3 ? clamp(Math.pow(hy[hy.length - 1].rev / hy[Math.max(0, hy.length - 4)].rev, 1 / (hy[hy.length - 1].y - hy[Math.max(0, hy.length - 4)].y)) - 1, -0.2, 0.4) : 0.05;
     rvC = estCur(rv0, o.revTTM * Math.pow(1 + gh, n), r);
   }
-  const niC = rvC || (pos(o.niTTM) ? estCur(ni0, o.niTTM, r) : null) || 'rep', dropped = [];
+  // הרווח הצפוי באותו מטבע כמו ההכנסות, חוץ מרווח שחושב מתחזית רווח למניה (Alpha Vantage), שנבדק לבד
+  const kPS = o._niPerSh && pos(o._niPerSh) && pos(shares) ? shares / o._niPerSh : 1;
+  // בשער רחוק מ־1 (למשל דולר טייוואני) הרווח מכריע לבד, כי ההבדל בין המטבעות גדול בהרבה מהצמיחה
+  const niOwn = pos(o.niTTM) && Math.abs(Math.log(r)) > Math.log(3) ? estCur(ni0, o.niTTM, r) : null;
+  let niC = o._niPerSh ? null : niOwn && niOwn !== 'bad' ? niOwn : rvC && rvC !== 'bad' ? rvC : null;
+  // רווח למניה בדולר ליחידה בארה״ב, או במטבע הדוחות למניה רגילה: בוחרים לפי הקרוב לרווח בפועל
+  if (!niC && o._niPerSh && has(ni0) && pos(o.niTTM)) { const a = Math.abs(Math.log(Math.abs(ni0) / o.niTTM)), b = Math.abs(Math.log(Math.abs(ni0) * kPS / (o.niTTM * r))); niC = Math.min(a, b) > Math.log(3) ? 'bad' : b < a - 0.03 ? 'usd' : 'rep'; }
+  if (!niC) niC = (pos(o.niTTM) ? estCur(ni0, o.niTTM, r) : null) || (rvC && rvC !== 'bad' ? rvC : 'rep');
+  const dropped = [];
   if (!rvC) rvC = 'rep';
+  // רווח שחושב מרווח למניה כפול מספר המניות לפני ההתאמה ליחידות בארה״ב: מתאימים למספר היחידות
+  if (o._niPerSh && niC === 'usd') {
+    const k = kPS;
+    if (Math.abs(k - 1) > 0.03) { for (const i of [1, 2, 3, 4, 5]) if (has(o['ni' + i])) o['ni' + i] *= k; if (o._niF) for (const y of Object.keys(o._niF)) o._niF[y] *= k; if (o._basisArgs) o._basisArgs.ests = o._basisArgs.ests.map(e => ({ ...e, ni: has(e.ni) ? e.ni * k : e.ni })); }
+  }
+  delete o._niPerSh;
   for (const k of ['revTTM', 'niTTM', 'revPeak', 'niPeak', 'cash', 'debt', 'fcfTTM', 'sbcTTM', '_eq', '_dna']) o[k] = x(o[k]);
   if (niC === 'bad') { for (const i of [1, 2, 3, 4, 5]) delete o['ni' + i]; delete o.niRest; delete o._niF; dropped.push('תחזיות הרווח'); }
   else if (niC === 'rep') { for (const i of [1, 2, 3, 4, 5]) o['ni' + i] = x(o['ni' + i]); o.niRest = x(o.niRest); if (o._niF) for (const y of Object.keys(o._niF)) o._niF[y] = x(o._niF[y]); }
@@ -935,9 +954,11 @@ function toUsd(o, fx, ticker, hint) {
   else if (pos(o.revTTM) && o._revF) {
     // צמיחה שחושבה מול הכנסות במטבע אחר: מחשבים מחדש בדולר, מול ההכנסות האחרונות אחרי ההמרה
     delete o.revGrowth3y;
-    const ly = Array.isArray(o._hist) && o._hist.length ? o._hist[o._hist.length - 1].y : fyL(0) - 1;
+    const ly = ly0;
     const ys = Object.keys(o._revF).map(Number).filter(y => y - ly >= 1 && y - ly <= 3 && pos(o._revF[y])).sort((p, q) => q - p);
-    if (ys.length) o.revGrowth3y = cagrPct(o.revTTM, o._revF[ys[0]], ys[0] - ly);
+    // מספר השנים מסוף הרבעון האחרון כשההכנסות הן של ארבעת הרבעונים האחרונים, כמו בחברה שמדווחת בדולר
+    const span = y => o._ttm && o._ttmEnd ? Math.round((fyEnd(y, FISC.m) - Date.parse(o._ttmEnd)) / (365.25 * DAY) * 4) / 4 : y - ly;
+    if (ys.length && span(ys[0]) > 0.5) o.revGrowth3y = cagrPct(o.revTTM, o._revF[ys[0]], span(ys[0]));
   } else delete o.revGrowth3y;
   for (const i of [1, 2, 3, 4, 5]) delete o['eps' + i]; // הרווח למניה מחושב מהרווח חלקי מספר היחידות
   if (Array.isArray(o._hist)) o._hist = o._hist.map(h => ({ ...h, rev: x(h.rev), ni: x(h.ni) }));
@@ -999,7 +1020,9 @@ function mergeFilings(o, fl) {
   const ys = Object.keys(fl.years || {}).map(Number).filter(y => y > 2000).sort((a, b) => a - b);
   // גורמי הסיכון: הדוח השנתי האחרון מול הקודם לו
   // רק כשהדוח של השנה הקודמת נקרא: אחרי דוח שלא נקרא, ההשוואה היא מול דוח ישן יותר
-  const rY = ys.filter(y => has(fl.years[y].riskSim) && fl.years[y - 1] && fl.years[y - 1].riskLen > 2000).pop();
+  // ורק מהדוחות של השנתיים האחרונות שיש במאגר: דוח ישן יותר לא אומר כלום על הסיכונים היום
+  const yMax = ys.length ? ys[ys.length - 1] : null;
+  const rY = ys.filter(y => y >= yMax - 1 && has(fl.years[y].riskSim) && fl.years[y - 1] && fl.years[y - 1].riskLen > 2000).pop();
   if (rY != null && !has(o.riskChg)) { o.riskChg = Math.round((1 - fl.years[rY].riskSim) * 1000) / 10; noteEst(o, 'riskChg', `לפי הדוח השנתי שהוגש ב־${rY} מול הדוח הקודם, מהמאגר של רשות ניירות הערך`); }
 }
 // פיצולי מניות: כל דוח שנתי שומר את המספרים כפי שהוגשו, ולכן שנים שלפני פיצול מופיעות ברווח למניה של לפני הפיצול.
@@ -1007,28 +1030,35 @@ function mergeFilings(o, fl) {
 // כך מיזוג לא נספר כפיצול, ודיבידנד על מניות בכורה לא יוצר פיצול מדומה. בלי מספר מתוקן: אם מספר המניות לא קפץ אין פיצול,
 // ואם קפץ לא מנחשים, והשנים שלפני הקפיצה לא נכנסות
 const shOfY = y => {
-  const imp = pos(y.ni) && pos(y.eps) && y.eps >= 0.1 ? y.ni / y.eps : null;
-  if (pos(y.sh)) { const m = y.sh / 1e6, k = y.sh / 1e3; return imp ? (Math.abs(Math.log(k / imp)) < Math.abs(Math.log(m / imp)) ? k : m) : m; }
+  const imp = has(y.ni) && has(y.eps) && y.ni !== 0 && Math.abs(y.eps) >= 0.1 && Math.sign(y.ni) === Math.sign(y.eps) ? y.ni / y.eps : null;
+  if (pos(y.sh)) { const c = [y.sh / 1e6, y.sh / 1e3, y.sh]; return imp ? c.reduce((b, v) => Math.abs(Math.log(v / imp)) < Math.abs(Math.log(b / imp)) ? v : b) : c[0]; }
   return imp;
 };
+// ys: מהישן לחדש. מחזיר עותק עם shA (במיליונים) ו־epsA, ו־_bad לשנים שאי אפשר להתאים.
+// יחס של כמעט פי אלף (או מיליון) בין המספר המתוקן למקורי הוא החלפת יחידה בדוחות ולא פיצול: מורידים אותו
 function splitAdjust(ys) {
   const out = ys.map(y => ({ ...y, shA: null, epsA: null }));
   const n = ys.length; if (!n) return out;
   const s0 = y => pos(y.shF) ? y.shF : pos(y.sh) ? y.sh : null, e0 = y => has(y.epsF) ? y.epsF : has(y.eps) ? y.eps : null;
-  const L = ys[n - 1], lvl = shOfY({ ...L, sh: s0(L), eps: e0(L) }), sL = s0(L);
+  const shM = y => { const v = s0(y); return pos(v) ? shOfY({ ...y, sh: v, eps: e0(y) }) : null; };
   let F = 1, bad = false;
   for (let i = n - 1; i >= 0; i--) {
     const y = ys[i], o = out[i];
     if (i < n - 1 && !bad) {
       let k = null;
-      if (pos(y.shR) && pos(s0(y))) k = y.shR / s0(y);
-      else if (has(y.epsR) && has(e0(y)) && Math.abs(y.epsR) >= 0.05 && Math.abs(e0(y)) >= 0.05 && Math.sign(y.epsR) === Math.sign(e0(y))) k = e0(y) / y.epsR;
+      const kEps = has(y.epsR) && has(e0(y)) && Math.abs(y.epsR) >= 0.05 && Math.abs(e0(y)) >= 0.05 && Math.sign(y.epsR) === Math.sign(e0(y)) ? e0(y) / y.epsR : null;
+      if (pos(y.shR) && pos(s0(y))) {
+        k = y.shR / s0(y);
+        const p = Math.round(Math.log10(k) / 3);
+        if (p !== 0) { const kn = k / Math.pow(10, 3 * p); if (kn > 0.5 && kn < 2 && (kEps == null || Math.abs(Math.log(kn / kEps)) < Math.abs(Math.log(k / kEps)))) k = kn; }
+      } else if (kEps != null && (kEps > 1.4 || kEps < 0.7)) k = kEps;
       if (k != null && k > 1e-4 && k < 1e4) { if (Math.abs(k - 1) < 0.03) k = 1; F *= k; }
-      else { const a = s0(ys[i + 1]), b = s0(y), r = pos(a) && pos(b) ? a / b : null; if (r != null && (r > 1.4 || r < 0.7)) bad = true; }
+      else if (k == null) { const a = shM(ys[i + 1]), b = shM(y), r = pos(a) && pos(b) ? a / b : null; if (r != null && (r > 1.4 || r < 0.7)) bad = true; }
+      else bad = true;
     }
     if (bad) { o._bad = true; continue; }
-    const sv = s0(y);
-    o.shA = pos(sv) && pos(sL) && pos(lvl) ? sv * F / sL * lvl : null;
+    const sv = shM(y);
+    o.shA = pos(sv) ? sv * F : null;
     o.epsA = has(e0(y)) ? e0(y) / F : null;
   }
   return out;
@@ -1040,16 +1070,22 @@ function mergeEdgar(o, ed) {
   const yOf = y => effY(y.end, parseInt(y.end, 10));
   const fcfOf = y => has(y.ocf) ? y.ocf - (y.capex || 0) : null;
   // חוב לטווח ארוך כולל החלק השוטף כשהוא מדווח כסכום אחד, ואחרת שני החלקים
-  const debtOf = y => (has(y.ltd) ? y.ltd : (has(y.ltdNc) ? y.ltdNc : 0) + (has(y.ltdCur) ? y.ltdCur : 0)) + (has(y.std) ? y.std : 0);
+  // כמו בבדיקה לאחור: הסעיף הכולל, אבל לא פחות מסכום החלקים, ובלי לספור חוב קצר פעמיים
+  const debtOf = y => {
+    const parts = (y.ltdNc || 0) + (y.ltdCur || 0), std = y.std || 0, lt = Math.max(has(y.ltd) ? y.ltd : 0, parts);
+    if (has(y.ltd) && y.ltd >= parts && std > 0 && parts > 0 && Math.abs(y.ltd - parts - std) <= 0.03 * y.ltd) return y.ltd;
+    if (!has(y.ltd) && (y.ltdCur || 0) > 0 && std > 0 && Math.abs(y.ltdCur - std) <= 0.03 * Math.max(y.ltdCur, std)) return lt;
+    return lt + std;
+  };
   const cashOf = y => (has(y.cash) ? y.cash : 0) + (has(y.sti) ? y.sti : 0);
-  o._mH = ys.filter(y => pos(y.rev) && has(y.ni)).map(y => y.ni / y.rev);
+  o._mH = ys.filter(y => pos(y.rev) && has(y.ni)).map(y => [y.ni, y.rev]);
   const fh = ys.slice(-5).map(y => ({ y: yOf(y), fcf: fcfOf(y), ocf: has(y.ocf) ? y.ocf : null, ni: y.ni })).filter(r => has(r.fcf) && has(r.ni));
   if (fh.length >= 2 || !o._fcfH) o._fcfH = fh;
   const last = ys[ys.length - 1];
   if (!has(o.fcfTTM) && has(fcfOf(last))) o.fcfTTM = fcfOf(last);
   if (!has(o.sbcTTM) && has(last.sbc)) o.sbcTTM = last.sbc;
   if (!has(o._dna) && has(last.dna)) o._dna = last.dna;
-  if (!has(o._eq) && has(last.eq)) o._eq = last.eq;
+  if (!has(o._eq) && has(last.eq)) o._eq = last.eq - (pos(last.pref) ? last.pref : 0);
   // בלי אף מושג חוב בדוח אבל עם הוצאות ריבית, החוב כנראה דווח במושג אחר, ואז אין תשואה על ההון לאותה שנה (ולא חוב אפס)
   const debtUnk = y => !(has(y.ltd) || has(y.ltdNc) || has(y.ltdCur) || has(y.std)) && pos(y.intExp);
   const rh = ys.slice(-5).map(y => { if (debtUnk(y)) return null; const ic = (y.eq || 0) + debtOf(y) - cashOf(y); return has(y.opInc) && ic > 0 ? y.opInc * 0.79 / ic : null; }).filter(has);
@@ -1058,7 +1094,11 @@ function mergeEdgar(o, ed) {
   const eh0 = ys.slice(-5).map(y => pos(y.eq) && has(y.ni) ? y.ni / y.eq : null).filter(has);
   if (eh0.length >= 2 || !(o._roeH && o._roeH.length >= 2)) o._roeH = eh0;
   // שנים רווחיות ברציפות: במאגר יש עד 16 שנים, יותר ממה שהספקים נותנים
-  { let py = 0; for (let i = ys.length - 1; i >= 0; i--) { if (pos(ys[i].ni)) py++; else break; } if (py > (o.profitYears || 0)) { o.profitYears = py; noteEst(o, 'profitYears', `לפי ${ys.length} שנים בדוחות במאגר של רשות ניירות הערך`); } }
+  { let py = 0; for (let i = ys.length - 1; i >= 0; i--) { if (pos(ys[i].ni)) py++; else break; }
+    // הספק נותן רק כמה שנים: במאגר יש יותר, ולכן ״כל השנים שיש בנתונים״ נמדד לפיו. שנה חדשה יותר אצל הספק עם הפסד לא נדרסת
+    const provNewer = has(o.profitYears) && o._pyAvail != null && o.profitYears < o._pyAvail && has(o._histLastY) && o._histLastY > yOf(last);
+    if (!provNewer && ys.length > (o._pyAvail || 0)) o._pyAvail = ys.length;
+    if (py > (o.profitYears || 0) && !provNewer) { o.profitYears = py; noteEst(o, 'profitYears', `לפי ${ys.length} שנים בדוחות במאגר של רשות ניירות הערך`); } }
   if (!has(o.intCov) && pos(last.intExp) && has(last.opInc)) o.intCov = r1(last.opInc / last.intExp);
   if (!has(o.curRatio) && pos(last.curL) && has(last.curA)) o.curRatio = Math.round(last.curA / last.curL * 100) / 100;
   // רווח למניה בעבר, מותאם לפיצולים. שנים שאי אפשר להתאים לא נכנסות
@@ -1088,8 +1128,9 @@ function extraSources(xi, rfR, indLine) {
   if (xi && xi.hist) addSource({ label: 'מכפיל בעבר', shown: `לפי ${xi.hist.n} שנים, ${xi.hist.from} עד ${xi.hist.to}${xi.hist.approx ? '. הערכה לפי שווי המניות שבידי הציבור בדוחות, כי אין במאגר מחירים' : ''}. מכפיל המדד בכל שנה: דמודרן, לפי נתוני S&P` });
 }
 function finishExtra(o, hist) {
-  const mH = o._mH && o._mH.length >= 3 ? o._mH : (hist || []).filter(h => pos(h.rev) && has(h.ni)).map(h => h.ni / h.rev);
-  if (mH.length >= 3) o.marginAvg = r1(mH.reduce((s, v) => s + v, 0) / mH.length * 100);
+  // שולי הרווח בעבר: סך הרווח חלקי סך ההכנסות, כדי ששנה עם הכנסות זעירות לא תשלוט בממוצע
+  const mH = o._mH && o._mH.length >= 3 ? o._mH : (hist || []).filter(h => pos(h.rev) && has(h.ni)).map(h => [h.ni, h.rev]);
+  if (mH.length >= 3) o.marginAvg = r1(mH.reduce((s, v) => s + v[0], 0) / mH.reduce((s, v) => s + v[1], 0) * 100);
   const fh = (o._fcfH || []).filter(r => has(r.fcf) && has(r.ni));
   if (fh.length >= 2) { const sn = fh.reduce((s, r) => s + r.ni, 0), sf = fh.reduce((s, r) => s + r.fcf, 0); if (sn > 0) o.fcfConv = Math.round(sf / sn * 100); }
   // רווח שמגובה בתזרים מפעילות, בשלוש השנים האחרונות
@@ -1107,9 +1148,9 @@ function finishExtra(o, hist) {
   if (pv.length >= 2 && pv[pv.length - 1].y > pv[0].y) o.histG = r1((Math.pow(pv[pv.length - 1].v / pv[0].v, 1 / (pv[pv.length - 1].y - pv[0].y)) - 1) * 100);
   // מכפיל ביחס למדד, רק בשנים רווחיות ובטווח סביר, וכשהמכפיל האחרון לא רחוק מהמכפיל היום (הגנה מפני בסיס שגוי)
   const peNow = pos(o.price) && pos(o.shares) && pos(o.niTTM) ? o.price * o.shares / o.niTTM : null;
-  let pts = (o._peH || []).filter(p => pos(p.pe) && p.pe >= 4 && p.pe <= 100 && SP_PE[p.y]);
+  let pts = (o._peH || []).filter(p => pos(p.pe) && p.pe >= 4 && p.pe <= 100 && spPE(p.y));
   if (pts.length && peNow) { const lastP = pts.slice().sort((a, b) => b.y - a.y)[0].pe; if (lastP / peNow > 3 || peNow / lastP > 3) pts = []; }
-  if (pts.length >= 2) { o.histRel = Math.round(clamp(median(pts.map(p => p.pe / SP_PE[p.y])), 0.4, 3) * 100) / 100; o._histInfo = { n: pts.length, from: Math.min(...pts.map(p => p.y)), to: Math.max(...pts.map(p => p.y)), approx: pts.some(p => p.approx) }; }
+  if (pts.length >= 2) { o.histRel = Math.round(clamp(median(pts.map(p => p.pe / spPE(p.y))), 0.4, 3) * 100) / 100; o._histInfo = { n: pts.length, from: Math.min(...pts.map(p => p.y)), to: Math.max(...pts.map(p => p.y)), approx: pts.some(p => p.approx) }; }
   const info = { edgar: o._edgar || null, hist: o._histInfo || null };
   for (const k of Object.keys(o)) if (['_mH', '_fcfH', '_roicH', '_roeH', '_epsH', '_peH', '_eq', '_dna', '_edgar', '_histInfo'].includes(k)) delete o[k];
   return info;
@@ -1153,11 +1194,12 @@ async function fetchFMP(t, key) {
   const cfs = Array.isArray(cf) ? cf : [];
   const fcfOf = c => num(c.freeCashFlow) ?? (has(num(c.operatingCashFlow)) && has(num(c.capitalExpenditure)) ? num(c.operatingCashFlow) + num(c.capitalExpenditure) : null);
   if (cfs.length) {
-    o.fcfTTM = M(fcfOf(cfs[0])); o.sbcTTM = M(cfs[0].stockBasedCompensation); o._dna = M(cfs[0].depreciationAndAmortization);
+    o.fcfTTM = M(fcfOf(cfs[0])); o.sbcTTM = M(cfs[0].stockBasedCompensation); o._dna = M(cfs[0].depreciationAndAmortization); o._fcfNi = M(cfs[0].netIncome);
     o._fcfH = cfs.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfOf(c)), ocf: M(c.operatingCashFlow), ni: M(c.netIncome) }));
   }
   if (Array.isArray(ra)) o._peH = ra.slice(0, 6).map(r => ({ y: fy(r), pe: num(r.priceToEarningsRatio ?? r.peRatio) }));
-  o._eq = M(b.totalStockholdersEquity);
+  // הון של בעלי המניות הרגילות: בלי מניות בכורה, שלא שייכות להם (חשוב בבנקים)
+  o._eq = M(b.totalStockholdersEquity) != null ? M(num(b.totalStockholdersEquity) - (pos(num(b.preferredStock)) ? num(b.preferredStock) : 0)) : null;
   const i0 = rows[0] || {};
   if (pos(num(i0.interestExpense)) && has(num(i0.operatingIncome))) o.intCov = r1(num(i0.operatingIncome) / num(i0.interestExpense));
   if (pos(num(b.totalCurrentLiabilities)) && has(num(b.totalCurrentAssets))) o.curRatio = Math.round(num(b.totalCurrentAssets) / num(b.totalCurrentLiabilities) * 100) / 100;
@@ -1223,7 +1265,9 @@ async function fetchAV(t, key, base, ed) {
   if (!pos(price) && pos(mcap0) && pos(sh0)) price = r1(mcap0 / sh0 * 100) / 100;
   const i = (inc && inc.annualReports) || [], bs = (bal && bal.annualReports) || [], b = bs[0] || {}, qi = (inc && inc.quarterlyReports) || [];
   if (!price && !i.length) { const e = new Error('לא נמצאו נתונים לטיקר הזה'); e.noData = true; throw e; }
-  const debt = num(b.shortLongTermDebtTotal) != null ? M(b.shortLongTermDebtTotal) : M((num(b.longTermDebt) || 0) + (num(b.shortTermDebt) || 0));
+  // חוב שלא דווח נשאר חסר ולא אפס, אחרת חברה עם חוב עוברת את בדיקת החוב
+  const debt = num(b.shortLongTermDebtTotal) != null ? M(b.shortLongTermDebtTotal)
+    : num(b.longTermDebt) != null || num(b.shortTermDebt) != null ? M((num(b.longTermDebt) || 0) + (num(b.shortTermDebt) || 0)) : null;
   const cashSt = num(b.cashAndShortTermInvestments);
   const o = {
     _cur: String((i[0] || {}).reportedCurrency || '').toUpperCase(), _fyEndDate: String((i[0] || {}).fiscalDateEnding || ''),
@@ -1252,7 +1296,7 @@ async function fetchAV(t, key, base, ed) {
     : ((await softQ('CASH_FLOW')) || {}).annualReports || [];
   if (fresh) noteEst(o, 'revTTM', `מהדוח השנתי האחרון במאגר של רשות ניירות הערך (${eys[0].end}), כדי לחסוך בקשות מ־Alpha Vantage. בלי דוחות רבעוניים`);
   const fcfAV = c => has(num(c.operatingCashflow)) ? num(c.operatingCashflow) - (num(c.capitalExpenditures) || 0) : null;
-  if (cfa.length) { o.fcfTTM = M(fcfAV(cfa[0])); o._dna = M(cfa[0].depreciationDepletionAndAmortization); o._fcfH = cfa.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfAV(c)), ocf: M(c.operatingCashflow), ni: M(c.netIncome) })); }
+  if (cfa.length) { o.fcfTTM = M(fcfAV(cfa[0])); o._fcfNi = M(cfa[0].netIncome); o._dna = M(cfa[0].depreciationDepletionAndAmortization); o._fcfH = cfa.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfAV(c)), ocf: M(c.operatingCashflow), ni: M(c.netIncome) })); }
   o._eq = M(b.totalShareholderEquity);
   if (pos(num((i[0] || {}).interestExpense)) && has(num((i[0] || {}).operatingIncome))) o.intCov = r1(num(i[0].operatingIncome) / num(i[0].interestExpense));
   if (pos(num(b.totalCurrentLiabilities)) && has(num(b.totalCurrentAssets))) o.curRatio = Math.round(num(b.totalCurrentAssets) / num(b.totalCurrentLiabilities) * 100) / 100;
@@ -1267,6 +1311,8 @@ async function fetchAV(t, key, base, ed) {
       const eps = num(e.eps_estimate_average), rev = M(e.revenue_estimate_average);
       return { year: effY(e.date || e.fiscalDateEnding, null), date: String(e.date || e.fiscalDateEnding || '').slice(0, 10), eps, rev, ni: has(eps) && pos(o.shares) ? eps * o.shares : null };
     }).filter(e => e.year > 1990);
+    // הרווח חושב מרווח למניה כפול מספר המניות של היום: בחברה זרה ההמרה מתאימה אותו למספר היחידות בארה״ב
+    if (ests.some(e => has(e.ni))) o._niPerSh = o.shares;
     if (ests.length) {
       if (ests.some(e => has(e.ni))) noteEst(o, 'ni1', 'רווח צפוי חושב מתחזית הרווח למניה כפול מספר המניות היום');
       applyEstimates(o, ests, o.revTTM, i[0] ? fy(i[0]) : Y, actualsOf(o, i, 'netIncome'));
@@ -1290,7 +1336,7 @@ function derive(d) {
   const e = [null, d.eps1, d.eps2, d.eps3, d.eps4, d.eps5];
   let first = null;
   if (pos(d.niTTM) && !(d.niRest < 0) && !(has(d.ni1) && d.ni1 <= 0)) first = 0;
-  else for (let i = 1; i <= 5; i++) if (pos(f[i])) { first = i; break; }
+  else for (let i = 1; i <= 5; i++) if (pos(f[i]) || (!has(f[i]) && pos(e[i]))) { first = i; break; }
   let last = null; for (let i = 5; i >= 1; i--) if (pos(f[i]) || pos(e[i])) { last = i; break; }
   let need = d.niRest < 0 ? -d.niRest : 0, needKnown = true;
   const until = first == null ? 6 : first;
@@ -1342,6 +1388,8 @@ const HUR = { 'נמוך': 'erpLow', 'בינוני': 'erpMed', 'גבוה': 'erpHi
 const cagr = (r, n) => r <= -1 ? -1 : Math.pow(1 + r, 1 / n) - 1;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // מכפיל רווח של מדד S&P 500 בסוף כל שנה, לפי רווח 12 החודשים האחרונים (דמודרן, לפי נתוני S&P). משמש למכפיל ההיסטורי של חברה ביחס למדד
+// לשנה שעוד לא נסגרה במדד לוקחים את השנה האחרונה שיש
+const spPE = y => SP_PE[y] ?? (y > 2025 && y <= Y ? SP_PE[2025] : undefined);
 const SP_PE = { 2013: 17.2, 2014: 18.22, 2015: 19.22, 2016: 20.57, 2017: 21.4, 2018: 16.9, 2019: 19.9, 2020: 26.88, 2021: 23.09, 2022: 17.49, 2023: 21.55, 2024: 24.17, 2025: 25.21 };
 // תשואה נדרשת: אג״ח ממשלת ארה״ב ל־10 שנים ועוד פרמיה לפי רמת הסיכון
 function hurdle(d, risk) {
@@ -1350,6 +1398,9 @@ function hurdle(d, risk) {
 }
 // צמיחה צפויה ברווח למניה אחרי שנת היעד: משנת התחזית הראשונה עד האחרונה, אחרי גידול במספר המניות
 function epsGrowth(d, x) {
+  // תחזית רווח למניה כבר כוללת את הגידול במספר המניות, ולכן לא מורידים אותו שוב
+  { let a = null, b = null; for (let i = 1; i <= 5; i++) if (pos(x.e[i])) { if (a == null) a = i; b = i; }
+    if (a != null && b - a >= 1) return clamp(Math.pow(x.e[b] / x.e[a], 1 / (b - a)) - 1, -0.1, 0.4); }
   const f = x.f, dil = (d.dilution || 0) / 100;
   let a = null, b = null;
   for (let i = 1; i <= 5; i++) if (pos(f[i])) { if (a == null) a = i; b = i; }
@@ -1380,7 +1431,7 @@ function multParts(d, x, type, q, cut) {
     why: `${cycSwap ? `${base}, בין מכפיל הענף המחזורי למכפיל הסקטור (${SECM}), כי הרווח כבר הורד לממוצע` : `${d.industry ? d.industry + ', ' : ''}${base}`}${fd < 1 ? `, פחות ${T.country}% לחברה משוק מתפתח` : ''}` });
   if (type !== 'startup' && pos(d.histRel)) {
     const rel = clamp(d.histRel, 0.4, 3);
-    parts.push({ k: 'hist', l: 'המכפיל ההיסטורי של החברה', wl: 'למכפיל ההיסטורי', m: rel * T.mktPE, w: T.wHist, why: `בשנים האחרונות החברה נסחרה בממוצע פי ${Math.round(rel * 100) / 100} ממכפיל המדד, כפול מכפיל המדד היום (${T.mktPE}). בלי הנחה לשוק מתפתח, כי המחיר בעבר כבר כלל אותה` });
+    parts.push({ k: 'hist', l: 'המכפיל ההיסטורי של החברה', wl: 'למכפיל ההיסטורי', m: rel * T.mktPE, w: T.wHist, why: `בשנים האחרונות החברה נסחרה בממוצע פי ${Math.round(rel * 100) / 100} ממכפיל המדד, כפול מכפיל המדד היום (${T.mktPE})${emerging(d) ? '. בלי הנחה לשוק מתפתח, כי המחיר בעבר כבר כלל אותה' : ''}` });
   }
   const gps = type !== 'startup' ? epsGrowth(d, x) : null;
   if (gps != null) {
@@ -1397,9 +1448,10 @@ function multParts(d, x, type, q, cut) {
   const capped = m > hi ? 'hi' : m < lo ? 'lo' : null;
   m = clamp(m, lo, hi);
   // ההורדה המחזורית לא יכולה להעלות את השווי: המכפיל אחריה מוגבל כך שרווח מורד כפול מכפיל לא יעלה על הרווח בלי הורדה כפול המכפיל בלעדיה
-  let cap = null;
-  if (cut > 0) { const nc = multParts(d, x, type, q, 0); if (nc && pos(nc.m)) { cap = nc.m / (1 - cut); if (m > cap) m = cap; } }
-  return { base, fd, prem, parts, m: r1(m), capped, gps, cap };
+  // בתרחיש הרע והטוב התקרה לפי המכפיל הנמוך או הגבוה בלי ההורדה, כדי שגם שם ההורדה לא תעלה את השווי ולא תחתוך את התרחיש הטוב
+  let cap = null, capLo = null, capHi = null;
+  if (cut > 0) { const nc = multParts(d, x, type, q, 0); if (nc && pos(nc.m)) { cap = nc.m / (1 - cut); if (m > cap) m = cap; const nm = nc.parts.filter(p => pos(p.m)).map(p => p.m); if (nm.length > 1) { const cl = v => clamp(v, Math.max(4, nc.base * nc.fd * 0.5), Math.min(60, nc.base * T.capX)); capLo = cl(Math.min(...nm)) / (1 - cut); capHi = cl(Math.max(...nm)) / (1 - cut); } } }
+  return { base, fd, prem, parts, m: r1(m), capped, gps, cap, capLo, capHi };
 }
 // שיא מחזורי לפי הנתונים: שולי הרווח בשנת היעד מול הממוצע בשנים שעברו. מורידים חצי מהפער, עד תקרה
 function cycCut(d, x, q, year) {
@@ -1420,12 +1472,16 @@ function cycCut(d, x, q, year) {
 function niBase(d, x) {
   const hn = (HIST || []).slice(-3).map(h => h.ni).filter(pos), f0 = pos(x.f[0]) ? x.f[0] : 0;
   let b = Math.max(f0, hn.length ? median(hn) : 0), low = false, ref = null;
-  const nf0 = NIF && pos(NIF[fyL(0)]) ? NIF[fyL(0)] : null, nRef = pos(nf0) ? nf0 : pos(x.f[1]) ? x.f[1] : null;
+  const nf0 = NIF && pos(NIF[fyL(0)]) ? NIF[fyL(0)] : null;
+  // בלי תחזית לשנה הנוכחית או הבאה, ברווח שלילי היום: התחזית הרווחית הראשונה
+  let nRef = pos(nf0) ? nf0 : pos(x.f[1]) ? x.f[1] : null;
+  if (nRef == null && !pos(d.niTTM)) for (let i = 2; i <= 5; i++) if (pos(x.f[i])) { nRef = x.f[i]; break; }
   // גם כשהרווח בדוחות שלילי, או כשהבסיס עצמו (למשל שנה קטנה אחת) נמוך מאוד מהתחזית: אחרת התזרים מוכפל ביחס עצום
   if (BASISK === 'off' || (pos(nRef) && (!pos(d.niTTM) || d.niTTM < 0.4 * nRef || b < 0.4 * nRef))) { low = true; ref = nRef; if (pos(nRef)) b = Math.max(b, nRef); }
   return { b, low, ref, cur: pos(nf0) };
 }
-const excessCash = d => has(d.cash) ? Math.max(0, d.cash - (has(d.debt) ? d.debt : 0)) : 0;
+// חוב לא ידוע: לא מוסיפים מזומן, כי אולי כולו מול חוב
+const excessCash = d => has(d.cash) && has(d.debt) ? Math.max(0, d.cash - d.debt) : 0;
 function dcfVal(d, x, h, cut, sc) {
   const sh = x.shares;
   // תזרים חופשי שלילי הוא ממצא בפני עצמו ולא נתון חסר
@@ -1438,7 +1494,13 @@ function dcfVal(d, x, h, cut, sc) {
   const k = (1 - (cut || 0)) * (sc === 'bear' ? 1 - T.haircut / 100 : sc === 'bull' ? 1 + T.bull / 100 : 1);
   // שנות התחזית בזמן האמיתי שלהן: התזרים בכל שנה הוא התזרים היום כפול הצמיחה ברווח הצפוי עד אותה שנה
   // בסיס הצמיחה: אותו בסיס יציב כמו בשווי לפי מכפיל, ולא רווח בדוחות שנמוך זמנית
-  const pts = [], ni0 = niBase(d, x).b;
+  // בסיס הרווח שמולו נמדד התזרים: הרווח באותה שנה שבה נמדד התזרים (הדוח השנתי), כשהרווח האחרון הוא של רבעונים מאוחרים יותר.
+  // כשהבסיס הוא תחזית לשנה הבאה (אין תחזית לשנה הנוכחית), מורידים ממנה שנה של צמיחה, כי התזרים הוא של השנה הנוכחית
+  const NBd = niBase(d, x);
+  let ni0 = NBd.b;
+  if (NBd.low && !NBd.cur && pos(x.f[1]) && NBd.b === x.f[1] && pos(x.f[2])) ni0 = x.f[1] / (1 + clamp(x.f[2] / x.f[1] - 1, 0, 0.3));
+  else if (!NBd.low && pos(FCFNI) && FCFNI >= 0.5 * NBd.b) ni0 = FCFNI;
+  const pts = [];
   if (pos(ni0)) {
     // התחזית לשנה הנוכחית רק כשהשנה עוד לא דווחה, ולפי הזמן האמיתי עד סופה
     const y0 = fyL(0), t0 = (fyEnd(y0, FISC.m) - Date.now()) / (365.25 * DAY), done = TTMY === y0 || (HIST || []).some(hh => hh.y === y0);
@@ -1495,26 +1557,34 @@ function impliedG(d, x, o) {
   let lo = -0.3, hi = 1, g;
   if (at(hi) < tgt) g = hi; else if (at(lo) > tgt) g = lo;
   else { for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (at(m) < tgt) lo = m; else hi = m; } g = (lo + hi) / 2; }
-  const hr = (HIST || []).filter(h => pos(h.rev)).slice(-5), gRev = hr.length >= 3 && hr[hr.length - 1].y > hr[0].y ? Math.pow(hr[hr.length - 1].rev / hr[0].rev, 1 / (hr[hr.length - 1].y - hr[0].y)) - 1 : null;
-  const past = has(gRev) ? gRev : has(d.histG) ? d.histG / 100 : null;
+  // הצמיחה בעבר על 3 שנים, כמו בשיעורי הבסיס
+  const hr = (HIST || []).filter(h => pos(h.rev)).slice(-4), gRev = hr.length >= 3 && hr[hr.length - 1].y > hr[0].y ? Math.pow(hr[hr.length - 1].rev / hr[0].rev, 1 / (hr[hr.length - 1].y - hr[0].y)) - 1 : null;
+  const past = has(gRev) ? gRev : has(d.histG) ? d.histG / 100 : null, pastRev = has(gRev);
   const e1 = has(x.e[1]) ? x.e[1] : pos(x.f[1]) ? x.f[1] / sh : null;
   const c5 = c5Of(g, gT);
-  return { g, c5, r, past, br: baseRate(c5, d.revTTM, past), pe: pos(e1) ? d.price / e1 : null, over: g >= 1 };
+  return { g, c5, r, past, pastRev, br: pastRev ? baseRate(c5, d.revTTM, past) : null, pe: pos(e1) ? d.price / e1 : null, over: g >= 1, under: g <= -0.299 };
 }
 // משפט על הצמיחה שהמחיר מניח, מול העבר ומול חברה טיפוסית בשוק
 // משפט על שיעור הבסיס: כמה חברות דומות הגיעו לצמיחה שהמחיר מניח
+// משפט קצר לראש הדף ולגרף, בלי לטעון שחברות הגיעו לצמיחה שלא נבדקה
+function brShort(m) {
+  const b = m && m.br; if (!b) return '';
+  if (b.p == null) return m.c5 <= b.med ? `פחות מהחציון של חברות דומות (${pct(b.med, 1)})` : `יותר מהחציון של חברות דומות (${pct(b.med, 1)})`;
+  if (b.above) return b.p === 0 ? 'אף חברה דומה לא הגיעה ל־30% בשנה' : `רק ${b.p}% מהחברות הדומות הגיעו ל־30% בשנה ומעלה`;
+  return b.p === 0 ? 'אף חברה דומה לא הגיעה לזה' : `${b.p}% מהחברות הדומות הגיעו לזה`;
+}
 function brTxt(m) {
   const b = m.br; if (!b) return '';
   const who = `אצל חברות בגודל דומה (הכנסות ${BR_SIZE[b.si]}) שצמחו בעבר ${BR_PAST[b.gi]} בשנה`;
-  const hit = b.p == null ? `הצמיחה שהמחיר מניח נמוכה מ־5% בשנה, ורוב החברות הדומות הגיעו אליה` : b.p === 0 ? `אף אחת לא הגיעה ל־${b.above ? '30%' : pct(m.c5, 0)} בשנה` : b.above ? `רק ${b.p}% הגיעו ל־30% בשנה ומעלה` : `${b.p}% הגיעו לצמיחה של ${pct(m.c5, 0)} בשנה ומעלה`;
+  const hit = b.p == null ? `הצמיחה שהמחיר מניח, ${pct(m.c5, 1)}, ${m.c5 <= b.med ? 'נמוכה מהחציון' : 'מעל החציון'}` : b.p === 0 ? `אף אחת לא הגיעה ל־${b.above ? '30%' : pct(m.c5, 0)} בשנה` : b.above ? `רק ${b.p}% הגיעו ל־30% בשנה ומעלה` : `${b.p}% הגיעו לצמיחה של ${pct(m.c5, 0)} בשנה ומעלה`;
   return `${who}, החציון בהכנסות ב־5 השנים הבאות היה ${pct(b.med, 1)} בשנה, ${/^\d/.test(hit) ? 'ו־' : 'ו'}${hit}. המאגר כולל רק חברות ששרדו, ולכן הסיכוי האמיתי נמוך יותר${b.si === 0 ? ', במיוחד בחברות קטנות' : ''}.`;
 }
 function implTxt(v, d) {
   const m = v && v.impl; if (!m) return '';
-  let t = `המחיר מניח שהתזרים יצמח ${m.over ? 'ביותר מ־100%' : `ב־${pct(m.g, 0)}`} בשנה בהתחלה, ויאט עד ${T.termG}% בשנה העשירית${m.over ? '' : `, כלומר כ־${pct(m.c5, 0)} בשנה בממוצע ב־5 השנים הקרובות`}${has(m.past) ? `. בשנים האחרונות ההכנסות צמחו ב־${pct(m.past, 0)} בשנה` : ''}.`;
+  let t = `המחיר מניח שהתזרים יצמח ${m.over ? 'ביותר מ־100%' : `ב־${pct(m.g, 0)}`} בשנה בהתחלה, ויאט עד ${T.termG}% בשנה העשירית${m.over ? '' : `, כלומר כ־${pct(m.c5, 0)} בשנה בממוצע ב־5 השנים הקרובות`}${m.under ? ' (או ירידה חדה יותר: זה הגבול של החישוב)' : ''}${has(m.past) ? `. ב־3 השנים האחרונות ${m.pastRev ? 'ההכנסות' : 'הרווח למניה'} ${m.past < 0 ? `ירד ב־${pct(-m.past, 0)}` : `צמח ב־${pct(m.past, 0)}`} בשנה` : ''}.`;
   if (m.br && !m.over) t += ` ${brTxt(m)}`;
   else t += ` אצל חברה טיפוסית בשוק המחיר מניח כ־${pct(MKT_IMPL.g, 0)}, מול כ־${pct(MKT_IMPL.past, 0)} בעבר.`;
-  if (pos(m.pe) && pos(v.mult) && m.pe > v.mult * 1.5) t += ` המחיר שווה פי ${Math.round(m.pe)} מהרווח הצפוי לשנה הבאה, והכללים נותנים עד פי ${Math.round(v.mult * 10) / 10}.`;
+  if (pos(m.pe) && pos(v.mult) && m.pe > v.mult * 1.5) t += ` המחיר שווה פי ${Math.round(m.pe)} מהרווח הצפוי לשנה הבאה, והכללים נותנים פי ${Math.round(v.mult * 10) / 10}.`;
   return t;
 }
 function valuation(d, x, type, q, risk, sc) {
@@ -1534,18 +1604,20 @@ function valuation(d, x, type, q, risk, sc) {
   const fd = emerging(d) ? 1 - T.country / 100 : 1;
   // בנק או חברת ביטוח: שווי לפי ההון העצמי והתשואה עליו
   if (o.method === 'bank') {
+    o.implWhy = 'method';
     if (!pos(d.bvps) || !has(d.roe)) { o.steps.push('חסרים ההון העצמי למניה או התשואה על ההון, ולכן אין שווי'); return finish(o, d, risk); }
     // הצמיחה נשארת לפחות נקודה מתחת לתשואה הנדרשת, אחרת המכפיל מתהפך
     // בתרחיש הרע תשואה שלילית מחמירה ולא משתפרת, והצמיחה לא יורדת מאפס
     const roe = (d.roe >= 0 ? d.roe * scK : d.roe * (2 - scK)) / 100, g = Math.max(0, Math.min(0.04, roe * 0.5, o.h - 0.01));
     const pb = clamp((roe - g) / (o.h - g), 0.3, 3) * fd;
-    o.fair = d.bvps * pb; o.target = o.fair * Math.pow(1 + o.h, o.yrs); o.mult = r1(pb * 100) / 100;
+    o.fair = d.bvps * pb; o.target = o.fair * Math.pow(1 + o.h, o.yrs); o.mult = Math.round(pb * 100) / 100;
     o.steps.push(`בבנק ובחברת ביטוח מכפיל רווח לא מתאים, כי ההון העצמי הוא חומר הגלם של העסק. השווי הוא ההון העצמי למניה (${money(d.bvps)}) כפול מכפיל הון`);
     o.steps.push(`מכפיל ההון: (תשואה על ההון ${pct(roe)} פחות צמיחה ${pct(g)}) חלקי (תשואה נדרשת ${pct(o.h)} פחות צמיחה) = ${o.mult}${fd < 1 ? `, אחרי הנחה של ${T.country}% לחברה משוק מתפתח` : ''}`);
     return finish(o, d, risk);
   }
   // קרן נדל״ן: שווי לפי התזרים מהנכסים (רווח ועוד פחת)
   if (o.method === 'reit') {
+    o.implWhy = 'method';
     if (!pos(d.ffoPS)) { o.steps.push('חסר התזרים מהנכסים למניה, ולכן אין שווי'); return finish(o, d, risk); }
     const g = clamp(epsGrowth(d, x) ?? 0.03, -0.05, 0.08), ffo = d.ffoPS * Math.pow(1 + g, o.yrs) * scK;
     o.mult = r1(T.reitMult * fd); o.eps = ffo; o.epsSrc = `תזרים מהנכסים למניה, ${money(d.ffoPS)} היום, עם צמיחה של ${pct(g)} בשנה`;
@@ -1560,7 +1632,9 @@ function valuation(d, x, type, q, risk, sc) {
     const pm = mp.parts.filter(p => pos(p.m)).map(p => p.m);
     let mult = sc === 'bear' && pm.length > 1 ? Math.min(...pm) : sc === 'bull' && pm.length > 1 ? Math.max(...pm) : mp.m;
     if (sc && pm.length > 1) mult = clamp(mult, Math.max(4, mp.base * mp.fd * 0.5), Math.min(60, mp.base * T.capX));
-    if (mp.cap != null && mult > mp.cap) mult = mp.cap;
+    const capS = sc === 'bear' && pm.length > 1 ? mp.capLo : sc === 'bull' && pm.length > 1 ? mp.capHi : mp.cap;
+    // מעגלים כלפי מטה, כדי שהעיגול לא יעלה את השווי מעל התקרה
+    if (capS != null && mult > capS - 0.05) mult = Math.floor(capS * 10) / 10;
     o.mult = r1(mult);
     if (mp.parts.length > 1) o.steps.push(`המכפיל משלב ${mp.parts.length} חישובים, במשקלות ${mp.parts.map(p => `${p.w}% ${p.wl}`).join(', ')}`);
     for (const p of mp.parts) o.steps.push(`${p.l}: ${r1(p.m)} (${p.why})`);
@@ -1573,17 +1647,17 @@ function valuation(d, x, type, q, risk, sc) {
   if (eps == null && ni != null && pos(x.shares)) { eps = ni / (x.shares * Math.pow(1 + (d.dilution || 0) / 100, o.yrs)); epsSrc = `רווח נקי חלקי מספר המניות${d.dilution ? `, כולל ${d.dilution > 0 ? 'גידול' : 'ירידה'} של ${Math.abs(d.dilution)}% בשנה במספר המניות` : ''}`; }
   if (pos(eps) && type !== 'startup') {
     // תחזית שרחוקה מאוד מהצמיחה בעבר מקבלת משקל קטן יותר
-    if (has(d.histG) && pos(d.niTTM) && pos(ni) && o.yrs > 0.5) {
+    if (has(d.histG) && (pos(d.niTTM) || gaapLow) && pos(ni) && o.yrs > 0.5) {
       let baseY = TTMY || (HIST && HIST.length ? HIST[HIST.length - 1].y : fyL(0) - 1);
       // בסיס יציב: לא פחות מהחציון של שלוש השנים האחרונות, כדי ששנה עם הוצאה חד־פעמית (למשל רכישה) לא תיראה כבסיס
-      const hn = (HIST || []).slice(-3).map(h => h.ni).filter(pos); let niB = Math.max(d.niTTM, hn.length ? median(hn) : 0);
+      const hn = (HIST || []).slice(-3).map(h => h.ni).filter(pos); let niB = Math.max(pos(d.niTTM) ? d.niTTM : 0, hn.length ? median(hn) : 0);
       // רווח בדוחות שנמוך מאוד מהתחזית לשנה הנוכחית (למשל אחרי רכישה): הצמיחה נמדדת מהתחזית לשנה הנוכחית, באותו בסיס כמו התחזיות קדימה
       let moved = false;
       if (gaapLow && pos(NB.ref) && NB.b > niB) { niB = NB.b; baseY = NB.cur ? fyL(0) : fyL(1); moved = !NB.cur; o.steps.push(`הרווח בדוחות ב־12 החודשים האחרונים (${mil(d.niTTM)}) נמוך מאוד מהתחזית ${NB.cur ? 'לשנה הנוכחית' : 'לשנה הבאה'} (${mil(NB.ref)}), כנראה בגלל הוצאה חד־פעמית. לכן הצמיחה בתחזית נמדדת מהתחזית הזו`); }
       // כשהבסיס הוא התחזית לשנה הבאה, הצמיחה נמדדת מסוף אותה שנה ולא מהיום
       const span = moved ? Math.max(1, fyL(year) - baseY) : Math.max(o.yrs, fyL(year) - baseY);
       // הצמיחה בעבר: הגבוהה מבין צמיחת הרווח לצמיחת ההכנסות, כי הוצאה חד־פעמית מורידה את הרווח אבל לא את ההכנסות
-      const hr = (HIST || []).filter(h => pos(h.rev)).slice(-4), gRev = hr.length >= 3 ? Math.pow(hr[hr.length - 1].rev / hr[0].rev, 1 / (hr.length - 1)) - 1 : null;
+      const hr = (HIST || []).filter(h => pos(h.rev)).slice(-4), gRev = hr.length >= 3 && hr[hr.length - 1].y > hr[0].y ? Math.pow(hr[hr.length - 1].rev / hr[0].rev, 1 / (hr[hr.length - 1].y - hr[0].y)) - 1 : null;
       const gF = Math.pow(ni / niB, 1 / span) - 1, gH = Math.max(d.histG / 100, has(gRev) ? gRev : -1), gap = T.relGap / 100;
       if (gF > gH + gap) { const gU = gF - 0.5 * (gF - gH - gap); eps *= Math.max(0.5, Math.pow((1 + gU) / (1 + gF), span)); o.relCut = true;
         o.steps.push(`התחזית מניחה צמיחה של ${pct(gF)} בשנה, הרבה מעל ${pct(gH)} בשנים שעברו. לכן היא נלקחה רק בחלקה: ${pct(gU)} בשנה`); epsSrc += ', מותאם לצמיחה בעבר'; }
@@ -1592,7 +1666,7 @@ function valuation(d, x, type, q, risk, sc) {
     // ולכן מנכים רק את מה שמעבר ל־5% מהרווח. כשהתחזית כבר הותאמה לרווח שבדוחות, התגמול כבר בפנים ולא מנכים שוב
     const adjB = BASISK !== 'same' && ((year != null && has(x.e[year])) || typeof BASISK !== 'number');
     if (pos(d.sbcTTM) && adjB) {
-      const s = d.sbcTTM * 0.79, niRef = Math.max(pos(d.niTTM) ? d.niTTM + s : 0, pos(nf0) ? nf0 : 0, gaapLow && pos(NB.ref) ? NB.ref : 0, !pos(d.niTTM) && pos(x.f[1]) ? x.f[1] : 0);
+      const s = d.sbcTTM * 0.79, niRef = Math.max(pos(d.niTTM) ? d.niTTM + s : 0, pos(nf0) ? nf0 : 0, gaapLow && pos(NB.ref) ? NB.ref : 0, !pos(d.niTTM) && x.first != null && pos(x.f[x.first]) ? x.f[x.first] : 0);
       const k = niRef > 0 ? clamp(s / niRef - 0.05, 0, 0.2) : 0;
       if (k >= 0.005) { eps *= 1 - k; epsSrc += `, פחות ${pct(k)} תגמול במניות`; o.steps.push(`תגמול במניות (${mil(d.sbcTTM)} בשנה, אחרי מס) הוא ${pct(s / niRef)} מהרווח. מה שמעבר ל־5% נוכה מהרווח הצפוי: ${pct(k)}`); }
     }
@@ -1607,7 +1681,8 @@ function valuation(d, x, type, q, risk, sc) {
     o.hz = Math.max(0.25, Math.round((o.yrs - 1) * 100) / 100);
     o.steps.push(`המכפיל מתמחר רווח של שנה קדימה, ולכן רווח שנת היעד כפול המכפיל הוא המחיר בתחילת שנת היעד, בעוד ${o.hz} שנים`);
   }
-  if (!sc) { o.dcf = dcfVal(d, x, o.h, cy.cut, null); o.impl = impliedG(d, x, o); }
+  if (!sc) { o.dcf = dcfVal(d, x, o.h, cy.cut, null); o.impl = impliedG(d, x, o);
+    if (!o.impl) { const f0 = has(d.fcfTTM) ? d.fcfTTM - (pos(d.sbcTTM) ? d.sbcTTM : 0) : null; o.implWhy = !(f0 > 0) ? 'nofcf' : pos(x.shares) && pos(d.price) && d.price <= excessCash(d) / x.shares ? 'cash' : 'rate'; } }
   return finish(o, d, risk);
 }
 function finish(o, d, risk) {
@@ -1642,13 +1717,13 @@ const CHECKS = [
       if (AUTO.on && AUTO.pyAvail && p >= AUTO.pyAvail && p < T.pyPass && p >= 4) return { v: `${p}, כל השנים שיש בנתונים`, s: 'pass' };
       return { v: String(p), s: p >= T.pyPass ? 'pass' : p >= T.pyBorder ? 'border' : 'fail' }; } },
   { id: 'lev', name: 'חוב', types: 'vg', must: 1, why: 'חוב גבוה מול הרווח מגדיל את הסיכון לפשיטת רגל או להנפקה בתנאים גרועים.', thr: () => `חוב פחות מזומן עד פי ${T.levPass} מהרווח השנתי. עד פי ${T.levBorder} גבולי`,
-    run: c => { const d = c.d; if (d.method === 'bank') return SKIP('בבנק החוב הוא חומר הגלם, ונמדדים ההון והתשואה עליו'); if (d.method === 'reit') return SKIP('בקרן נדל״ן החוב נמדד מול שווי הנכסים, ואין עדיין סף שנבדק'); if (!has(d.debt) || !has(d.cash)) return NA; const net = d.debt - d.cash; if (net <= 0) return { v: 'יותר מזומן מחוב', s: 'pass' }; if (c.type === 'growth' && !pos(d.niTTM)) return SKIP('נבדק לפי המזומן עד הרווח'); if (!pos(d.niTTM)) return { v: 'חוב בלי רווח', s: 'fail' }; const r = net / d.niTTM; return { v: `פי ${r.toFixed(1)}`, s: r <= T.levPass ? 'pass' : r <= T.levBorder ? 'border' : 'fail' }; } },
+    run: c => { const d = c.d; if (d.method === 'bank') return SKIP('בבנק החוב הוא חומר הגלם, ונמדדים ההון והתשואה עליו'); if (d.method === 'reit') return SKIP('בקרן נדל״ן החוב נמדד מול שווי הנכסים, ואין עדיין סף שנבדק'); if (!has(d.debt) || !has(d.cash)) return NA; const net = d.debt - d.cash; if (net <= 0) return { v: 'יותר מזומן מחוב', s: 'pass' }; if (!has(d.niTTM)) return NA; if (c.type === 'growth' && !pos(d.niTTM)) return SKIP('נבדק לפי המזומן עד הרווח'); if (!pos(d.niTTM)) return { v: 'חוב בלי רווח', s: 'fail' }; const r = net / d.niTTM; return { v: `פי ${r.toFixed(1)}`, s: r <= T.levPass ? 'pass' : r <= T.levBorder ? 'border' : 'fail' }; } },
   { id: 'growth', name: 'צמיחה בהכנסות', types: 'g', must: 1, why: 'הערכת השווי של חברת צמיחה נשענת על כך שהצמיחה תימשך.', thr: () => `${T.growthPass}% ומעלה. מ־${T.growthClass}% גבולי`,
     run: c => c.x.g == null ? NA : { v: c.x.g + '%', s: c.x.g >= T.growthPass ? 'pass' : c.x.g >= T.growthClass ? 'border' : 'fail' } },
   { id: 'first', name: 'מתי החברה תרוויח', types: 'g', red: 1, why: 'ככל שהרווח הראשון רחוק יותר, התחזית פחות אמינה.', thr: () => `תוך ${T.fpPass} שנים. שנה נוספת גבולי`,
     run: c => { const f = c.x.first; if (f == null) return c.x.f.slice(1).some(has) ? { v: 'אין רווח בתחזית', s: 'fail' } : NA; return { v: f === 0 ? 'כבר רווחית' : String(fyL(f)), s: f <= T.fpPass ? 'pass' : f <= T.fpPass + 1 ? 'border' : 'fail' }; } },
   { id: 'runway', name: 'מזומן עד הרווח', types: 'gs', must: 1, why: 'חברה שנגמר לה הכסף לפני שהיא מרוויחה נאלצת להנפיק מניות במחיר נמוך.', thr: () => `מזומן פי ${T.runPass} מסך ההפסדים הצפויים עד הרווח. פי 1 גבולי`,
-    run: c => { if (!has(c.d.cash)) return NA; if (c.x.need <= 0) return c.x.first == null && !c.x.needKnown ? NA : { v: 'אין הפסדים צפויים', s: 'pass' }; const r = c.d.cash / c.x.need; return { v: `${mil(c.d.cash)} מול ${mil(c.x.need)}`, s: c.x.first == null ? 'fail' : r >= T.runPass ? 'pass' : r >= 1 ? 'border' : 'fail' }; } },
+    run: c => { if (!has(c.d.cash)) return NA; if (c.x.need <= 0) return !c.x.needKnown ? NA : { v: 'אין הפסדים צפויים', s: 'pass' }; const r = c.d.cash / c.x.need; return { v: `${mil(c.d.cash)} מול ${mil(c.x.need)}`, s: c.x.first == null ? 'fail' : r >= T.runPass ? 'pass' : r >= 1 ? 'border' : 'fail' }; } },
   { id: 'narrow', name: 'ההפסדים מצטמצמים', types: 'g', red: 1, why: 'הפסד שלא קטן משנה לשנה מראה שהעסק עוד לא מצא דרך להרוויח.', thr: () => 'כל שנה הפסד קטן יותר, עד רווח',
     run: c => { const s = c.x.f; if (!has(s[0])) return has(c.d.niTTM) && c.d.niTTM >= 0 ? SKIP('לא מפסידה') : NA; if (s[0] >= 0) return SKIP('לא מפסידה'); let ok = true, n = 0; for (let i = 1; i <= 5 && has(s[i]); i++) { n++; if (s[i] <= s[i - 1]) { ok = false; break; } if (s[i] > 0) break; } return n ? { v: ok ? 'מצטמצמים' : 'לא מצטמצמים', s: ok ? 'pass' : 'fail' } : NA; } },
   { id: 'margin', name: 'שולי רווח צפויים', types: 'g', info: 1, why: 'שוליים נמוכים מאוד לעומת הסקטור מעידים שהתחזית אולי אופטימית.', thr: () => 'להשוות למתחרים',
@@ -1656,7 +1731,7 @@ const CHECKS = [
   { id: 'sprofit', name: 'רווח בתחזית', types: 's', must: 1, why: 'בלי רווח צפוי אין על מה לבסס הערכת שווי.', thr: () => 'יש שנה רווחית בתחזית ל־5 שנים',
     run: c => c.x.last != null ? { v: String(fyL(c.x.first || c.x.last)), s: 'pass' } : c.x.f.slice(1).some(has) ? { v: 'אין', s: 'fail' } : NA },
   { id: 'floor', name: 'כמה מהמחיר מגובה במזומן', types: 's', when: c => c.d.biotech === 'yes', why: 'בביוטק, אם הניסוי נכשל, המזומן הוא מה שנשאר. ככל שהפער קטן, הסיכון קטן.', thr: () => `המחיר גבוה ממזומן נטו למניה בעד ${T.floorPass}%. מעל ${T.floorBorder}% נכשל`,
-    run: c => { const d = c.d; if (!pos(d.price) || !has(d.cash) || !has(d.debt) || !pos(c.x.shares)) return NA; const nc = (d.cash - d.debt) / c.x.shares, v = (d.price - nc) / d.price * 100; return { v: v.toFixed(0) + '%', s: v <= T.floorPass ? 'pass' : v < T.floorBorder ? 'border' : 'fail' }; } },
+    run: c => { const d = c.d; if (!pos(d.price) || !has(d.cash) || !has(d.debt) || !pos(c.x.shares)) return NA; const nc = (d.cash - d.debt) / c.x.shares, v = (d.price - nc) / d.price * 100; return { v: v.toFixed(0) + '%', s: v <= T.floorPass ? 'pass' : v <= T.floorBorder ? 'border' : 'fail' }; } },
   { id: 'fcfq', name: 'תזרים חופשי מול רווח', types: 'vg', heavy: 1, why: 'רווח שלא הופך לכסף בקופה יכול להעיד על רווח מנופח, או על השקעות כבדות שימשיכו.', thr: () => '80% מהרווח ומעלה, לאורך השנים. מ־50% גבולי',
     run: c => c.d.method !== 'pe' ? SKIP(c.d.method === 'reit' ? 'בקרן נדל״ן הפחת מקטין את הרווח, ולכן ההשוואה לא מתאימה' : 'לא רלוונטי לבנק') : !has(c.d.fcfConv) ? NA : { v: c.d.fcfConv + '%', s: c.d.fcfConv >= 80 ? 'pass' : c.d.fcfConv >= 50 ? 'border' : 'fail' } },
   { id: 'ocfq', name: 'רווח שמגובה בתזרים מפעילות', types: 'vg', why: 'רווח שלא מגיע לקופה כמזומן, למשל כי הוא תקוע בלקוחות שעוד לא שילמו או במלאי, נוטה להתברר כרווח מנופח. בבדיקה לאחור לא נמצא לזה קשר לתשואה, ולכן המשקל שלו בציון רגיל.', thr: () => 'תזרים מפעילות של 100% מהרווח ומעלה, בשלוש השנים האחרונות. מ־80% גבולי',
@@ -1748,7 +1823,8 @@ function analyze(d, q, S) {
   // בדיקת סבירות: שווי הוגן רחוק מאוד מהמחיר הוא כמעט תמיד נתון חריג, לא הערכת שווי
   const fp = pos(val.fair) && pos(res.d && res.d.price) ? val.fair / res.d.price : null;
   // מחיר גבוה מאוד מהשווי כשהנתונים תקינים (יש צמיחה שהמחיר מניח, והרווח בדוחות לא נמוך מהתחזית): זו מניה יקרה לפי הכללים, לא תקלה
-  const pricey = fp != null && fp < 0.2 && val.impl && !val.impl.over && !val.gaapLow;
+  // גם כשהרווח בדוחות נמוך זמנית, אם השווי חושב מהתחזיות והתזרים חיובי, זו מניה יקרה לפי הכללים ולא בעיה בנתונים
+  const pricey = fp != null && fp < 0.2 && val.impl && !val.impl.over && (!val.gaapLow || (val.dcf && !val.dcf.neg));
   if (pricey) {
     if (!String(res.lead).includes('המחיר מניח')) res.lead += ` השווי לפי הכללים, ${money(val.fair)}, רחוק מאוד מהמחיר. ${implTxt(val, res.d)}`;
     why.push('המחיר גבוה מאוד מהשווי לפי הכללים, כי הוא מניח צמיחה שהכללים לא מקבלים');
@@ -1819,7 +1895,7 @@ function toCheck(r) {
 }
 // מספרים ומילים באנגלית בתוך טקסט עברי: כל קטע כזה מבודד בכיוון משמאל לימין, והטקסט סביבו נשאר מימין לשמאל.
 // אות עברית שצמודה במקף למספר או למילה (כ-478, ב-13%, ו-iPad) מקבלת מקף עברי, כדי שהמקף לא ייקרא כסימן מינוס.
-const NUM_RE = /[A-Za-z][\w&.'’\/+-]*(?:[ \u00A0]+[$₪€]?[\w&.'’\/+$%-]*[A-Za-z0-9%])*|[$₪€]?[-−+]?\d[\d,]*(?:\.\d+)?%?/g;
+const NUM_RE = /[A-Za-z][\w&.'’\/+-]*(?:[ \u00A0]+[$₪€]?[\w&.'’\/+$%-]*[A-Za-z0-9%])*|[-−+]?[$₪€]?[-−+]?\d[\d,]*(?:\.\d+)?%?/g;
 function B(s) {
   s = String(s ?? '—').replace(/([\u05D0-\u05EA])[-–](?=\S)/g, '$1\u05BE');
   let out = '', i = 0;
@@ -1888,9 +1964,9 @@ function chartsHTML(res) {
     { l: 'תרחיש טוב', v: sv.bull, c: cmp(sv.bull) }
   ], x => money(x));
   // צמיחה: מה המחיר מניח, מול העבר של החברה ומול חברות דומות
-  const m = v.impl, groC = m && !m.over ? hbars([
+  const m = v.impl, groC = m && !m.over && m.c5 >= 0 ? hbars([
     { l: 'המחיר מניח, 5 שנים', v: m.c5 * 100, c: m.br ? (m.c5 <= m.br.med ? 'ok' : m.br.p != null && m.br.p < 20 ? 'bad' : 'mid') : 'mid' },
-    { l: 'ההכנסות בעבר', v: has(m.past) ? m.past * 100 : null, c: 'alt' },
+    { l: m.pastRev ? 'ההכנסות ב־3 השנים האחרונות' : 'הרווח למניה ב־3 השנים האחרונות', v: has(m.past) && m.past >= 0 ? m.past * 100 : null, c: 'alt' },
     { l: 'חציון חברות דומות', v: m.br ? m.br.med * 100 : null, c: 'alt' }
   ], x => x.toFixed(1) + '%') : '';
   const tr = trendData(d), svg = colsSVG(tr);
@@ -1910,7 +1986,7 @@ function chartsHTML(res) {
   const qLine = qc.tot ? `<p class="small" style="margin-top:8px">${qText(qc)} הפירוט בטבלת הבדיקות המלאה.</p>` : '';
   return `<div class="charts">
     <div class="chart"><h3>מחיר מול טווח השווי</h3>${priceC}<p class="cap">התרחיש הרע הוא מרווח הביטחון: מחיר מתחתיו עדיין מניב את התשואה הנדרשת גם אם התחזיות יתבדו.</p></div>
-    ${groC ? `<div class="chart"><h3>צמיחה בשנה: מה המחיר מניח</h3>${groC}<p class="cap">${m.br ? `${m.br.p == null ? 'רוב החברות הדומות הגיעו' : m.br.p === 0 ? 'אף חברה דומה לא הגיעה' : `${m.br.above ? 'רק ' : ''}${m.br.p}% מהחברות הדומות הגיעו`} לצמיחה כזו בהכנסות. המאגר כולל רק חברות ששרדו.` : 'אין מספיק נתונים להשוואה לחברות דומות.'}</p></div>` : ''}
+    ${groC ? `<div class="chart"><h3>צמיחה בשנה: מה המחיר מניח</h3>${groC}<p class="cap">${m.br ? `${brShort(m)}, בהכנסות. המאגר כולל רק חברות ששרדו.` : 'אין מספיק נתונים להשוואה לחברות דומות.'}</p></div>` : ''}
     ${svg ? `<div class="chart cols"><h3>הכנסות ורווח לאורך השנים</h3><div class="legend"><span><i style="background:var(--blue)"></i>הכנסות</span><span><i style="background:var(--pass)"></i>רווח נקי</span><span><i style="background:var(--fail)"></i>הפסד</span></div>${svg}<p class="cap">בדולרים. עמודות בהירות עם כוכבית הן תחזית אנליסטים.</p></div>` : ''}
     <div class="chart"><h3>מצב הבדיקות</h3><div class="stbar" role="img" aria-label="${cnt.pass} עברו, ${cnt.border} גבוליות, ${cnt.fail} נכשלו, ${cnt.na} לא נבדקו">${seg('pass', 'var(--pass)')}${seg('border', 'var(--border)')}${seg('fail', 'var(--fail)')}${seg('na', 'color-mix(in srgb,var(--mute) 35%,transparent)')}</div>
       <div class="legend" style="margin-top:8px"><span><i style="background:var(--pass)"></i>עברו ${cnt.pass}</span><span><i style="background:var(--border)"></i>גבולי ${cnt.border}</span><span><i style="background:var(--fail)"></i>נכשלו ${cnt.fail}</span><span><i style="background:color-mix(in srgb,var(--mute) 35%,transparent)"></i>לא נבדק ${cnt.na}</span></div>
@@ -1984,13 +2060,13 @@ function render(res) {
   const calc = [
     v.year != null ? `שנת היעד: שנת הכספים שמסתיימת ב${MONTHS[FISC.m - 1]} ${fyEnd(fyL(v.year), FISC.m).getFullYear()}, בעוד ${v.yrs} שנים (${esc(v.yearWhy)})` : 'לא נמצאה שנה רווחית בתחזית',
     v.eps != null ? `רווח צפוי למניה ב־${fyL(v.year)}: <b>${money(v.eps)}</b> (${esc(v.epsSrc)})` : null,
-    ...v.steps.map(esc),
+    ...v.steps.map(B),
     v.mult != null ? `${v.method === 'bank' ? 'מכפיל הון' : 'מכפיל סופי'}: <b>${v.mult}</b>` : 'חסר מכפיל ענף',
-    v.target != null ? `מחיר יעד ${v.hz != null ? 'לתחילת' : 'לסוף'} ${fyL(v.year)}: רווח למניה כפול מכפיל = <b>${money(v.target)}</b>, תשואה כוללת ${pct(v.ret)}` : null,
+    v.target != null ? `מחיר יעד ${v.hz != null ? 'לתחילת' : 'לסוף'} ${fyL(v.year)}: ${v.method === 'bank' ? 'השווי היום עם התשואה הנדרשת עד שנת היעד' : v.method === 'reit' ? 'תזרים מהנכסים למניה כפול מכפיל' : 'רווח למניה כפול מכפיל'} = <b>${money(v.target)}</b>, תשואה כוללת ${pct(v.ret)}` : null,
     v.annual != null ? `תשואה שנתית בריבית דריבית, אם המחיר יגיע למחיר היעד: <b>${pct(v.annual)}</b>. בבדיקה לאחור זה לא ניבא תשואה, ולכן זה רק לפרטים` : null,
     v.h != null ? `תשואה נדרשת לרמת סיכון ${res.risk}: <b>${pct(v.h)}</b> לשנה, תשואת אג״ח ארה״ב ל־10 שנים (${v.rf}%, ${esc(v.rfSrc)}) ועוד ${v.erp}%` : null,
     v.fair != null ? `שווי הוגן היום: <b>${money(v.fair)}</b>. זה המחיר הגבוה ביותר שבו המניה עדיין מניבה את התשואה הנדרשת` : null,
-    v.scen ? `תרחישים: רע ${money(v.scen.bear)} (תחזיות נמוכות ב־${T.haircut}% והמכפיל הנמוך מבין החישובים), רגיל ${money(v.scen.base)}, טוב ${money(v.scen.bull)} (תחזיות גבוהות ב־${T.bull}% והמכפיל הגבוה)` : null,
+    v.scen ? `תרחישים: רע ${money(v.scen.bear)} (${v.method === 'bank' ? `תשואה על ההון נמוכה ב־${T.haircut}%` : v.method === 'reit' ? `תזרים מהנכסים נמוך ב־${T.haircut}%` : `תחזיות נמוכות ב־${T.haircut}% והמכפיל הנמוך מבין החישובים`}), רגיל ${money(v.scen.base)}, טוב ${money(v.scen.bull)} (${v.method === 'bank' ? `תשואה על ההון גבוהה ב־${T.bull}%` : v.method === 'reit' ? `תזרים מהנכסים גבוה ב־${T.bull}%` : `תחזיות גבוהות ב־${T.bull}% והמכפיל הגבוה`})` : null,
     v.dcf && !v.dcf.neg ? `שווי לפי תזרים מזומנים: <b>${money(v.dcf.v)}</b>. תזרים חופשי ${mil(v.dcf.f0 + v.dcf.sbc)}${v.dcf.sbc ? ` פחות תגמול במניות ${mil(v.dcf.sbc)}` : ''}, צומח לפי תחזית הרווח ואז דועך ל־${T.termG}% בשנה, מהוון ב־${pct(v.dcf.r)}${emerging(d) ? ` (כולל ${T.ctryPrem}% לחברה משוק מתפתח)` : ''}. ${pct(v.dcf.pvShare, 0)} מהשווי מעשר השנים הקרובות` : null
   ].filter(Boolean);
   const row = r => `<tr><td>${esc(r.name)}<div class="ex">${esc(r.why || '')}${r.must ? ' · חובה' : r.red ? ' · כישלון הוא סימן אזהרה' : r.heavy ? ' · משקל גבוה בציון' : r.warn ? ' · לתשומת לב בלבד, לא משפיע על הציון' : r.ctx ? ' · הקשר בלבד, לא משפיע על המסקנה' : ''}</div></td><td>${N(r.v)}</td><td>${B(r.thr || '')}</td><td class="st s-${r.s}">${r.bonus && r.s === 'na' ? 'זכות' : ST[r.s]}</td></tr>`;
@@ -2010,13 +2086,13 @@ function render(res) {
       <div><h2>${esc(title)}</h2><div class="tick">${d.ticker ? esc(d.ticker) + ' · ' : ''}${TYPES[res.type]} · סיכון ${res.risk} · מחיר ${N(money(d.price))}</div></div>
       <div class="verdict ${res.verdict.c}">${esc(res.verdict.v)}</div>
     </div>
-    <p class="lead">${esc(res.lead)}</p>
+    <p class="lead">${B(res.lead)}</p>
     <p class="disc-top">${esc(DISC)}</p>
     ${AUTO.on && AUTO.fx ? `<p class="disc-top fx-note">${B(AUTO.fx)}</p>` : ''}
     ${res.why.length ? `<ul class="why small" style="margin-top:6px">${res.why.map(w => `<li>${B(w)}</li>`).join('')}</ul>` : ''}
     <div class="kpis">
-      ${im && !im.over ? `<div class="kpi"><span>צמיחה שהמחיר מניח</span><b class="${im.br ? (im.c5 <= im.br.med ? 's-pass' : im.br.p != null && im.br.p < 20 ? 's-fail' : '') : ''}">${N(pct(im.c5, 0))}</b><span>${im.br ? `בשנה ב־5 שנים. ${im.br.p == null ? 'רוב החברות הדומות הגיעו לזה' : im.br.p === 0 ? 'אף חברה דומה לא הגיעה לזה' : `${im.br.above ? 'רק ' : ''}${im.br.p}% מהחברות הדומות הגיעו לזה`}` : 'בשנה ב־5 שנים'}</span></div>`
-        : `<div class="kpi"><span>המחיר מול טווח השווי</span><b class="${posCls(d.price, fr)}">${N(posTxt(d.price, fr))}</b><span>${im && im.over ? 'המחיר מניח צמיחה של יותר מ־100% בשנה' : 'אין תזרים חופשי חיובי לחישוב הצמיחה'}</span></div>`}
+      ${im && !im.over ? `<div class="kpi"><span>צמיחה שהמחיר מניח</span><b class="${im.br ? (im.c5 <= im.br.med ? 's-pass' : im.br.p != null && im.br.p < 20 ? 's-fail' : '') : ''}">${N((im.under ? 'פחות מ־' : '') + pct(im.c5, 0))}</b><span>בשנה ב־5 שנים${im.br ? `. ${brShort(im)}` : ''}</span></div>`
+        : `<div class="kpi"><span>המחיר מול טווח השווי</span><b class="${posCls(d.price, fr)}">${N(posTxt(d.price, fr))}</b><span>${im && im.over ? 'המחיר מניח צמיחה של יותר מ־100% בשנה' : IMPL_WHY[v.implWhy] || IMPL_WHY.nofcf}</span></div>`}
       <div class="kpi"><span>טווח השווי, מרע לטוב</span><b class="rng">${N(rangeTxt(fr))}</b><span>${has(v.fair) ? `רגיל ${N(money(v.fair))}, ` : ''}מחיר ${N(money(d.price))}</span></div>
       <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div><span>מתוך 100. המסקנה לא נקבעת לפי הציון</span></div>
     </div>
@@ -2027,7 +2103,7 @@ function render(res) {
     ${chartsHTML(res)}
     <details class="more" open><summary>מה המספרים אומרים</summary><div class="in"><div class="plan">
       <div><b>טווח השווי</b>${N(rangeTxt(fr))}. הקצה הנמוך הוא התרחיש הרע: תחזיות נמוכות ב־${T.haircut}% והמכפיל הנמוך מבין החישובים. הוא משמש כמרווח הביטחון, ולכן אין מחיר קנייה נפרד</div>
-      ${im && !im.over ? `<div><b>צמיחה שהמחיר מניח</b>${N(esc(implTxt(v, d)))}</div>` : ''}
+      ${im && !im.over ? `<div><b>צמיחה שהמחיר מניח</b>${N(implTxt(v, d))}</div>` : ''}
       <div><b>רמת סיכון</b>${res.risk}, ולכן התשואה הנדרשת היא ${N(pct(v.h, 0))} לשנה</div>
       <div><b>עדכון</b>המספרים משתנים בכל דוח רבעוני, ולכן כדאי לנתח שוב אחרי כל דוח</div>
       <div><b>מה לבדוק בעצמכם</b>נתונים שסומנו כהערכה, ושאלות שנענו בביטחון נמוך או לא נענו</div>
@@ -2065,6 +2141,8 @@ function fairRange(v) {
   return { lo: Math.min(...a), hi: Math.max(...a) };
 }
 // איפה המחיר ביחס לטווח
+// למה אין צמיחה שהמחיר מניח
+const IMPL_WHY = { method: 'בבנק ובקרן נדל״ן השווי לא נמדד לפי תזרים חופשי, ולכן אין חישוב צמיחה', nofcf: 'אין תזרים חופשי חיובי אחרי תגמול במניות לחישוב הצמיחה', cash: 'המחיר נמוך מהמזומן העודף למניה, ולכן אין חישוב צמיחה', rate: 'אי אפשר לחשב את הצמיחה עם התשואה הנדרשת הזו' };
 const posTxt = (p, r) => !r || !pos(p) ? '—' : p < r.lo ? 'מתחת לטווח' : p > r.hi ? 'מעל הטווח' : 'בתוך הטווח';
 const posCls = (p, r) => !r || !pos(p) ? '' : p < r.lo ? 's-pass' : p > r.hi ? 's-fail' : '';
 const rangeTxt = r => !r ? '—' : Math.abs(r.hi - r.lo) < 0.5 ? money(r.hi) : `${money(r.lo)} עד ${money(r.hi)}`;
@@ -2113,13 +2191,13 @@ function demoNote(text) { $('demoNote').hidden = !text; $('demoTxt').textContent
 function loadDemo(k) {
   const x = DEMOS[k];
   setData(x.d, true); $('ticker').value = ''; setQual(x.q, true); $('typeSel').value = 'auto';
-  AUTO.on = false; HIST = DEMO_HIST[k] || null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; clearSources(); $('goMsg').textContent = ''; $('goMsg').className = 'msg';
+  AUTO.on = false; HIST = DEMO_HIST[k] || null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); relabelFiscal(); clearSources(); $('goMsg').textContent = ''; $('goMsg').className = 'msg';
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   syncSectSel();
   demoNote(`מוצגת חברה מומצאת: ${x.d.name.replace('הדגמה: ', '')}. אפשר לשנות כל מספר בעריכה ולראות איך התוצאה משתנה.`);
   run();
 }
-$('clearBtn').addEventListener('click', () => { setData({}, true); setQual({}, true); $('ticker').value = ''; $('q').value = ''; $('typeSel').value = 'auto'; AUTO.on = false; HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est'); $('goMsg').textContent = ''; $('goMsg').className = 'msg'; syncSectSel(); demoNote(''); run(); $('q').focus(); });
+$('clearBtn').addEventListener('click', () => { setData({}, true); setQual({}, true); $('ticker').value = ''; $('q').value = ''; $('typeSel').value = 'auto'; AUTO.on = false; HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); relabelFiscal(); clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est'); $('goMsg').textContent = ''; $('goMsg').className = 'msg'; syncSectSel(); demoNote(''); run(); $('q').focus(); });
 try { const s = JSON.parse(store.get('sa4.set') || 'null'); if (s) { for (const k of Object.keys(DEF)) if (typeof s[k] === 'number' && $('t-' + k)) $('t-' + k).value = s[k]; } } catch (e) {}
 $('setReset').addEventListener('click', () => { for (const k of Object.keys(DEF)) if ($('t-' + k)) $('t-' + k).value = DEF[k]; run(); });
 document.addEventListener('input', e => { const t = e.target; t.classList && t.classList.remove('fetched'); if (!t.closest('main') || ['pasteBox', 'ticker', 'q', 'apiKey'].includes(t.id) || t.dataset.si != null || t.type === 'file') return; if (t.id === 'f-sectorMult') syncSectSel(); run(); });
@@ -2136,7 +2214,7 @@ $('tplFill').addEventListener('click', () => { $('pasteBox').value = template();
 $('tplCopy').addEventListener('click', () => copy(template(), $('pasteMsg')));
 function loadParsed(p, msgEl, where) {
   const n = setData(p.data, true); setQual(p.qual, true); syncSectSel(); demoNote('');
-  AUTO.on = false; HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
+  AUTO.on = false; HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); relabelFiscal(); clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   say(msgEl, n ? `נטענו ${n} שדות${where}. אפשר לראות ולתקן אותם בלשונית ההקלדה.` : 'לא זוהה אף שדה. בדקו שהמפתחות כתובים כמו בתבנית.', n > 0);
   run();
 }
@@ -2503,7 +2581,8 @@ const IND_RULES = [
   [/communications equipment|telephone & telegraph apparatus/, 'Communication Equipment'], [/electronic components|printed circuit/, 'Electronic Components'],
   [/national commercial banks/, 'Banks - Diversified'], [/state commercial banks|savings institution|banks/, 'Banks - Regional'],
   [/life insurance/, 'Insurance - Life'], [/fire, marine|casualty|property & casualty|property and casualty/, 'Insurance - Property & Casualty'], [/insurance agents|insurance brokers/, 'Insurance Brokers'], [/insurance/, 'Insurance - Diversified'],
-  [/real estate investment trust|\breit/, 'REIT - Diversified'], [/security brokers|investment advice|capital markets/, 'Capital Markets'], [/personal credit|business credit|credit services|finance services/, 'Credit Services'],
+  [/real estate investment trust|\breit/, 'REIT - Diversified'], [/real estate agents|real estate managers|real estate services/, 'Real Estate Services'], [/subdividers|real estate development|land subdivid/, 'Real Estate - Development'], [/mortgage bankers|mortgage finance|loan correspondents/, 'Mortgage Finance'],
+  [/construction machinery|construction, mining & materials handling|farm machinery|mining machinery/, 'Farm & Heavy Construction Machinery'], [/security brokers|investment advice|capital markets/, 'Capital Markets'], [/personal credit|business credit|credit services|finance services/, 'Credit Services'],
   [/pharmaceutical preparations/, 'Drug Manufacturers - General'], [/biological products|in vitro|biotech/, 'Biotechnology'],
   [/surgical|medical instruments|electromedical|orthopedic|medical devices/, 'Medical Devices'], [/hospital & medical service plans|health plans/, 'Healthcare Plans'],
   [/crude petroleum|oil & gas e&p/, 'Oil & Gas E&P'], [/petroleum refining/, 'Oil & Gas Integrated'], [/oil & gas field services|oil and gas field/, 'Oil & Gas Equipment & Services'],
@@ -2643,7 +2722,7 @@ function applyData(data, opts) {
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
   for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-  AUTO.on = true; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; SANITY = opts.sanity || []; relabelFiscal();
+  AUTO.on = true; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; SANITY = opts.sanity || []; relabelFiscal();
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   return n;
 }
@@ -2845,7 +2924,7 @@ function deepFacts() {
   const st = x => ({ pass: 'pass', border: 'borderline', fail: 'fail', na: 'no data' })[x] || x;
   return {
     name: d.name, ticker: d.ticker, price: d.price, verdict: r.verdict && r.verdict.v, score: r.score, companyType: r.type, risk: r.risk,
-    fairValueToday: v.fair != null ? Math.round(v.fair * 100) / 100 : null, expectedAnnualReturnPct: v.annual != null ? Math.round(v.annual * 1000) / 10 : null, priceImpliedGrowthPct: v.impl ? Math.round(v.impl.g * 1000) / 10 : null, priceImplied5yGrowthPct: v.impl ? Math.round(v.impl.c5 * 1000) / 10 : null, similarCompanies5yMedianRevenueGrowthPct: v.impl && v.impl.br ? Math.round(v.impl.br.med * 1000) / 10 : null, shareOfSimilarCompaniesThatReachedItPct: v.impl && v.impl.br ? v.impl.br.p : null, valueRangeBearToBull: v.scen ? [v.scen.bear, v.scen.bull].map(z => z != null ? Math.round(z * 100) / 100 : null) : null,
+    fairValueToday: v.fair != null ? Math.round(v.fair * 100) / 100 : null, expectedAnnualReturnPct: v.annual != null ? Math.round(v.annual * 1000) / 10 : null, priceImpliedGrowthPct: v.impl ? Math.round(v.impl.g * 1000) / 10 : null, priceImplied5yGrowthPct: v.impl ? Math.round(v.impl.c5 * 1000) / 10 : null, similarCompanies5yMedianRevenueGrowthPct: v.impl && v.impl.br ? Math.round(v.impl.br.med * 1000) / 10 : null, shareOfSimilarCompaniesThatReachedItPct: v.impl && v.impl.br ? v.impl.br.p : null, reachedThresholdPct: v.impl && v.impl.br && v.impl.br.p != null ? (v.impl.br.above ? 30 : Math.round(v.impl.c5 * 1000) / 10) : null, valueRangeBearToBull: v.scen ? [v.scen.bear, v.scen.bull].map(z => z != null ? Math.round(z * 100) / 100 : null) : null,
     requiredAnnualReturnPct: v.h != null ? Math.round(v.h * 1000) / 10 : null, sectorPE: d.sectorMult, netProfitNextYearMillionUSD: d.ni1, netProfitLast12MonthsMillionUSD: d.niTTM, revenueLast12MonthsMillionUSD: d.revTTM,
     checks: r.rows.concat(r.qrows).filter(x => !x.info && x.s !== 'skip').map(x => ({ check: x.name, value: x.v, status: st(x.s) })).slice(0, 40)
   };
@@ -3021,9 +3100,12 @@ function autoAnswers(f, d, code) {
   }
   // דיבידנד מול רווח
   const eps0 = has(niA) && pos(d.shares) ? niA / d.shares : null;
-  const payout = pos(f.payout) ? f.payout : pos(f.divPS) && pos(eps0) ? f.divPS / eps0 : null;
+  // בקרן נדל״ן הדיבידנד מושווה לתזרים מהנכסים, כי הפחת מקטין את הרווח הנקי בלי לצאת מהקופה
+  const reitP = d.method === 'reit' && pos(f.divPS) && pos(d.ffoPS) ? f.divPS / d.ffoPS : null;
+  const payout = reitP != null ? reitP : pos(f.payout) ? f.payout : pos(f.divPS) && pos(eps0) ? f.divPS / eps0 : null;
   if (f.divPS === 0) put('noDivTrap', 'yes', 'החברה לא מחלקת דיבידנד');
-  else if (payout != null) put('noDivTrap', payout <= 1 ? 'yes' : 'no', `הדיבידנד הוא ${pc(payout)} מהרווח`);
+  else if (payout != null) put('noDivTrap', payout <= 1 ? 'yes' : 'no', `הדיבידנד הוא ${pc(payout)} ${reitP != null ? 'מהתזרים מהנכסים (רווח ועוד פחת)' : 'מהרווח'}`);
+  else if (pos(f.divPS) && has(niA) && niA <= 0) put('noDivTrap', 'no', 'החברה מחלקת דיבידנד בזמן הפסד');
   // יתרון תחרותי: שולי רווח גבוהים וחברה גדולה
   const margin = pos(rev0) && has(niA) ? niA / rev0 : null;
   if (margin != null) {
@@ -3109,10 +3191,13 @@ async function goProv(q) {
       fxNote = cv.note; fxMsg = ' הסכומים הומרו לדולר מהמטבע שבו החברה מדווחת, והפירוט מופיע בראש התוצאה.';
     }
     const isUS = !data._cur || data._cur === 'USD';
-    const pyAvail = data._pyAvail; delete data._pyAvail; delete data._ordSh; delete data._cur;
+    let pyAvail = data._pyAvail; delete data._pyAvail; delete data._ordSh; delete data._cur;
+    const fcfNi = has(data._fcfNi) ? data._fcfNi : null; delete data._fcfNi;
     { const fd = fyDate(data._fyEndDate); if (!data._fyM && fd) setFiscal(fd.m); }
     const analyst = data._analyst; delete data._analyst;
-    const revF = data._revF || null, niF = data._niF || null; delete data._niF; const ttmY = data._ttmEnd ? effY(data._ttmEnd, null) : null; delete data._revF;
+    const revF = data._revF || null, niF = data._niF || null; delete data._niF; delete data._revF;
+    // הרבעונים האחרונים נחשבים לשנה שלמה רק כשהם נגמרים בסוף שנת הכספים. רבעון שני או שלישי לא סוגר שנה
+    const td0 = fyDate(data._ttmEnd), ttmY = td0 && Math.abs(Date.parse(data._ttmEnd) - fyEnd(td0.L, FISC.m).getTime()) <= 35 * DAY ? td0.L : null;
     const secAV = prov === 'av' && data._secAV, avMiss = data._avMiss || [], fromFmp = data._fromFmp; delete data._secAV; delete data._avMiss; delete data._fromFmp; delete data._ttmEnd; const basisK = data._basisK ?? null; delete data._basisK;
     const hist = data._hist, rawSec = data._sector, rawInd = data._industry, ests = data._est || [], ttm = data._ttm, facts = data._facts; delete data._facts; delete data._hist; delete data._sector; delete data._industry; delete data._est; delete data._ttm;
     const scode = secCode(rawSec, rawInd, secAV);
@@ -3126,7 +3211,7 @@ async function goProv(q) {
     busyMsg(`משלים היסטוריה של ${m.s}…`);
     const ed = isUS ? ed0 : null;
     if (my !== RUN) return;
-    if (ed) mergeEdgar(data, ed);
+    if (ed) { data._pyAvail = pyAvail; data._histLastY = Array.isArray(hist) && hist.length ? hist[hist.length - 1].y : null; mergeEdgar(data, ed); pyAvail = data._pyAvail; delete data._pyAvail; delete data._histLastY; }
     const fl = isUS ? await filingsFor(m.s).catch(e => { if (e && e.name === 'AbortError') throw e; return null; }) : null;
     if (my !== RUN) return;
     if (fl) mergeFilings(data, fl);
@@ -3137,7 +3222,7 @@ async function goProv(q) {
     if (my !== RUN) return;
     if (rfR) data.rf = rfR.v;
     clearSources();
-    const n = applyData(data, { ticker: m.s, hist, analyst, revF, niF, ttmY, pyAvail, fx: fxNote, rfSrc: rfR && rfR.src, secM: im ? im.secM : secM, basisK });
+    const n = applyData(data, { ticker: m.s, hist, analyst, revF, niF, ttmY, pyAvail, fcfNi, fx: fxNote, rfSrc: rfR && rfR.src, secM: im ? im.secM : secM, basisK });
     extraSources(xinfo, rfR, ir && im ? indTxt(ir, im) : null);
     if (fxNote) addSource({ label: 'המרת מטבע', shown: fxNote });
     if (analyst) addSource({ label: 'המלצות אנליסטים', shown: anSummary(analyst) });
@@ -3197,7 +3282,7 @@ function stopRun() {
 function clearResult() {
   setData({}, true); setQual({}, true); $('ticker').value = '';
   AUTO.on = false; AUTO.fx = null; AUTO.rfSrc = null; AUTO.pyAvail = null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {};
-  HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; SANITY = [];
+  HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); SANITY = [];
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   clearSources(); run();
@@ -3326,7 +3411,8 @@ run();
     const r = S.lastRes, t = S.current;
     if (!r || !r.type || !t || !S.ready) return;
     const rt = normT(r.d && r.d.ticker);
-    if (rt && rt !== t) return;
+    // דוח בלי טיקר (הדגמה או נתונים ידניים) לא מקבל את הסרגל של המניה הקודמת
+    if (rt !== t) return;
     const e = S.items[t];
     const box = document.createElement('div');
     box.className = 'sap-bar';
@@ -3423,8 +3509,12 @@ run();
     const a = b.dataset.sap, t = normT(b.dataset.t);
     if (a === 'watch' && T_RE.test(t)) {
       const e = S.items[t]; if (!e) return;
-      e.watch = !e.watch; await persist(e); decorate(); drawPanel(); drawQuick();
-      msg(b, e.watch ? 'נוספה לרשימת המעקב.' : 'הוסרה מרשימת המעקב.', true);
+      e.watch = !e.watch; await persist(e);
+      // מציירים מחדש ואז כותבים את ההודעה בסרגל החדש, כי הכפתור הישן כבר לא בדף
+      const where = b.closest('#sapPanel') ? '#sapPanel' : b.closest('#sapQuick') ? '#sapQuick' : '.sap-bar';
+      decorate(); drawPanel(); drawQuick();
+      const nb = document.querySelector(`${where} [data-sap="watch"][data-t="${t}"]`) || document.querySelector(`${where} [data-sap]`);
+      if (nb) msg(nb, e.watch ? 'נוספה לרשימת המעקב.' : 'הוסרה מרשימת המעקב.', true);
     } else if (a === 'again' && T_RE.test(t)) analyzeTicker(t);
     else if (a === 'hist') { S.open = S.open === t ? null : t; drawPanel(); }
     else if (a === 'link' && T_RE.test(t)) copy(linkBase() + '?t=' + encodeURIComponent(t), b);

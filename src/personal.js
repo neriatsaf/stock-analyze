@@ -116,7 +116,8 @@
     const r = S.lastRes, t = S.current;
     if (!r || !r.type || !t || !S.ready) return;
     const rt = normT(r.d && r.d.ticker);
-    if (rt && rt !== t) return;
+    // דוח בלי טיקר (הדגמה או נתונים ידניים) לא מקבל את הסרגל של המניה הקודמת
+    if (rt !== t) return;
     const e = S.items[t];
     const box = document.createElement('div');
     box.className = 'sap-bar';
@@ -213,8 +214,12 @@
     const a = b.dataset.sap, t = normT(b.dataset.t);
     if (a === 'watch' && T_RE.test(t)) {
       const e = S.items[t]; if (!e) return;
-      e.watch = !e.watch; await persist(e); decorate(); drawPanel(); drawQuick();
-      msg(b, e.watch ? 'נוספה לרשימת המעקב.' : 'הוסרה מרשימת המעקב.', true);
+      e.watch = !e.watch; await persist(e);
+      // מציירים מחדש ואז כותבים את ההודעה בסרגל החדש, כי הכפתור הישן כבר לא בדף
+      const where = b.closest('#sapPanel') ? '#sapPanel' : b.closest('#sapQuick') ? '#sapQuick' : '.sap-bar';
+      decorate(); drawPanel(); drawQuick();
+      const nb = document.querySelector(`${where} [data-sap="watch"][data-t="${t}"]`) || document.querySelector(`${where} [data-sap]`);
+      if (nb) msg(nb, e.watch ? 'נוספה לרשימת המעקב.' : 'הוסרה מרשימת המעקב.', true);
     } else if (a === 'again' && T_RE.test(t)) analyzeTicker(t);
     else if (a === 'hist') { S.open = S.open === t ? null : t; drawPanel(); }
     else if (a === 'link' && T_RE.test(t)) copy(linkBase() + '?t=' + encodeURIComponent(t), b);
