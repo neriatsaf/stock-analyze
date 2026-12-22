@@ -101,13 +101,13 @@ async function run(f, q, edgar, filings) {
   const ex = await run(co({ price: 60 }));
   ok(ex.rows.some(r => /^תשואה צפויה מול הנדרש.*הקשר בלבד/.test(r)) && ex.verdict === a.verdict, 'an expensive price is context, not the verdict', [ex.verdict, a.verdict, ex.lead]);
   // גרסה 0.8.3: מדידות מהדוחות השנתיים
-  const flOk = { v: 3, t: 'TEST', years: { 2025: { filed: '2025-02-20', riskSim: 0.997, exec: 1 }, 2026: { filed: '2026-02-20', riskSim: 0.996, exec: 2 } } };
+  const flOk = { v: 3, t: 'TEST', years: { 2025: { filed: '2025-02-20', riskSim: 0.997, riskLen: 50000, exec: 1 }, 2026: { filed: '2026-02-20', riskSim: 0.996, exec: 2 } } };
   const f1 = await run(co(), 'TEST', null, flOk);
   ok(f1.rows.some(r => /^שינוי בגורמי הסיכון בדוח השנתי.*שינוי של 0\.4%.*עובר/.test(r)) && !f1.rows.some(r => /^שינויים במנהלים הבכירים/.test(r)), 'risk-factor change read from filings; executive changes no longer shown (0.8.7)', f1.rows.filter(r => /^(שינוי בגורמי|שינויים במנהלים)/.test(r)).map(r => r.slice(0, 160)));
-  const flBad = { v: 3, t: 'TEST', years: { 2025: { filed: '2025-02-20', riskSim: 0.99, exec: 2 }, 2026: { filed: '2026-02-20', riskSim: 0.97, exec: 7 } } };
+  const flBad = { v: 3, t: 'TEST', years: { 2025: { filed: '2025-02-20', riskSim: 0.99, riskLen: 50000, exec: 2 }, 2026: { filed: '2026-02-20', riskSim: 0.97, exec: 7 } } };
   const f2 = await run(co(), 'TEST', null, flBad);
   ok(f2.rows.some(r => /^שינוי בגורמי הסיכון בדוח השנתי.*שינוי של 3%.*נכשל/.test(r)) && f2.verdict !== 'עומדת בכללים', 'big risk-factor change fails', [f2.verdict, f2.rows.filter(r => /^(שינוי בגורמי|שינויים במנהלים)/.test(r)).map(r => r.slice(0, 160))]);
-  const f3 = await run(co(), 'TEST', null, { v: 3, t: 'TEST', years: { 2025: { filed: '2025-02-20', riskSim: 0.997, exec: 1 }, 2026: { filed: '2026-02-20', riskSim: 0.996, exec: 9 } } });
+  const f3 = await run(co(), 'TEST', null, { v: 3, t: 'TEST', years: { 2025: { filed: '2025-02-20', riskSim: 0.997, riskLen: 50000, exec: 1 }, 2026: { filed: '2026-02-20', riskSim: 0.996, exec: 9 } } });
   ok(f3.verdict === f1.verdict, 'executive changes alone do not change the verdict', [f3.verdict, f1.verdict]);
   // גרסה 0.8.4: שנה עם הוצאה חד־פעמית לא מוחקת את התחזית, ושווי רחוק מאוד מהמחיר מסומן כבעיה בנתונים
   const one = await run(co({ oneOff: true, sbc: 900 }));
@@ -117,9 +117,19 @@ async function run(f, q, edgar, filings) {
   const far = await run(co({ price: 4000 }));
   ok(/רחוק מאוד מהמחיר/.test(far.lead) && far.verdict === 'דורשת בדיקה', 'fair value far below price is flagged as a data problem', [far.verdict, far.lead]);
   // גרסה 0.8.5: פיצולי מניות, שנים במכפיל ההיסטורי, רווח בדוחות שנמוך מהתחזית, תזמון שנת היעד וצמיחה שהמחיר מניח
-  const yrsS = yrs.map(y => Number(y.end.slice(0, 4)) <= 2021 ? { ...y, eps: y.eps * 4 } : y);
+  // פיצול 4 ל־1 ב־2022: עד 2021 הרווח למניה כפי שהוגש גבוה פי 4. בדוח של 2022 שנת 2021 מופיעה מתוקנת (epsR), וכך מזהים את הפיצול
+  const yrsS = yrs.map(y => { const yr = Number(y.end.slice(0, 4)); return yr <= 2021 ? { ...y, eps: y.eps * 4, epsR: yr === 2021 ? y.eps : y.eps * 4 } : { ...y, epsR: y.eps }; });
   const egS = await run(co({ noRatios: true }), 'TEST', { ...ed, years: yrsS });
   ok(egS.fv('histG') === eg.fv('histG') && parseFloat(eg.fv('histG')) > 0, 'earnings per share before a split are adjusted', [egS.fv('histG'), eg.fv('histG')]);
+  // מיזוג: מספר המניות קפץ פי 1.5, אבל בדוח הבא השנה הקודמת לא תוקנה (shR שווה למקורי). זה לא פיצול, והדילול נשאר
+  const yrsM = yrs.map(y => { const yr = Number(y.end.slice(0, 4)); const sh = yr >= 2023 ? 1500e6 : 1000e6; return { ...y, sh, shR: yr < 2025 ? sh : undefined, eps: y.ni / (sh / 1e6) }; });
+  const egM = await run(co({ noRatios: true }), 'TEST', { ...ed, years: yrsM });
+
+  // פיצול אמיתי 3 ל־2 עם מספר מניות מתוקן: אין דילול
+  const yrsP = yrs.map(y => { const yr = Number(y.end.slice(0, 4)); const sh = yr >= 2023 ? 1500e6 : 1000e6; return { ...y, sh, shR: yr === 2022 ? 1500e6 : yr < 2025 ? sh : undefined, eps: y.ni / (sh / 1e6) }; });
+  const egP = await run(co({ noRatios: true }), 'TEST', { ...ed, years: yrsP });
+  ok(egP.fv('histG') === eg.fv('histG'), 'a split confirmed by the restated prior year is adjusted', [egP.fv('histG'), eg.fv('histG')]);
+  ok(parseFloat(egM.fv('histG')) < parseFloat(egP.fv('histG')) - 3, 'a merger is not read as a split (the drop in earnings per share stays)', [egM.fv('histG'), egP.fv('histG')]);
   const egF = await run(co({ noRatios: true }), 'TEST', { ...ed, float: [2011, 2012, 2013, 2014].map(y => ({ d: `${y}-06-30`, v: 2000 })).concat(ed.float) });
   ok(egF.fv('histRel') === eg.fv('histRel'), 'public float older than the reports is not paired with a later year', [egF.fv('histRel'), eg.fv('histRel')]);
   const egD = await run(co({ noRatios: true }), 'TEST', ed);

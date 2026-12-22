@@ -610,26 +610,38 @@ async function filingsFor(t) {
 function mergeFilings(o, fl) {
   const ys = Object.keys(fl.years || {}).map(Number).filter(y => y > 2000).sort((a, b) => a - b);
   // גורמי הסיכון: הדוח השנתי האחרון מול הקודם לו
-  const rY = ys.filter(y => has(fl.years[y].riskSim)).pop();
+  // רק כשהדוח של השנה הקודמת נקרא: אחרי דוח שלא נקרא, ההשוואה היא מול דוח ישן יותר
+  const rY = ys.filter(y => has(fl.years[y].riskSim) && fl.years[y - 1] && fl.years[y - 1].riskLen > 2000).pop();
   if (rY != null && !has(o.riskChg)) { o.riskChg = Math.round((1 - fl.years[rY].riskSim) * 1000) / 10; noteEst(o, 'riskChg', `לפי הדוח השנתי שהוגש ב־${rY} מול הדוח הקודם, מהמאגר של רשות ניירות הערך`); }
 }
 // פיצולי מניות: כל דוח שנתי שומר את המספרים כפי שהוגשו, ולכן שנים שלפני פיצול מופיעות ברווח למניה של לפני הפיצול.
-// מזהים פיצול לפי קפיצה במספר המניות שמתאימה ליחס עגול, ומתאימים את השנים שלפניו. קפיצה אחרת (טעות בדיווח או מיזוג) מבטלת את השנים שלפניה
-const SPLIT_R = [1.5, 2, 3, 4, 5, 7, 8, 10, 15, 20, 25, 40, 50];
-const shOfY = y => pos(y.ni) && pos(y.eps) && y.eps >= 0.1 ? y.ni / y.eps : pos(y.sh) ? (y.sh > 1e7 ? y.sh / 1e6 : y.sh / 1e3) : null;
+// היחס נלקח מהחברה עצמה: בדוח של השנה הבאה מספר המניות של השנה הקודמת מתוקן לפיצול, אבל לא למיזוג או להנפקה (shR מול shF).
+// כך מיזוג לא נספר כפיצול, ודיבידנד על מניות בכורה לא יוצר פיצול מדומה. בלי מספר מתוקן: אם מספר המניות לא קפץ אין פיצול,
+// ואם קפץ לא מנחשים, והשנים שלפני הקפיצה לא נכנסות
+const shOfY = y => {
+  const imp = pos(y.ni) && pos(y.eps) && y.eps >= 0.1 ? y.ni / y.eps : null;
+  if (pos(y.sh)) { const m = y.sh / 1e6, k = y.sh / 1e3; return imp ? (Math.abs(Math.log(k / imp)) < Math.abs(Math.log(m / imp)) ? k : m) : m; }
+  return imp;
+};
 function splitAdjust(ys) {
-  const out = ys.map(y => ({ ...y, shA: shOfY(y), epsA: has(y.eps) ? y.eps : null }));
-  let f = 1, bad = false;
-  for (let i = out.length - 1; i >= 1; i--) {
-    const a = shOfY(ys[i]), b = shOfY(ys[i - 1]);
-    if (!bad && pos(a) && pos(b)) {
-      const r = a / b;
-      // יחס עגול: פיצול (3 ל־2 בסובלנות צרה). יחס אחר: לפי הרווח למניה, שזז הפוך למספר המניות בפיצול ונשאר במקום במיזוג. בלי רווח למניה להכריע, או בקפיצה של פי 60 (טעות סדר גודל), השנים שלפניה לא נכנסות
-      if (r > 1.4 || r < 0.7) { let R = null; for (const n of SPLIT_R) { const tol = n === 1.5 ? 0.04 : 0.1; if (Math.abs(r / n - 1) < tol) R = n; else if (Math.abs(r * n - 1) < tol) R = 1 / n; } const e1 = ys[i].eps, e0 = ys[i - 1].eps, pr = pos(e1) && pos(e0) ? e1 / e0 * r : null; if (R == null && pr != null && pr > 0.6 && pr < 1.35 && r < 60 && r > 1 / 60) R = r; if (R != null) f *= R; else if (pr == null || r > 60 || r < 1 / 60) bad = true; }
+  const out = ys.map(y => ({ ...y, shA: null, epsA: null }));
+  const n = ys.length; if (!n) return out;
+  const s0 = y => pos(y.shF) ? y.shF : pos(y.sh) ? y.sh : null, e0 = y => has(y.epsF) ? y.epsF : has(y.eps) ? y.eps : null;
+  const L = ys[n - 1], lvl = shOfY({ ...L, sh: s0(L), eps: e0(L) }), sL = s0(L);
+  let F = 1, bad = false;
+  for (let i = n - 1; i >= 0; i--) {
+    const y = ys[i], o = out[i];
+    if (i < n - 1 && !bad) {
+      let k = null;
+      if (pos(y.shR) && pos(s0(y))) k = y.shR / s0(y);
+      else if (has(y.epsR) && has(e0(y)) && Math.abs(y.epsR) >= 0.05 && Math.abs(e0(y)) >= 0.05 && Math.sign(y.epsR) === Math.sign(e0(y))) k = e0(y) / y.epsR;
+      if (k != null && k > 1e-4 && k < 1e4) { if (Math.abs(k - 1) < 0.03) k = 1; F *= k; }
+      else { const a = s0(ys[i + 1]), b = s0(y), r = pos(a) && pos(b) ? a / b : null; if (r != null && (r > 1.4 || r < 0.7)) bad = true; }
     }
-    const y = out[i - 1];
-    if (bad) { y.shA = null; y.epsA = null; y._bad = true; }
-    else if (f !== 1) { if (pos(y.shA)) y.shA *= f; if (has(y.epsA)) y.epsA /= f; }
+    if (bad) { o._bad = true; continue; }
+    const sv = s0(y);
+    o.shA = pos(sv) && pos(sL) && pos(lvl) ? sv * F / sL * lvl : null;
+    o.epsA = has(e0(y)) ? e0(y) / F : null;
   }
   return out;
 }
@@ -1219,11 +1231,11 @@ const CHECKS = [
     run: c => { const d = c.d; if (!pos(d.price) || !has(d.cash) || !has(d.debt) || !pos(c.x.shares)) return NA; const nc = (d.cash - d.debt) / c.x.shares, v = (d.price - nc) / d.price * 100; return { v: v.toFixed(0) + '%', s: v <= T.floorPass ? 'pass' : v < T.floorBorder ? 'border' : 'fail' }; } },
   { id: 'fcfq', name: 'תזרים חופשי מול רווח', types: 'vg', heavy: 1, why: 'רווח שלא הופך לכסף בקופה יכול להעיד על רווח מנופח, או על השקעות כבדות שימשיכו.', thr: () => '80% מהרווח ומעלה, לאורך השנים. מ־50% גבולי',
     run: c => c.d.method === 'bank' ? SKIP('לא רלוונטי לבנק') : !has(c.d.fcfConv) ? NA : { v: c.d.fcfConv + '%', s: c.d.fcfConv >= 80 ? 'pass' : c.d.fcfConv >= 50 ? 'border' : 'fail' } },
-  { id: 'ocfq', name: 'רווח שמגובה בתזרים מפעילות', types: 'vg', heavy: 1, why: 'רווח שלא מגיע לקופה כמזומן, למשל כי הוא תקוע בלקוחות שעוד לא שילמו או במלאי, נוטה להתברר כרווח מנופח. בבדיקה לאחור, אחרי התיקונים, זה הבחין ב־5 מתוך 9 שנים, ולכן זה חלש יותר משאר הבדיקות.', thr: () => 'תזרים מפעילות של 100% מהרווח ומעלה, בשלוש השנים האחרונות. מ־80% גבולי',
+  { id: 'ocfq', name: 'רווח שמגובה בתזרים מפעילות', types: 'vg', heavy: 1, why: 'רווח שלא מגיע לקופה כמזומן, למשל כי הוא תקוע בלקוחות שעוד לא שילמו או במלאי, נוטה להתברר כרווח מנופח. בבדיקה לאחור לא נמצא לזה קשר לתשואה.', thr: () => 'תזרים מפעילות של 100% מהרווח ומעלה, בשלוש השנים האחרונות. מ־80% גבולי',
     run: c => c.d.method === 'bank' ? SKIP('לא רלוונטי לבנק') : !has(c.d.ocfConv) ? NA : { v: c.d.ocfConv + '%', s: c.d.ocfConv >= 100 ? 'pass' : c.d.ocfConv >= 80 ? 'border' : 'fail' } },
-  { id: 'shares', name: 'רכישה עצמית או הנפקה', types: 'vg', why: 'חברה שמקטינה את מספר המניות מגדילה את החלק של כל משקיע, וחברה שמנפיקה מניות מקטינה אותו. בבדיקה לאחור, אחרי תיקון לפיצולי מניות, זה הבחין ב־8 מתוך 9 שנים.', thr: () => 'מספר המניות לא גדל. עד 2% בשנה גבולי',
+  { id: 'shares', name: 'רכישה עצמית או הנפקה', types: 'vg', why: 'חברה שמקטינה את מספר המניות מגדילה את החלק של כל משקיע, וחברה שמנפיקה מניות מקטינה אותו. בבדיקה לאחור לא נמצא לזה קשר לתשואה בשנה הבאה, ולאורך חמש שנים הקשר היה חלש.', thr: () => 'מספר המניות לא גדל. עד 2% בשנה גבולי',
     run: c => !has(c.d.dilution) ? NA : { v: c.d.dilution === 0 ? 'לא השתנה' : c.d.dilution < 0 ? `קטן ב־${-c.d.dilution}% בשנה` : `גדל ב־${c.d.dilution}% בשנה`, s: c.d.dilution <= 0 ? 'pass' : c.d.dilution <= 2 ? 'border' : 'fail' } },
-  { id: 'riskchg', name: 'שינוי בגורמי הסיכון בדוח השנתי', types: 'vg', why: 'חברה שמשנה הרבה את פרק גורמי הסיכון בדוח השנתי מדווחת לרוב על סיכון חדש או מחריף. בבדיקה לאחור, מניות שהשינוי אצלן עבר את הסף פיגרו ב־6 מתוך 9 שנים, ובדירוג לפי גודל השינוי ב־8 מתוך 9. רק לחברות אמריקאיות.', thr: () => 'שינוי של עד 0.6% בניסוח ובנושאים עובר. עד 1.2% גבולי',
+  { id: 'riskchg', name: 'שינוי בגורמי הסיכון בדוח השנתי', types: 'vg', why: 'חברה שמשנה הרבה את פרק גורמי הסיכון בדוח השנתי מדווחת לרוב על סיכון חדש או מחריף. בבדיקה לאחור, מניות שהשינוי אצלן עבר את הסף פיגרו ב־7 מתוך 10 שנים, אבל ההבדל לא מובהק. רק לחברות אמריקאיות.', thr: () => 'שינוי של עד 0.6% בניסוח ובנושאים עובר. עד 1.2% גבולי',
     run: c => !has(c.d.riskChg) ? NA : { v: `שינוי של ${c.d.riskChg}%`, s: c.d.riskChg <= 0.6 ? 'pass' : c.d.riskChg <= 1.2 ? 'border' : 'fail' } },
   { id: 'roic', name: 'תשואה על ההון המושקע', types: 'vg', why: 'חברה שמרוויחה הרבה על כל דולר שהיא משקיעה, שנה אחרי שנה, מחזיקה כנראה יתרון תחרותי אמיתי.', thr: () => '15% ומעלה, חציון השנים. מ־8% גבולי',
     run: c => c.d.method === 'bank' ? SKIP('נמדד לפי ההון העצמי') : c.d.method === 'reit' ? SKIP('בקרן נדל״ן השווי נמדד לפי התזרים מהנכסים') : !has(c.d.roic) ? NA : { v: c.d.roic + '%', s: c.d.roic >= 15 ? 'pass' : c.d.roic >= 8 ? 'border' : 'fail' } },
