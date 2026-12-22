@@ -588,7 +588,7 @@ function toUsd(o, fx, ticker, hint) {
     if (Math.abs(k - 1) > 0.03) { for (const i of [1, 2, 3, 4, 5]) if (has(o['ni' + i])) o['ni' + i] *= k; if (o._niF) for (const y of Object.keys(o._niF)) o._niF[y] *= k; if (o._basisArgs) o._basisArgs.ests = o._basisArgs.ests.map(e => ({ ...e, ni: has(e.ni) ? e.ni * k : e.ni })); }
   }
   delete o._niPerSh;
-  for (const k of ['revTTM', 'niTTM', 'revPeak', 'niPeak', 'cash', 'debt', 'fcfTTM', 'sbcTTM', '_eq', '_dna']) o[k] = x(o[k]);
+  for (const k of ['revTTM', 'niTTM', 'revPeak', 'niPeak', 'cash', 'debt', 'fcfTTM', 'sbcTTM', '_eq', '_dna', '_fcfNi']) o[k] = x(o[k]);
   if (niC === 'bad') { for (const i of [1, 2, 3, 4, 5]) delete o['ni' + i]; delete o.niRest; delete o._niF; dropped.push('תחזיות הרווח'); }
   else if (niC === 'rep') { for (const i of [1, 2, 3, 4, 5]) o['ni' + i] = x(o['ni' + i]); o.niRest = x(o.niRest); if (o._niF) for (const y of Object.keys(o._niF)) o._niF[y] = x(o._niF[y]); }
   if (rvC === 'bad') { delete o.rev2; delete o._revF; delete o.revGrowth3y; dropped.push('תחזיות ההכנסות'); }

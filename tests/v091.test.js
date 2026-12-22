@@ -58,6 +58,8 @@ setTimeout(() => {
   ok(tw > 30000, 'USD profit forecasts are not shrunk by a local-currency revenue forecast', tw);
   const z = E(`(() => { const o = { name: 'BEU', _cur: 'EUR', price: 20, marketCap: 2000, _ordSh: 100, revTTM: 500, niTTM: 50, ni1: 0, ni2: 100, ni3: 150 }; toUsd(o, { rate: 1.15, date: '2026-12-22', src: 'test' }, 'BEU', 1); return [o.ni1, o.ni2]; })()`);
   ok(z[0] === 0 && z[1] > 0, 'a break-even forecast does not delete the other forecasts', z);
+  const fn = E(`(() => { const o = { name: 'T', _cur: 'TWD', price: 180, marketCap: 933480, _ordSh: 25930, revTTM: 3000000, niTTM: 1200000, _fcfNi: 1200000, fcfTTM: 900000 }; toUsd(o, { rate: 0.031, date: '2026-12-22', src: 'test' }, 'TSM'); return o._fcfNi / o.fcfTTM; })()`);
+  ok(Math.abs(fn - 1200 / 900) < 0.01, 'the profit of the cash-flow year is converted with the cash flow', fn);
   // הדגמה אחרי חברה עם שנת כספים אחרת חוזרת לדצמבר
   ok(E(`(() => { setFiscal(1); loadDemo('DEMO-V'); return FISC.m; })()`) === 12, 'a demo resets the fiscal calendar');
   console.log(`v091 tests: ${pass} passed, ${fail} failed`);
