@@ -989,8 +989,9 @@ function multParts(d, x, type, q, cut) {
     // הצמיחה הצפויה בענף לפי הטבלה כוללת לפעמים התאוששות אחרי שנה חלשה, ולכן מוגבלת: עד 15%, ובענף מחזורי עד 10%
     const gi = clamp((has(d.indGrowth) ? d.indGrowth : 12) / 100, 0.03, d.cyc === 'yes' ? 0.10 : 0.15);
     let f = clamp(Math.pow((1 + gps) / (1 + gi), 3), 0.7, 1.4);
-    const noPen = cut > 0 && f < 1; if (noPen) f = 1;
-    parts.push({ k: 'gro', l: 'התאמה לקצב הצמיחה', wl: 'להתאמה לצמיחה', m: base * prem * fd * f, w: T.wGro, why: `צמיחה צפויה ברווח למניה ${pct(gps)} בשנה מול ${pct(gi)} בענף, לפי שנות התחזית, בהשפעה של שלוש שנים: פי ${Math.round(f * 100) / 100}${noPen ? ', בלי הורדה כי הרווח כבר הורד בגלל המחזור' : ''}` });
+    // רווח שכבר הורד בגלל המחזור: ההורדה על צמיחה נמוכה מתבטלת בהדרגה לפי גודל ההורדה (מלא בהורדה של 15%), בלי קפיצה בהורדה קטנה
+    const f0g = f, noPen = cut > 0 && f < 1; if (noPen) f = f + (1 - f) * Math.min(1, cut / 0.15);
+    parts.push({ k: 'gro', l: 'התאמה לקצב הצמיחה', wl: 'להתאמה לצמיחה', m: base * prem * fd * f, w: T.wGro, why: `צמיחה צפויה ברווח למניה ${pct(gps)} בשנה מול ${pct(gi)} בענף, לפי שנות התחזית, בהשפעה של שלוש שנים: פי ${Math.round(f * 100) / 100}${noPen ? (f >= 0.999 ? ', בלי הורדה כי הרווח כבר הורד בגלל המחזור' : `, במקום פי ${Math.round(f0g * 100) / 100}, כי הרווח כבר הורד בגלל המחזור`) : ''}` });
   }
   let sw = 0, sl = 0; for (const p of parts) { if (!pos(p.m) || !(p.w > 0)) continue; sw += p.w; sl += p.w * Math.log(p.m); }
   let m = sw ? Math.exp(sl / sw) : base * prem * fd;
@@ -1024,7 +1025,8 @@ function niBase(d, x) {
 }
 function dcfVal(d, x, h, cut, sc) {
   const sh = x.shares;
-  if (!pos(d.fcfTTM) || !pos(sh) || !pos(d.price)) return null;
+  // תזרים חופשי שלילי הוא ממצא בפני עצמו ולא נתון חסר
+  if (!has(d.fcfTTM) || !pos(sh) || !pos(d.price)) return null;
   const sbc = pos(d.sbcTTM) ? d.sbcTTM : 0, f0 = d.fcfTTM - sbc;
   if (!(f0 > 0)) return { neg: true, f0 };
   // בלי שינוי במספר המניות: התזרים כבר אחרי תגמול במניות, ומממן את הרכישה העצמית. אחרת הרכישה נספרת פעמיים
@@ -1097,7 +1099,8 @@ function valuation(d, x, type, q, risk, sc) {
   // בנק או חברת ביטוח: שווי לפי ההון העצמי והתשואה עליו
   if (o.method === 'bank') {
     if (!pos(d.bvps) || !has(d.roe)) { o.steps.push('חסרים ההון העצמי למניה או התשואה על ההון, ולכן אין שווי'); return finish(o, d, risk); }
-    const roe = d.roe / 100 * scK, g = Math.min(0.04, roe * 0.5);
+    // הצמיחה נשארת לפחות נקודה מתחת לתשואה הנדרשת, אחרת המכפיל מתהפך
+    const roe = d.roe / 100 * scK, g = Math.min(0.04, roe * 0.5, o.h - 0.01);
     const pb = clamp((roe - g) / (o.h - g), 0.3, 3) * fd;
     o.fair = d.bvps * pb; o.target = o.fair * Math.pow(1 + o.h, o.yrs); o.mult = r1(pb * 100) / 100;
     o.steps.push(`בבנק ובחברת ביטוח מכפיל רווח לא מתאים, כי ההון העצמי הוא חומר הגלם של העסק. השווי הוא ההון העצמי למניה (${money(d.bvps)}) כפול מכפיל הון`);
@@ -1216,14 +1219,14 @@ const CHECKS = [
     run: c => { const d = c.d; if (!pos(d.price) || !has(d.cash) || !has(d.debt) || !pos(c.x.shares)) return NA; const nc = (d.cash - d.debt) / c.x.shares, v = (d.price - nc) / d.price * 100; return { v: v.toFixed(0) + '%', s: v <= T.floorPass ? 'pass' : v < T.floorBorder ? 'border' : 'fail' }; } },
   { id: 'fcfq', name: 'תזרים חופשי מול רווח', types: 'vg', heavy: 1, why: 'רווח שלא הופך לכסף בקופה יכול להעיד על רווח מנופח, או על השקעות כבדות שימשיכו.', thr: () => '80% מהרווח ומעלה, לאורך השנים. מ־50% גבולי',
     run: c => c.d.method === 'bank' ? SKIP('לא רלוונטי לבנק') : !has(c.d.fcfConv) ? NA : { v: c.d.fcfConv + '%', s: c.d.fcfConv >= 80 ? 'pass' : c.d.fcfConv >= 50 ? 'border' : 'fail' } },
-  { id: 'ocfq', name: 'רווח שמגובה בתזרים מפעילות', types: 'vg', heavy: 1, why: 'רווח שלא מגיע לקופה כמזומן, למשל כי הוא תקוע בלקוחות שעוד לא שילמו או במלאי, נוטה להתברר כרווח מנופח. בבדיקה לאחור זה הבחין ב־7 מתוך 9 שנים.', thr: () => 'תזרים מפעילות של 100% מהרווח ומעלה, בשלוש השנים האחרונות. מ־80% גבולי',
+  { id: 'ocfq', name: 'רווח שמגובה בתזרים מפעילות', types: 'vg', heavy: 1, why: 'רווח שלא מגיע לקופה כמזומן, למשל כי הוא תקוע בלקוחות שעוד לא שילמו או במלאי, נוטה להתברר כרווח מנופח. בבדיקה לאחור, אחרי התיקונים, זה הבחין ב־5 מתוך 9 שנים, ולכן זה חלש יותר משאר הבדיקות.', thr: () => 'תזרים מפעילות של 100% מהרווח ומעלה, בשלוש השנים האחרונות. מ־80% גבולי',
     run: c => c.d.method === 'bank' ? SKIP('לא רלוונטי לבנק') : !has(c.d.ocfConv) ? NA : { v: c.d.ocfConv + '%', s: c.d.ocfConv >= 100 ? 'pass' : c.d.ocfConv >= 80 ? 'border' : 'fail' } },
-  { id: 'shares', name: 'רכישה עצמית או הנפקה', types: 'vg', why: 'חברה שמקטינה את מספר המניות מגדילה את החלק של כל משקיע, וחברה שמנפיקה מניות מקטינה אותו. בבדיקה לאחור, אחרי תיקון לפיצולי מניות, זה הבחין ב־6 מתוך 9 שנים.', thr: () => 'מספר המניות לא גדל. עד 2% בשנה גבולי',
+  { id: 'shares', name: 'רכישה עצמית או הנפקה', types: 'vg', why: 'חברה שמקטינה את מספר המניות מגדילה את החלק של כל משקיע, וחברה שמנפיקה מניות מקטינה אותו. בבדיקה לאחור, אחרי תיקון לפיצולי מניות, זה הבחין ב־8 מתוך 9 שנים.', thr: () => 'מספר המניות לא גדל. עד 2% בשנה גבולי',
     run: c => !has(c.d.dilution) ? NA : { v: c.d.dilution === 0 ? 'לא השתנה' : c.d.dilution < 0 ? `קטן ב־${-c.d.dilution}% בשנה` : `גדל ב־${c.d.dilution}% בשנה`, s: c.d.dilution <= 0 ? 'pass' : c.d.dilution <= 2 ? 'border' : 'fail' } },
-  { id: 'riskchg', name: 'שינוי בגורמי הסיכון בדוח השנתי', types: 'vg', why: 'חברה שמשנה הרבה את פרק גורמי הסיכון בדוח השנתי מדווחת לרוב על סיכון חדש או מחריף. בבדיקה לאחור, מניות עם השינוי הגדול ביותר פיגרו ב־8 מתוך 9 שנים. רק לחברות אמריקאיות.', thr: () => 'שינוי של עד 0.6% בניסוח ובנושאים עובר. עד 1.2% גבולי',
+  { id: 'riskchg', name: 'שינוי בגורמי הסיכון בדוח השנתי', types: 'vg', why: 'חברה שמשנה הרבה את פרק גורמי הסיכון בדוח השנתי מדווחת לרוב על סיכון חדש או מחריף. בבדיקה לאחור, מניות שהשינוי אצלן עבר את הסף פיגרו ב־6 מתוך 9 שנים, ובדירוג לפי גודל השינוי ב־8 מתוך 9. רק לחברות אמריקאיות.', thr: () => 'שינוי של עד 0.6% בניסוח ובנושאים עובר. עד 1.2% גבולי',
     run: c => !has(c.d.riskChg) ? NA : { v: `שינוי של ${c.d.riskChg}%`, s: c.d.riskChg <= 0.6 ? 'pass' : c.d.riskChg <= 1.2 ? 'border' : 'fail' } },
   { id: 'roic', name: 'תשואה על ההון המושקע', types: 'vg', why: 'חברה שמרוויחה הרבה על כל דולר שהיא משקיעה, שנה אחרי שנה, מחזיקה כנראה יתרון תחרותי אמיתי.', thr: () => '15% ומעלה, חציון השנים. מ־8% גבולי',
-    run: c => c.d.method !== 'pe' ? SKIP('נמדד לפי ההון העצמי') : !has(c.d.roic) ? NA : { v: c.d.roic + '%', s: c.d.roic >= 15 ? 'pass' : c.d.roic >= 8 ? 'border' : 'fail' } },
+    run: c => c.d.method === 'bank' ? SKIP('נמדד לפי ההון העצמי') : c.d.method === 'reit' ? SKIP('בקרן נדל״ן השווי נמדד לפי התזרים מהנכסים') : !has(c.d.roic) ? NA : { v: c.d.roic + '%', s: c.d.roic >= 15 ? 'pass' : c.d.roic >= 8 ? 'border' : 'fail' } },
   { id: 'roe', name: 'תשואה על ההון העצמי', types: 'vg', when: c => c.d.method === 'bank', why: 'בבנק ובחברת ביטוח זה המדד המרכזי לרווחיות.', thr: () => '12% ומעלה, חציון השנים. מ־8% גבולי',
     run: c => !has(c.d.roe) ? NA : { v: c.d.roe + '%', s: c.d.roe >= 12 ? 'pass' : c.d.roe >= 8 ? 'border' : 'fail' } },
   { id: 'icov', name: 'כיסוי ריבית', types: 'vg', warn: 1, why: 'כמה פעמים הרווח התפעולי מכסה את הוצאות הריבית. כיסוי נמוך מסוכן כשהריבית עולה או כשהרווח יורד.', thr: () => 'פי 8 ומעלה. מפי 3 גבולי',
@@ -1323,7 +1326,8 @@ function analyze(d, q, S) {
 }
 function conservative(d) {
   const c = { ...d }, h = T.haircut / 100;
-  for (const k of ['niRest', 'ni1', 'ni2', 'ni3', 'ni4', 'ni5', 'eps1', 'eps2', 'eps3', 'eps4', 'eps5', 'rev2']) if (has(c[k])) c[k] = c[k] > 0 ? c[k] * (1 - h) : c[k] * (1 + h);
+  // בבנק ובקרן נדל״ן השווי נשען על התשואה על ההון ועל התזרים מהנכסים, ולכן גם הם יורדים בתרחיש השמרני
+  for (const k of ['niRest', 'ni1', 'ni2', 'ni3', 'ni4', 'ni5', 'eps1', 'eps2', 'eps3', 'eps4', 'eps5', 'rev2', ...(d.method === 'bank' ? ['roe'] : d.method === 'reit' ? ['ffoPS'] : [])]) if (has(c[k])) c[k] = c[k] > 0 ? c[k] * (1 - h) : c[k] * (1 + h);
   return c;
 }
 

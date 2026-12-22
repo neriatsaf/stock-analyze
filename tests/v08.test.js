@@ -43,7 +43,7 @@ async function run(f, q, edgar, filings) {
   await wait(150); $('q').value = q || 'TEST'; $('goForm').dispatchEvent(new w.Event('submit', { cancelable: true })); await wait(500);
   const tx = s => [...d.querySelectorAll(s)].map(x => x.textContent.replace(/\s+/g, ' ').trim());
   const fv = k => $('f-' + k).value;
-  return { errs, msg: $('goMsg').textContent, verdict: tx('#report .verdict')[0], lead: tx('#report .lead')[0] || '', calc: tx('#report .calc li'), scen: tx('#report .scen > div'), note: tx('#report .scen-note')[0] || '', rows: tx('#report table.stack tr'), srcs: tx('#srcList li'), impl: tx('#report .impl')[0] || '', fv };
+  return { errs, msg: $('goMsg').textContent, verdict: tx('#report .verdict')[0], lead: tx('#report .lead')[0] || '', calc: tx('#report .calc li'), scen: tx('#report .scen > div'), note: tx('#report .scen-note')[0] || '', rows: tx('#report table.stack tr'), srcs: tx('#srcList li'), impl: tx('#report .impl')[0] || '', kpis: tx('#report .kpi'), fv };
 }
 (async () => {
   // ענף, מכפיל משולב, ריבית, תרחישים ומחיר קנייה
@@ -138,6 +138,21 @@ async function run(f, q, edgar, filings) {
   const bb = await run(co({ shGrow: -0.05 }));
   const dcfOf = t => { const m = String(t.note).match(/שווי לפי תזרים מזומנים: \$([\d,.]+)/); return m ? parseFloat(m[1].replace(/,/g, '')) : null; };
   ok(dcfOf(bb) != null && dcfOf(a) != null && Math.abs(dcfOf(bb) / dcfOf(a) - 1) < 0.02, 'cash-flow value does not count buybacks twice', [dcfOf(bb), dcfOf(a)]);
+  // גרסה 0.8.8: בלי קפיצה בענף מחזורי בהורדה קטנה, תרחיש שמרני בבנק ובקרן נדל״ן, תזרים שלילי, ומכפיל הון כשהצמיחה קרובה לתשואה הנדרשת
+  const chem = k => { const c = co({ industry: 'Chemicals', sector: 'Basic Materials', price: 50, noRatios: true });
+    c['income-statement'] = [2025, 2024, 2023, 2022].map(y => inc(y, 10000, 1000, 1000, 1300, 80, 1.0));
+    c['cash-flow-statement'] = c['income-statement'].map(r => ({ date: r.date, freeCashFlow: r.netIncome, operatingCashFlow: r.netIncome * 1.2, netIncome: r.netIncome, stockBasedCompensation: 0 }));
+    c['analyst-estimates'] = [{ date: '2027-12-31', netIncomeAvg: 1000 * M, revenueAvg: 10000 * M, epsAvg: 1.0 }, { date: '2028-12-31', netIncomeAvg: 1000 * k * M, revenueAvg: 10000 * M, epsAvg: 1.0 * k }]; return c; };
+  const fairOf = r => { const t = r.calc.find(x => /^שווי הוגן היום/.test(x)); const m = t && t.match(/\$([\d,.]+)/); return m ? parseFloat(m[1].replace(/,/g, '')) : null; };
+  const ch0 = await run(chem(1)), ch1 = await run(chem(1.02));
+  ok(fairOf(ch0) && fairOf(ch1) && fairOf(ch1) / fairOf(ch0) < 1.06, 'cyclical: a tiny margin step above the average does not jump the value', [fairOf(ch0), fairOf(ch1)]);
+  ok(bk.kpis.some(k => /שווי הוגן/.test(k) && /עד \$/.test(k)), 'bank: the conservative case lowers the value (range shown)', bk.kpis);
+  ok(rt.kpis.some(k => /שווי הוגן/.test(k) && /עד \$/.test(k)), 'REIT: the conservative case lowers the value (range shown)', rt.kpis);
+  ok(rt.rows.some(r => /^תשואה על ההון המושקע.*התזרים מהנכסים/.test(r)), 'REIT: return on capital row says the value uses funds from operations', rt.rows.filter(r => /^תשואה על/.test(r)).map(r => r.slice(0, 90)));
+  const nf = await run(co({ fcfK: -0.3 }));
+  ok(nf.rows.some(r => /^שתי שיטות השווי.*תזרים שלילי/.test(r)), 'negative free cash flow shown as a finding, not as missing', nf.rows.filter(r => /^שתי שיטות/.test(r)).map(r => r.slice(0, 120)));
+  const bh = await run(co({ industry: 'Banks - Diversified', sector: 'Financial Services', eq: 10000, price: 15, noRate: true }));
+  { const m = bh.calc.find(t => /^מכפיל הון:/.test(t)); const v = m && parseFloat(m.replace(/^מכפיל הון:\s*/, '')); ok(v > 0.5, 'bank price-to-book multiple never flips when growth nears the required return', bh.calc.filter(t => /מכפיל/.test(t))); }
   console.log(`v08 tests: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
