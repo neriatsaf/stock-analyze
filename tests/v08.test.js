@@ -43,7 +43,7 @@ async function run(f, q, edgar, filings) {
   await wait(150); $('q').value = q || 'TEST'; $('goForm').dispatchEvent(new w.Event('submit', { cancelable: true })); await wait(500);
   const tx = s => [...d.querySelectorAll(s)].map(x => x.textContent.replace(/\s+/g, ' ').trim());
   const fv = k => $('f-' + k).value;
-  return { errs, msg: $('goMsg').textContent, verdict: tx('#report .verdict')[0], lead: tx('#report .lead')[0] || '', calc: tx('#report .calc li'), scen: tx('#report .scen > div'), note: tx('#report .scen-note')[0] || '', rows: tx('#report table.stack tr'), srcs: tx('#srcList li'), impl: tx('#report .impl')[0] || '', kpis: tx('#report .kpi'), fv };
+  return { errs, msg: $('goMsg').textContent, verdict: tx('#report .verdict')[0], lead: tx('#report .lead')[0] || '', calc: tx('#report .calc li'), scen: tx('#report .scen > div'), note: tx('#report .scen-note')[0] || '', rows: tx('#report table.stack tr'), srcs: tx('#srcList li'), impl: tx('#report .plan').join(' '), kpis: tx('#report .kpi'), fv };
 }
 (async () => {
   // ענף, מכפיל משולב, ריבית, תרחישים ומחיר קנייה
@@ -56,7 +56,7 @@ async function run(f, q, edgar, filings) {
   ok(a.scen.length === 3 && /תרחיש רע/.test(a.scen[0]) && /תרחיש טוב/.test(a.scen[2]), 'three scenarios', a.scen);
   const sv = a.scen.map(t => parseFloat((t.match(/\$([\d,.]+)/) || [])[1].replace(/,/g, '')));
   ok(sv[0] < sv[1] && sv[1] < sv[2], 'bear < base < bull', sv);
-  ok(/מחיר קנייה עם מרווח ביטחון של 15%/.test(a.note), 'buy price with margin of safety by risk', a.note);
+  ok(!/מחיר קנייה/.test(a.note) && a.kpis.some(k => /צמיחה שהמחיר מניח|המחיר מול טווח השווי/.test(k)), 'no separate buy price; the first number is implied growth or price vs range', [a.note, a.kpis]);
   ok(/שווי לפי תזרים מזומנים/.test(a.note) && a.rows.some(r => /^שתי שיטות השווי/.test(r)), 'DCF value and gap check', a.note);
   ok(['תזרים חופשי מול רווח', 'תשואה על ההון המושקע', 'כיסוי ריבית', 'נזילות לשנה הקרובה'].every(n => a.rows.some(r => r.startsWith(n))), 'new checks present', a.rows.map(r => r.slice(0, 25)));
   ok(a.rows.some(r => /^תזרים חופשי מול רווח.*110%.*עובר/.test(r)), 'FCF quality passes at 110%', a.rows.find(r => /^תזרים חופשי/.test(r)));
@@ -136,7 +136,7 @@ async function run(f, q, edgar, filings) {
   ok(egD.fv('debt') !== '' && egD.fv('cash') !== '', 'debt and cash available', [egD.fv('debt'), egD.fv('cash')]);
   ok(one.calc.some(t => /נמוך מאוד מהתחזית לשנה הנוכחית/.test(t)), 'profit far below the current-year forecast is measured from the forecast', one.calc.filter(t => /תחזית/.test(t)));
   ok(a.calc.some(t => /המחיר בתחילת שנת היעד/.test(t)), 'target year priced at its start with a forward multiple', a.calc.filter(t => /שנת היעד/.test(t)));
-  ok(/המחיר מניח שהתזרים יצמח ב־/.test(a.impl) && /חברה טיפוסית בשוק/.test(a.impl), 'growth implied by the price shown', a.impl);
+  ok(/המחיר מניח שהתזרים יצמח ב־/.test(a.impl) && /חברות בגודל דומה|חברה טיפוסית בשוק/.test(a.impl) && /ששרדו/.test(a.impl + ' ') === /חברות בגודל דומה/.test(a.impl), 'growth implied by the price shown, with base rates', a.impl);
   const pricey = await run(co({ price: 350 }));
   ok(/המחיר מניח שהתזרים יצמח/.test(pricey.lead) && /המחיר שווה פי \d+ מהרווח הצפוי/.test(pricey.lead), 'expensive stock explained by implied growth and multiple', pricey.lead);
   const qa = await run(co({ eq: 5000 }));
@@ -156,8 +156,8 @@ async function run(f, q, edgar, filings) {
   const fairOf = r => { const t = r.calc.find(x => /^שווי הוגן היום/.test(x)); const m = t && t.match(/\$([\d,.]+)/); return m ? parseFloat(m[1].replace(/,/g, '')) : null; };
   const ch0 = await run(chem(1)), ch1 = await run(chem(1.02));
   ok(fairOf(ch0) && fairOf(ch1) && fairOf(ch1) / fairOf(ch0) < 1.06, 'cyclical: a tiny margin step above the average does not jump the value', [fairOf(ch0), fairOf(ch1)]);
-  ok(bk.kpis.some(k => /שווי הוגן/.test(k) && /עד \$/.test(k)), 'bank: the conservative case lowers the value (range shown)', bk.kpis);
-  ok(rt.kpis.some(k => /שווי הוגן/.test(k) && /עד \$/.test(k)), 'REIT: the conservative case lowers the value (range shown)', rt.kpis);
+  ok(bk.kpis.some(k => /טווח השווי/.test(k) && /עד \$/.test(k)), 'bank: the bad scenario lowers the value (range shown)', bk.kpis);
+  ok(rt.kpis.some(k => /טווח השווי/.test(k) && /עד \$/.test(k)), 'REIT: the bad scenario lowers the value (range shown)', rt.kpis);
   ok(rt.rows.some(r => /^תשואה על ההון המושקע.*התזרים מהנכסים/.test(r)), 'REIT: return on capital row says the value uses funds from operations', rt.rows.filter(r => /^תשואה על/.test(r)).map(r => r.slice(0, 90)));
   const nf = await run(co({ fcfK: -0.3 }));
   ok(nf.rows.some(r => /^שתי שיטות השווי.*תזרים שלילי/.test(r)), 'negative free cash flow shown as a finding, not as missing', nf.rows.filter(r => /^שתי שיטות/.test(r)).map(r => r.slice(0, 120)));

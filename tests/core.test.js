@@ -84,7 +84,7 @@ async function run({ now, mode, fmp, numbers, answers, q }) {
 
   // 3. שווי: אין תוספת על צמיחה, שיא מחזור מוריד את השווי, וטווח במקום מספר אחד
   ok(!a.calc.some(t => /צמיחה גבוהה/.test(t)), 'no growth premium on multiple', a.calc);
-  ok(a.kpis.some(t => /שווי הוגן לפי הכללים.*\$[\d,.]+ עד \$[\d,.]+/.test(t)), 'fair value shown as a range', a.kpis);
+  ok(a.kpis.some(t => /טווח השווי, מרע לטוב.*\$[\d,.]+ עד \$[\d,.]+/.test(t)), 'fair value shown as a range', a.kpis);
   const h = await run({ now: '2026-12-17T10:00:00Z', mode: 'claude', numbers: numbersMock(), answers: allYes('high'), q: 'MSFT' });
   const cyc = allYes('high'); cyc.answers.cyclical = { a: 'no', sure: 'high' };
   const hc = await run({ now: '2026-12-17T10:00:00Z', mode: 'claude', numbers: numbersMock(), answers: cyc, q: 'MSFT' });

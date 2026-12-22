@@ -24,14 +24,16 @@ function tsm(o = {}) {
   };
 }
 // ASML: דוחות באירו, מניה רגילה בארה״ב
-function asml() {
-  const sh = 3.88e8, price = 1000;
+function asml(o = {}) {
+  const sh = 3.88e8, price = 1000, k = o.usdEst ? 1.17 : 1;
+  const est = [{ date: '2026-12-31', netIncomeAvg: 1.05e10 * k, epsAvg: 27 * k, revenueAvg: 3.5e10 * k }, { date: '2027-12-31', netIncomeAvg: 1.2e10 * k, epsAvg: 31 * k, revenueAvg: 3.9e10 * k }];
+  if (o.past) est.push({ date: '2025-12-31', netIncomeAvg: 9.4e9 * k, epsAvg: 24 * k, revenueAvg: 3.26e10 * k });
   return {
     'search-symbol': [{ symbol: 'ASML', name: 'ASML Holding N.V.', exchange: 'NASDAQ', currency: 'USD' }], 'search-name': [],
     profile: [{ companyName: 'ASML Holding N.V.', price, marketCap: sh * price, country: 'NL', sector: 'Technology', industry: 'Semiconductor Equipment & Materials' }],
     'income-statement': [IS(2025, 3.27e10, 9.6e9, sh, 'EUR'), IS(2024, 2.83e10, 7.57e9, sh, 'EUR'), IS(2023, 2.756e10, 7.84e9, sh, 'EUR'), IS(2022, 2.117e10, 5.62e9, sh, 'EUR'), IS(2021, 1.861e10, 5.88e9, sh, 'EUR')],
     'balance-sheet-statement': [{ cashAndCashEquivalents: 1.2e10, totalDebt: 3.5e9 }],
-    'analyst-estimates': [{ date: '2026-12-31', netIncomeAvg: 1.05e10, epsAvg: 27, revenueAvg: 3.5e10 }, { date: '2027-12-31', netIncomeAvg: 1.2e10, epsAvg: 31, revenueAvg: 3.9e10 }],
+    'analyst-estimates': est,
     quote: [{ symbol: 'EURUSD', price: 1.17, timestamp: 1797500000 }]
   };
 }
@@ -128,6 +130,12 @@ function page({ now = '2026-12-17T10:00:00Z', mode, fmp, numbers, answers, width
   {
     const r = await page({ fmp: tsm({ usdEst: true }) }).go('TSM');
     ok(Math.abs(r.ni1 - 86000) < 1, 'TSM: forecasts already in USD are left as they are', r.ni1);
+  }
+  // 0.9.0: תחזית שכבר בדולר בחברה שמדווחת באירו לא מוכפלת שוב בשער (גם בלי שנה שכבר דווחה, וגם איתה)
+  for (const [nm, o] of [['EUR forecasts', {}], ['USD forecasts', { usdEst: true }], ['USD forecasts with a reported year', { usdEst: true, past: true }], ['EUR forecasts with a reported year', { past: true }]]) {
+    const r = await page({ fmp: asml(o) }).go('ASML');
+    ok(Math.abs(r.ni1 - 14040) < 5, 'ASML ' + nm + ': forecast profit in USD is 14,040M, not converted twice', r.ni1);
+    ok(!/פחות 20%/.test(r.report), 'ASML ' + nm + ': a developed market gets no country discount');
   }
   {
     const r = await page({ fmp: tsm({ badMcap: true }) }).go('TSM');
