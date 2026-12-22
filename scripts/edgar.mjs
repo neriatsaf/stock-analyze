@@ -31,12 +31,14 @@ const C = {
   sbc: ['ShareBasedCompensation', 'AllocatedShareBasedCompensationExpense'],
   dna: ['DepreciationDepletionAndAmortization', 'DepreciationAndAmortization', 'DepreciationAmortizationAndAccretionNet', 'Depreciation'],
   opInc: ['OperatingIncomeLoss'],
-  intExp: ['InterestExpense', 'InterestExpenseNonoperating', 'InterestExpenseDebt', 'InterestAndDebtExpense'],
+  intExp: ['InterestExpense', 'InterestExpenseNonoperating', 'InterestExpenseDebt', 'InterestAndDebtExpense', 'InterestExpenseOperating'],
   eq: ['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'],
+  // מניות בכורה: לא שייכות לבעלי המניות הרגילות (חשוב בהון של בנקים)
+  pref: ['PreferredStockValue', 'PreferredStockValueOutstanding'],
   // חוב: עוד מושגים שחברות משתמשות בהם (למשל אגרות חוב ושטרי חוב), כדי שחוב לא ייחשב אפס רק כי דווח במושג אחר
   ltd: ['LongTermDebt', 'LongTermDebtAndCapitalLeaseObligations', 'DebtLongtermAndShorttermCombinedAmount', 'DebtAndCapitalLeaseObligations'],
-  ltdNc: ['LongTermDebtNoncurrent', 'LongTermNotesPayable', 'SeniorLongTermNotes', 'SeniorNotes', 'UnsecuredLongTermDebt', 'OtherLongTermDebtNoncurrent', 'ConvertibleNotesPayable', 'LongTermDebtAndCapitalLeaseObligationsNoncurrent'],
-  ltdCur: ['LongTermDebtCurrent', 'LongTermDebtAndCapitalLeaseObligationsCurrent', 'DebtCurrent', 'NotesPayableCurrent', 'LongTermNotesPayableCurrent'],
+  ltdNc: ['LongTermDebtNoncurrent', 'LongTermNotesPayable', 'SeniorLongTermNotes', 'SeniorNotes', 'UnsecuredLongTermDebt', 'OtherLongTermDebtNoncurrent', 'ConvertibleNotesPayable', 'LongTermDebtAndCapitalLeaseObligationsNoncurrent', 'ConvertibleDebtNoncurrent', 'NotesPayable', 'SecuredDebt'],
+  ltdCur: ['LongTermDebtCurrent', 'LongTermDebtAndCapitalLeaseObligationsCurrent', 'DebtCurrent', 'NotesPayableCurrent', 'LongTermNotesPayableCurrent', 'ConvertibleDebtCurrent', 'LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths'],
   std: ['ShortTermBorrowings', 'CommercialPaper', 'OtherShortTermBorrowings', 'LinesOfCreditCurrent'],
   cash: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents', 'Cash'],
   sti: ['ShortTermInvestments', 'MarketableSecuritiesCurrent', 'AvailableForSaleSecuritiesDebtSecuritiesCurrent'],
