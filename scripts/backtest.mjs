@@ -64,7 +64,8 @@ function debtOf(y) {
 }
 const hasDebt = y => has(y.ltd) || has(y.ltdNc) || has(y.ltdCur) || has(y.std);
 // חוב לא ידוע: אין אף מושג חוב, אבל יש הוצאות ריבית
-const debtUnknown = y => !hasDebt(y) && pos(y.intExp);
+// ואותו דבר כשנמצא רק החלק השוטף, או כשהריבית גבוהה מ־15% מהחוב שנמצא (כנראה נמצא רק חלק ממנו). כמו באתר
+const debtUnknown = y => pos(y.intExp) && (!(has(y.ltd) || has(y.ltdNc) || has(y.std)) || y.intExp > 0.15 * debtOf(y));
 // גורמי הסיכון: השוואה רק כשהדוח של השנה הקודמת נקרא. אחרי דוח שלא נקרא, ההשוואה היא מול דוח ישן יותר, ולכן לא נספרת
 function riskSimAt(fm, Y) { const a = fm && fm[Y]; if (!a || !has(a.riskSim)) return null; const ys = Object.keys(fm).map(Number).filter(y => y < Y).sort((p, q) => q - p), b = ys.length ? fm[ys[0]] : null; return b && b.riskLen > 2000 && ys[0] === Y - 1 ? a.riskSim : null; }
 // המצב בסוף שנה Y. fm: מדידות מהדוחות לפי שנה (data/filings). tested: הבדיקות שרצו בפועל על השורה, כדי שבדיקה שלא רצה לא תיספר כעוברת
@@ -95,10 +96,10 @@ function evalAt(c, Y, prices, erp, fm) {
   // השקעות הוניות שלא דווחו לא נחשבות אפס: בלעדיהן אין תזרים חופשי
   const f5 = ys.slice(-5).filter(y => has(y.ocf) && has(y.ni) && has(y.capex));
   const sn = f5.reduce((s, y) => s + y.ni, 0), sf = f5.reduce((s, y) => s + y.ocf - y.capex, 0);
-  if (method !== 'bank' && f5.length >= 3 && sn > 0) test('fcf', sf / sn < 0.5);
+  if (method === 'pe' && f5.length >= 3 && sn > 0) test('fcf', sf / sn < 0.5);
   // רווח שמגובה בתזרים מפעילות, שלוש השנים האחרונות
   const o3 = ys.slice(-3).filter(y => has(y.ocf) && has(y.ni)), on = o3.reduce((s, y) => s + y.ni, 0), oo = o3.reduce((s, y) => s + y.ocf, 0);
-  if (method !== 'bank' && o3.length >= 2 && on > 0) { r.ocfConv = oo / on; test('ocf', r.ocfConv < 0.8); }
+  if (method === 'pe' && o3.length >= 2 && on > 0) { r.ocfConv = oo / on; test('ocf', r.ocfConv < 0.8); }
   // מספר המניות, אחרי התאמה לפיצולים: גידול של יותר מ־2% בשנה נכשל
   const sa = splitAdjust(ys), A3 = sa[sa.length - 4], AL = sa[sa.length - 1];
   if (A3 && pos(A3.shA) && pos(AL.shA)) { r.dil = Math.pow(AL.shA / A3.shA, 1 / 3) - 1; test('shares', r.dil > 0.02); }

@@ -729,7 +729,8 @@ function mergeEdgar(o, ed) {
   if (!has(o._dna) && has(last.dna)) o._dna = last.dna;
   if (!has(o._eq) && has(last.eq)) o._eq = last.eq - (pos(last.pref) ? last.pref : 0);
   // בלי אף מושג חוב בדוח אבל עם הוצאות ריבית, החוב כנראה דווח במושג אחר, ואז אין תשואה על ההון לאותה שנה (ולא חוב אפס)
-  const debtUnk = y => !(has(y.ltd) || has(y.ltdNc) || has(y.ltdCur) || has(y.std)) && pos(y.intExp);
+  // החוב לא ידוע כשאין מושג חוב (או רק החלק השוטף) ויש הוצאות ריבית, או כשהריבית גבוהה מ־15% מהחוב שנמצא: כנראה נמצא רק חלק ממנו
+  const debtUnk = y => pos(y.intExp) && (!(has(y.ltd) || has(y.ltdNc) || has(y.std)) || y.intExp > 0.15 * debtOf(y));
   const rh = ys.slice(-5).map(y => { if (debtUnk(y)) return null; const ic = (y.eq || 0) + debtOf(y) - cashOf(y); return has(y.opInc) && ic > 0 ? y.opInc * 0.79 / ic : null; }).filter(has);
   // לא מוחקים את מה שהספק נתן כשבמאגר אין מספיק שנים
   if (rh.length >= 2 || !(o._roicH && o._roicH.length >= 2)) o._roicH = rh;
@@ -747,7 +748,7 @@ function mergeEdgar(o, ed) {
   const eh = []; for (let i = ys.length - 1; i >= 0 && has(ys[i].epsA); i--) eh.unshift({ y: yOf(ys[i]), eps: ys[i].epsA });
   if (eh.length >= 3) o._epsH = eh.slice(-6);
   // חוב ומזומן מהדוח השנתי האחרון, כשהספק או החיפוש לא נתנו
-  if (!has(o.debt) && (has(last.ltd) || has(last.ltdNc) || has(last.ltdCur) || has(last.std))) { o.debt = debtOf(last); noteEst(o, 'debt', `מהדוח השנתי האחרון (${last.end}) במאגר של רשות ניירות הערך, ולא מהרבעון האחרון`); }
+  if (!has(o.debt) && (has(last.ltd) || has(last.ltdNc) || has(last.ltdCur) || has(last.std)) && !debtUnk(last)) { o.debt = debtOf(last); noteEst(o, 'debt', `מהדוח השנתי האחרון (${last.end}) במאגר של רשות ניירות הערך, ולא מהרבעון האחרון`); }
   if (!has(o.cash) && (has(last.cash) || has(last.sti))) { o.cash = cashOf(last); noteEst(o, 'cash', `מהדוח השנתי האחרון (${last.end}) במאגר של רשות ניירות הערך, ולא מהרבעון האחרון`); }
   // מכפיל בעבר: שווי הציבור (בלי בעלי עניין) חלקי הרווח בשנה של אותו תאריך. הערכה, כי אין במאגר מחירים
   if (!(o._peH && o._peH.filter(p => pos(p.pe)).length >= 3) && Array.isArray(ed.float)) {
