@@ -41,6 +41,12 @@ setTimeout(() => {
     const a = mk(2.5), b = mk(80), c = mk(0); toUsd(a, { rate: 1.07, date: '2026-12-22', src: 'test' }, 'SAPX', 1); toUsd(b, { rate: 1.07, date: '2026-12-22', src: 'test' }, 'SAPX', 1); toUsd(c, { rate: 1.07, date: '2026-12-22', src: 'test' }, 'SAPX', 1);
     return [a._facts.divPS, b._facts.divPS, c._facts.divPS]; })()`);
   ok(dv[0] === 2.5 && dv[1] === null && dv[2] === 0, 'a foreign dividend is kept when its yield is sane', dv);
+  // מזומן עד הרווח: חברה רווחית בלי הפסדים צפויים עוברת גם כשנתון המזומן חסר
+  const rw = E(`(() => { const k = CHECKS.find(c => c.id === 'runway'); return [k.run({ d: {}, x: { need: 0, needKnown: true } }).s, k.run({ d: {}, x: { need: 500, needKnown: true } }).s]; })()`);
+  ok(rw[0] === 'pass' && rw[1] === 'na', 'a profitable company passes the cash runway check without a cash figure', rw);
+  // צמיחה שהמחיר מניח: אדום רק כשכמעט אף חברה דומה לא הגיעה לזה
+  const ic = E(`[implCls({ c5: 0.21, br: { med: 0.06, p: 14 } }), implCls({ c5: 0.4, br: { med: 0.06, p: 2 } }), implCls({ c5: 0.05, br: { med: 0.06, p: 60 } })]`);
+  ok(ic[0] === 's-border' && ic[1] === 's-fail' && ic[2] === 's-pass', 'implied growth colors', ic);
   const txt = fs.readFileSync(process.env.SA_HTML, 'utf8');
   ok(!txt.includes('כתשובה באמצע') && !txt.includes('משפיעות על הציון רק מעט'), 'site text no longer says unanswered questions count');
   console.log(`v092 tests: ${pass} passed, ${fail} failed`);

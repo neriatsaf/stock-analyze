@@ -2,7 +2,8 @@
 """Builds the single-file stock analyzer from the source parts.
 
 Usage: python3 build.py VERSION [OUT_DIR]
-Writes OUT_DIR/stock-analyzer-vVERSION.html (default OUT_DIR is the folder above src).
+Writes OUT_DIR/stock-analyzer-vVERSION.html (default OUT_DIR is the folder above src),
+and OUT_DIR/web-vVERSION/ with the installable version of the GitHub site.
 """
 import os, re, sys
 
@@ -21,3 +22,24 @@ assert 'קורס' not in out
 path = os.path.join(out_dir, f'stock-analyzer-v{version}.html')
 open(path, 'w', encoding='utf8').write(out)
 print(path, len(out))
+
+# גרסת האתר בגיטהאב: אותו דף, עם קובץ אפליקציה, סמלים ושכבת שמירה, כדי שאפשר יהיה להתקין אותו.
+# הגרסה בקלוד לא משתנה.
+import shutil
+web = os.path.join(here, 'web')
+wout = os.path.join(out_dir, f'web-v{version}')
+if os.path.isdir(wout): shutil.rmtree(wout)
+os.makedirs(os.path.join(wout, 'icons'))
+head = read('web/head.html').rstrip('\n')
+btn = '<button type="button" id="installBtn" class="sm" hidden>התקנה כאפליקציה</button>'
+wpage = out.replace('</head>', head + '\n</head>', 1)
+assert wpage != out
+assert wpage.count('<!--install-->') == 1
+wpage = wpage.replace('<!--install-->', btn, 1)
+wpage = wpage.replace('</body>', read('web/install.js').rstrip('\n') + '\n</body>', 1)
+assert 'id="installBtn"' in wpage and "register('sw.js'" in wpage
+open(os.path.join(wout, 'index.html'), 'w', encoding='utf8').write(wpage)
+open(os.path.join(wout, 'sw.js'), 'w', encoding='utf8').write(read('web/sw.js').replace('__VERSION__', version))
+shutil.copy(os.path.join(web, 'manifest.webmanifest'), wout)
+for f in os.listdir(os.path.join(web, 'icons')): shutil.copy(os.path.join(web, 'icons', f), os.path.join(wout, 'icons'))
+print(wout)

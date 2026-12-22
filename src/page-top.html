@@ -242,6 +242,77 @@ main:has(#goMsg.busy) #report:not(:empty){animation:breathe 1.6s ease-in-out inf
 .sap-chip .sap-star{transition:transform .2s}
 .sap-chip .sap-star:active{transform:scale(1.3)}
 .sap-try{color:var(--blue)}
+/* עיצוב נקי (גרסה 0.9.3): כותרת וחיפוש בלבד במסך הראשי, ההסברים מאחורי סמל המידע */
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:start;padding:28px 20px 4px;flex-wrap:wrap}
+header h1{font-size:clamp(30px,7vw,40px)}
+#installBtn{order:3;flex-basis:100%;margin:6px 0 0;justify-self:start;width:max-content;min-height:36px;padding:4px 14px;font-size:14px}
+.ibtn{flex:none;width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;display:grid;place-items:center;background:transparent;color:var(--mute);font-size:18px}
+.ibtn:hover{background:var(--card2);color:var(--ink)}
+main>section.card:first-child{background:none;box-shadow:none;padding:0}
+.search{background:var(--card);box-shadow:var(--shadow)}
+dialog{border:0;border-radius:22px;padding:20px 22px 22px;max-width:min(440px,calc(100vw - 32px));width:100%;background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0004}
+dialog::backdrop{background:#0006;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+dialog p{margin-top:10px;line-height:1.5}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dlg-head h2{font-size:20px}
+.keybox details.tip{margin-top:8px}.keybox details.tip summary{cursor:pointer;color:var(--blue);font-size:14px;list-style:none}
+.keybox details.tip p{margin-top:6px}
+/* שורת המניות: שורה אחת, רק טיקר */
+.sap-quick{margin-top:12px}
+.sap-row{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.sap-row .sap-go{min-height:34px;padding:4px 14px;font-size:15px;font-weight:500;border-radius:999px;background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.sap-row .sap-go:hover{background:var(--card2)}
+.sap-row .sap-go.on{box-shadow:0 0 0 1px color-mix(in srgb,var(--border) 55%,var(--line))}
+.sap-dot{color:var(--border);font-size:12px;margin-inline-end:5px}
+.sap-row .sap-try{color:var(--blue)}
+#sapPanel[hidden],#report:empty{display:none}
+/* במסך הראשי, לפני ניתוח, העריכה לא מוצגת */
+main:has(#report:empty) #editDet:not([open]){display:none}
+/* תוצאה */
+.hero{align-items:center}
+.hero h2{font-size:clamp(24px,5.4vw,30px)}
+.hero .verdict{font-size:15px;padding:7px 16px}
+.tick{font-size:14px;margin-top:4px}
+.lead{margin-top:12px;font-size:17px;color:var(--ink)}
+.why{list-style:none;margin:10px 0 0;padding:0;font-size:15px;color:var(--ink)}
+.why li{position:relative;padding-inline-start:16px;margin:6px 0;line-height:1.4}
+.why li::before{content:"";position:absolute;inset-inline-start:0;top:.5em;width:7px;height:7px;border-radius:50%;background:var(--mute)}
+.why li.w-bad::before{background:var(--fail)}.why li.w-warn::before{background:var(--border)}.why li.w-open::before,.why li.w-info::before{background:color-mix(in srgb,var(--mute) 60%,transparent)}
+.scen-wrap{margin-top:20px}
+.scen-h{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-bottom:6px}
+.scen{margin-top:0;gap:6px}
+.scen>div{align-items:center;text-align:center;padding:12px 6px;border-radius:14px}
+.scen>div span:first-child{font-size:13px}
+.scen>div span:last-child{font-size:12px}
+.scen b{font-size:17px}
+.scen .sc-base{background:color-mix(in srgb,var(--blue) 10%,var(--card2))}
+.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 0}
+.kpi{padding:12px 14px;border-radius:14px}
+.kpi b{font-size:24px}
+.kpi:hover{transform:none;box-shadow:none}
+.kpi .kpi-br{margin-top:2px}
+.fx-note{margin-top:10px}
+.checks{margin-top:24px}
+.ck-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.ck-head h3{font-size:18px}
+.stbar{height:6px}
+.ckl{margin-top:6px}
+.ckl li{grid-template-columns:auto minmax(0,1fr);gap:2px 10px;padding:10px 0;font-size:15px;align-items:baseline}
+.ckl .val{grid-column:2;text-align:start;font-size:14px;color:var(--mute)}
+.ckl .thr{display:block;font-size:12px;opacity:.8}
+.ck-q{margin-top:6px}
+.openq{margin:0;padding-inline-start:18px;font-size:15px}.openq li{margin:6px 0}
+.charts{margin-top:20px;gap:10px}
+.chart{background:none;border-top:1px solid var(--line);border-radius:0;padding:14px 0 4px}
+.chart h3{font-size:15px;color:var(--mute);font-weight:500}
+details.more{margin-top:0}
+details.more>summary{font-weight:500}
+details.more .small{font-weight:400;margin-inline-start:auto}
+.disc{font-size:12px;margin-top:10px}
+.actions{margin-top:16px}
+.analysts,.deep{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:16px 0 0;margin-top:20px}
+footer{padding-top:8px}
+@media(max-width:600px){header{padding:20px 16px 0}.kpis .kpi:first-child{grid-column:auto}.kpi b{font-size:22px}}
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
 .picks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pick{font:inherit;font-size:15px;padding:9px 14px;border-radius:12px;border:1px solid var(--line,#d2d2d7);background:var(--card,#fff);color:inherit;cursor:pointer}.pick b{font-weight:600;margin-inline-start:6px;opacity:.7}
 .deep{margin-top:18px;padding:16px 18px;border-radius:18px;background:var(--card2,var(--card));border:1px solid var(--line)}
@@ -270,8 +341,16 @@ main:has(#goMsg.busy) #report:not(:empty){animation:breathe 1.6s ease-in-out inf
 <body>
 <header>
   <h1>מנתח מניות</h1>
-  <p>כותבים שם של חברה, ומקבלים את המספרים, הבדיקות והמסקנה.</p>
+  <button type="button" class="ibtn" id="infoBtn" aria-label="מידע והגדרות" aria-haspopup="dialog" title="מידע והגדרות"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="7.6" r="1.25" fill="currentColor"/><path d="M12 10.8v6.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+  <!--install-->
 </header>
+<dialog id="infoDlg" aria-labelledby="infoTitle">
+  <div class="dlg-head"><h2 id="infoTitle">מידע והגדרות</h2><button type="button" class="ibtn" id="infoClose" aria-label="סגירה">✕</button></div>
+  <p id="goIntro"></p>
+  <p class="small" id="keySaved" hidden>מפתחות שמורים בדפדפן הזה<span id="keyTail"></span>. <button type="button" class="link" id="keyEdit">החלפה</button> <button type="button" class="link" id="keyDel">מחיקה</button></p>
+  <p class="small">חישוב אוטומטי לפי כללים קבועים, על נתונים שעלולים להיות חסרים או שגויים. לא ייעוץ השקעות.</p>
+  <p class="small"><span id="ver"></span></p>
+</dialog>
 
 <main>
   <section class="card" aria-label="חיפוש חברה">
@@ -281,20 +360,17 @@ main:has(#goMsg.busy) #report:not(:empty){animation:breathe 1.6s ease-in-out inf
       <button type="submit" class="main" id="goBtn">נתח</button>
       <button type="button" class="stopb" id="stopBtn" hidden>עצור</button>
     </form>
-    <p class="small" id="goIntro"></p>
     <div class="keybox" id="keyBox" hidden>
-      <p class="small" style="color:var(--ink)">בפעם הראשונה צריך מפתח גישה חינמי מספק נתונים. נרשמים באתר הספק, מעתיקים את המפתח לכאן (אפשר גם את כל הכתובת או הטקסט, המפתח יזוהה לבד), והוא נשמר רק בדפדפן הזה.</p>
-      <p class="small" style="margin-top:8px">אפשר לשמור מפתח לכל אחד משני הספקים. ב־Financial Modeling Prep יש 250 בקשות ביום, אבל התוכנית החינמית פתוחה רק לכמה עשרות מניות גדולות. Alpha Vantage פתוח לכל המניות האמריקאיות, עד 25 בקשות ביום. כששני המפתחות שמורים, האתר עובר לבד לספק השני כשצריך.</p>
+      <p class="small" style="color:var(--ink)">בפעם הראשונה צריך מפתח גישה חינמי מספק נתונים. הוא נשמר רק בדפדפן הזה.</p>
+      <details class="tip"><summary>מה ההבדל בין הספקים</summary><p class="small">אפשר לשמור מפתח לכל אחד מהם, והאתר עובר לבד לשני כשצריך. ב־Financial Modeling Prep יש 250 בקשות ביום, אבל רק לכמה עשרות מניות גדולות. Alpha Vantage פתוח לכל המניות האמריקאיות, עד 25 בקשות ביום.</p></details>
       <div class="row" style="margin-top:12px">
         <div><label for="prov">ספק</label><select id="prov"><option value="fmp">Financial Modeling Prep</option><option value="av">Alpha Vantage</option></select></div>
         <div><label for="apiKey">מפתח גישה</label><input id="apiKey" class="n" type="password" autocomplete="off" spellcheck="false"></div>
       </div>
       <p class="small" style="margin-top:10px"><a id="provLink" target="_blank" rel="noopener noreferrer">איפה מקבלים מפתח חינמי</a></p>
     </div>
-    <p class="small" id="keySaved" hidden style="margin-top:8px">מפתחות שמורים בדפדפן הזה<span id="keyTail"></span>. <button type="button" class="link" id="keyEdit">הוספה או החלפה</button> <button type="button" class="link" id="keyDel">מחיקה</button></p>
     <div class="msg" id="goMsg" role="status" aria-live="polite"></div>
     <details class="more" id="srcDet" hidden style="margin-top:12px"><summary>מקורות ופרטים <span class="small" id="srcCount"></span></summary><div class="in">
-      <p class="small" style="margin-bottom:8px">נתונים מהרשת יכולים להיות ישנים או שגויים, ולכן כדאי לבדוק את המספרים החשובים לפני החלטה.</p>
       <ul id="srcList" class="srcs"></ul>
     </div></details>
     <div id="demos" hidden></div>
@@ -305,7 +381,7 @@ main:has(#goMsg.busy) #report:not(:empty){animation:breathe 1.6s ease-in-out inf
   <section class="card res" id="report" aria-live="polite" aria-label="התוצאה" tabindex="-1"></section>
 
   <details class="card grp" id="editDet">
-    <summary>עריכת המספרים והתשובות <span class="small">לא חובה</span></summary>
+    <summary>עריכת המספרים והתשובות</summary>
     <div class="in">
       <p class="small">כל מה שנאסף מופיע כאן. אפשר לתקן כל מספר או תשובה, והתוצאה מתעדכנת מיד.</p>
       <div class="tabs" role="tablist" aria-label="איך מכניסים נתונים">
@@ -354,4 +430,4 @@ main:has(#goMsg.busy) #report:not(:empty){animation:breathe 1.6s ease-in-out inf
     </div>
   </details>
 </main>
-<footer><span id="ver"></span>. כלי עזר לניתוח, לא ייעוץ השקעות.</footer>
+<footer>לא ייעוץ השקעות</footer>

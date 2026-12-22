@@ -57,8 +57,8 @@ async function run({ now, mode, fmp, numbers, answers, q }) {
   $('q').value = q; $('goForm').dispatchEvent(new w.Event('submit', { cancelable: true }));
   await wait(mode === 'claude' ? 600 : 400);
   const txt = sel => [...d.querySelectorAll(sel)].map(x => x.textContent);
-  const out = { errs, msg: $('goMsg').textContent, verdict: (d.querySelector('#report .verdict') || {}).textContent, calc: txt('#report .calc li'), kpis: txt('#report .kpi'), notes: txt('#report .note'),
-    discTop: (d.querySelector('#report .disc-top') || {}).textContent, report: ($('report') || {}).textContent || '', labels: txt('label[for^="f-eps"]'),
+  const out = { errs, msg: $('goMsg').textContent, verdict: (d.querySelector('#report .verdict') || {}).textContent, calc: txt('#report .calc li'), kpis: txt('#report .kpi'), notes: txt('#report .note, #report .why li'),
+    discTop: (d.querySelector('#report .disc') || {}).textContent, report: ($('report') || {}).textContent || '', labels: txt('label[for^="f-eps"]'),
     fair: null };
   const fl = out.calc.find(t => /^שווי הוגן היום/.test(t)); out.fair = fl ? parseFloat(fl.replace(/,/g, '').match(/\$([\d.]+)/)[1]) : null;
   return out;
@@ -84,7 +84,7 @@ async function run({ now, mode, fmp, numbers, answers, q }) {
 
   // 3. שווי: אין תוספת על צמיחה, שיא מחזור מוריד את השווי, וטווח במקום מספר אחד
   ok(!a.calc.some(t => /צמיחה גבוהה/.test(t)), 'no growth premium on multiple', a.calc);
-  ok(a.kpis.some(t => /טווח השווי, מרע לטוב.*\$[\d,.]+ עד \$[\d,.]+/.test(t)), 'fair value shown as a range', a.kpis);
+  ok(/רע\$[\d,.]+.*רגיל\$[\d,.]+.*טוב\$[\d,.]+/.test(a.report), 'fair value shown as a range of three scenarios', a.report.slice(0, 300));
   const h = await run({ now: '2026-12-17T10:00:00Z', mode: 'claude', numbers: numbersMock(), answers: allYes('high'), q: 'MSFT' });
   const cyc = allYes('high'); cyc.answers.cyclical = { a: 'no', sure: 'high' };
   const hc = await run({ now: '2026-12-17T10:00:00Z', mode: 'claude', numbers: numbersMock(), answers: cyc, q: 'MSFT' });
@@ -107,7 +107,7 @@ async function run({ now, mode, fmp, numbers, answers, q }) {
   // 5. ניסוח: מסקנה לפי כללים והבהרה ליד המסקנה
   for (const r of [a, h, lo]) {
     ok(['עומדת בכללים', 'גבולית', 'דורשת בדיקה', 'לא עומדת בכללים'].includes(r.verdict), 'verdict wording', r.verdict);
-    ok(/לא ייעוץ השקעות/.test(r.discTop || ''), 'disclaimer next to verdict');
+    ok(/לא ייעוץ השקעות/.test(r.discTop || ''), 'one short disclaimer in the result');
     { const m = r.report.replace(/המלצות אנליסטים[\s\S]*?(זו דעתם|לא חלק מהמסקנה)/, '').match(/.{30}(מחיר כניסה|גודל פוזיציה|מתי לשקול מכירה).{30}/); ok(!m, 'no advice wording', m && m[0]); }
     ok(!r.errs.length, 'no script errors', r.errs);
   }

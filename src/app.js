@@ -238,6 +238,16 @@ const LAYOUT = [
 
 /* ---------- בניית הטופס ---------- */
 $('ver').textContent = 'גרסה ' + CONFIG.meta.version;
+// מידע והגדרות: חלון קטן מאחורי סמל המידע, כדי שהמסך הראשי יישאר נקי
+{
+  const dlg = $('infoDlg');
+  const close = () => { if (dlg.close) dlg.close(); else dlg.removeAttribute('open'); };
+  $('infoBtn').addEventListener('click', () => { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); });
+  $('infoClose').addEventListener('click', close);
+  dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
+  // החלפה או מחיקה של מפתח פותחות את תיבת המפתח במסך הראשי
+  for (const id of ['keyEdit', 'keyDel']) $(id).addEventListener('click', close);
+}
 const FMAP = Object.fromEntries(CONFIG.fields.map(f => [f.k, f]));
 const NEG = /^(revGrowth|revGrowth3y|niTTM|niRest|ni\d|eps\d|dilution|fcfTTM|histG|roic|roe|marginAvg|fcfConv|ocfConv|bvps|ffoPS)$/;
 function fieldHTML(f) {
@@ -1368,7 +1378,7 @@ const CHECKS = [
   { id: 'first', name: 'מתי החברה תרוויח', types: 'g', red: 1, why: 'ככל שהרווח הראשון רחוק יותר, התחזית פחות אמינה.', thr: () => `תוך ${T.fpPass} שנים. שנה נוספת גבולי`,
     run: c => { const f = c.x.first; if (f == null) return c.x.f.slice(1).some(has) ? { v: 'אין רווח בתחזית', s: 'fail' } : NA; return { v: f === 0 ? 'כבר רווחית' : String(fyL(f)), s: f <= T.fpPass ? 'pass' : f <= T.fpPass + 1 ? 'border' : 'fail' }; } },
   { id: 'runway', name: 'מזומן עד הרווח', types: 'gs', must: 1, why: 'חברה שנגמר לה הכסף לפני שהיא מרוויחה נאלצת להנפיק מניות במחיר נמוך.', thr: () => `מזומן פי ${T.runPass} מסך ההפסדים הצפויים עד הרווח. פי 1 גבולי`,
-    run: c => { if (!has(c.d.cash)) return NA; if (c.x.need <= 0) return !c.x.needKnown ? NA : { v: 'אין הפסדים צפויים', s: 'pass' }; const r = c.d.cash / c.x.need; return { v: `${mil(c.d.cash)} מול ${mil(c.x.need)}`, s: c.x.first == null ? 'fail' : r >= T.runPass ? 'pass' : r >= 1 ? 'border' : 'fail' }; } },
+    run: c => { if (c.x.need <= 0 && c.x.needKnown) return { v: 'אין הפסדים צפויים', s: 'pass' }; if (!has(c.d.cash)) return NA; if (c.x.need <= 0) return NA; const r = c.d.cash / c.x.need; return { v: `${mil(c.d.cash)} מול ${mil(c.x.need)}`, s: c.x.first == null ? 'fail' : r >= T.runPass ? 'pass' : r >= 1 ? 'border' : 'fail' }; } },
   { id: 'narrow', name: 'ההפסדים מצטמצמים', types: 'g', red: 1, why: 'הפסד שלא קטן משנה לשנה מראה שהעסק עוד לא מצא דרך להרוויח.', thr: () => 'כל שנה הפסד קטן יותר, עד רווח',
     run: c => { const s = c.x.f; if (!has(s[0])) return has(c.d.niTTM) && c.d.niTTM >= 0 ? SKIP('לא מפסידה') : NA; if (s[0] >= 0) return SKIP('לא מפסידה'); let ok = true, n = 0; for (let i = 1; i <= 5 && has(s[i]); i++) { n++; if (s[i] <= s[i - 1]) { ok = false; break; } if (s[i] > 0) break; } return n ? { v: ok ? 'מצטמצמים' : 'לא מצטמצמים', s: ok ? 'pass' : 'fail' } : NA; } },
   { id: 'margin', name: 'שולי רווח צפויים', types: 'g', info: 1, why: 'שוליים נמוכים מאוד לעומת הסקטור מעידים שהתחזית אולי אופטימית.', thr: () => 'להשוות למתחרים',
@@ -1600,43 +1610,45 @@ function colsSVG(rows) {
   return s + '</svg>';
 }
 function chartsHTML(res) {
-  const d = res.d, v = res.val, sv = v.scen || {};
-  const cmp = y => has(y) && has(d.price) ? (y >= d.price ? 'ok' : 'bad') : '';
-  const priceC = hbars([
-    { l: 'מחיר היום', v: d.price, c: 'alt' },
-    { l: 'תרחיש רע', v: sv.bear, c: cmp(sv.bear) },
-    { l: 'שווי הוגן (תרחיש רגיל)', v: v.fair, c: cmp(v.fair) },
-    { l: 'תרחיש טוב', v: sv.bull, c: cmp(sv.bull) }
-  ], x => money(x));
+  const d = res.d, v = res.val;
   // צמיחה: מה המחיר מניח, מול העבר של החברה ומול חברות דומות
   const m = v.impl, groC = m && !m.over && m.c5 >= 0 ? hbars([
-    { l: 'המחיר מניח, 5 שנים', v: m.c5 * 100, c: m.br ? (m.c5 <= m.br.med ? 'ok' : m.br.p != null && m.br.p < 20 ? 'bad' : 'mid') : 'mid' },
-    { l: m.pastRev ? 'ההכנסות ב־3 השנים האחרונות' : 'הרווח למניה ב־3 השנים האחרונות', v: has(m.past) && m.past >= 0 ? m.past * 100 : null, c: 'alt' },
+    { l: 'המחיר מניח', v: m.c5 * 100, c: ({ 's-pass': 'ok', 's-fail': 'bad' })[implCls(m)] || 'mid' },
+    { l: m.pastRev ? 'הכנסות, 3 שנים אחרונות' : 'רווח למניה, 3 שנים', v: has(m.past) && m.past >= 0 ? m.past * 100 : null, c: 'alt' },
     { l: 'חציון חברות דומות', v: m.br ? m.br.med * 100 : null, c: 'alt' }
   ], x => x.toFixed(1) + '%') : '';
   const tr = trendData(d), svg = colsSVG(tr);
-  const all = res.rows.concat(res.qrows).filter(r => !r.info && r.s !== 'skip');
-  const cnt = { pass: 0, border: 0, fail: 0, na: 0 };
-  for (const r of all) cnt[r.s in cnt ? r.s : 'na']++;
-  const tot = all.length || 1;
-  const seg = (k, col) => cnt[k] ? `<i style="width:${(cnt[k] / tot * 100).toFixed(1)}%;background:${col}"></i>` : '';
-  // בדיקות שנכשלו או גבוליות קודם, כולל שאלות על העסק; שאר השאלות מסוכמות בשורה אחת
-  const qBad = res.qrows.filter(r => !r.bonus && (r.s === 'fail' || r.s === 'border'));
-  const qRest = res.qrows.filter(r => !r.bonus && !qBad.includes(r));
-  const shown = res.rows.filter(r => !r.info && r.s !== 'skip').concat(qBad).map((r, i) => ({ r, i })).sort((a, b) => (ST_ORDER[a.r.s] ?? 3) - (ST_ORDER[b.r.s] ?? 3) || a.i - b.i).map(x => x.r);
-  const ck = shown.map(r => r.q
-    ? `<li><span class="dot d-${r.s}"></span><span>${esc(Q_TEXT[r.id] ? Q_TEXT[r.id].short : r.name)}</span><span class="val">${B(concern(r))}</span></li>`
-    : `<li><span class="dot d-${r.s}"></span><span>${esc(r.name)}</span><span class="val">${B(r.v ?? '—')}</span>${r.thr ? `<span class="thr">נדרש: ${B(r.thr)}</span>` : ''}</li>`).join('');
-  const qc = qCount(res);
-  const qLine = qc.tot ? `<p class="small" style="margin-top:8px">${qText(qc)} הפירוט בטבלת הבדיקות המלאה.</p>` : '';
+  if (!groC && !svg) return '';
   return `<div class="charts">
-    <div class="chart"><h3>מחיר מול טווח השווי</h3>${priceC}<p class="cap">התרחיש הרע הוא מרווח הביטחון: מחיר מתחתיו עדיין מניב את התשואה הנדרשת גם אם התחזיות יתבדו.</p></div>
-    ${groC ? `<div class="chart"><h3>צמיחה בשנה: מה המחיר מניח</h3>${groC}<p class="cap">${m.br ? `${brShort(m)}, בהכנסות. המאגר כולל רק חברות ששרדו.` : 'אין מספיק נתונים להשוואה לחברות דומות.'}</p></div>` : ''}
-    ${svg ? `<div class="chart cols"><h3>הכנסות ורווח לאורך השנים</h3><div class="legend"><span><i style="background:var(--blue)"></i>הכנסות</span><span><i style="background:var(--pass)"></i>רווח נקי</span><span><i style="background:var(--fail)"></i>הפסד</span></div>${svg}<p class="cap">בדולרים. עמודות בהירות עם כוכבית הן תחזית אנליסטים.</p></div>` : ''}
-    <div class="chart"><h3>מצב הבדיקות</h3><div class="stbar" role="img" aria-label="${cnt.pass} עברו, ${cnt.border} גבוליות, ${cnt.fail} נכשלו, ${cnt.na} לא נבדקו">${seg('pass', 'var(--pass)')}${seg('border', 'var(--border)')}${seg('fail', 'var(--fail)')}${seg('na', 'color-mix(in srgb,var(--mute) 35%,transparent)')}</div>
-      <div class="legend" style="margin-top:8px"><span><i style="background:var(--pass)"></i>עברו ${cnt.pass}</span><span><i style="background:var(--border)"></i>גבולי ${cnt.border}</span><span><i style="background:var(--fail)"></i>נכשלו ${cnt.fail}</span><span><i style="background:color-mix(in srgb,var(--mute) 35%,transparent)"></i>לא נבדק ${cnt.na}</span></div>
-      <ul class="ckl">${ck}</ul>${qLine}</div>
+    ${groC ? `<div class="chart"><h3>צמיחה בשנה, 5 שנים</h3>${groC}</div>` : ''}
+    ${svg ? `<div class="chart cols"><h3>הכנסות ורווח</h3><div class="legend"><span><i style="background:var(--blue)"></i>הכנסות</span><span><i style="background:var(--pass)"></i>רווח</span><span><i style="background:var(--fail)"></i>הפסד</span><span>* תחזית</span></div>${svg}</div>` : ''}
   </div>`;
+}
+// הבדיקות: פס מצב ורשימה קצרה, הנכשלות קודם. הסף וההסבר בלחיצה. שאלות בלי נתונים בשורה מקופלת אחת
+function checksHTML(res, openQ) {
+  const qBad = res.qrows.filter(r => !r.bonus && (r.s === 'fail' || r.s === 'border'));
+  const shown = res.rows.filter(r => !r.info && !r.ctx && r.s !== 'skip' && r.s !== 'na').concat(qBad).map((r, i) => ({ r, i })).sort((a, b) => (ST_ORDER[a.r.s] ?? 3) - (ST_ORDER[b.r.s] ?? 3) || a.i - b.i).map(x => x.r);
+  // הספירה והפס לפי מה שמוצג ברשימה, כדי שהמספרים יתאימו
+  const cnt = { pass: 0, border: 0, fail: 0 };
+  for (const r of shown) cnt[r.s]++;
+  const tot = shown.length || 1;
+  const seg = (k, col) => cnt[k] ? `<i style="width:${(cnt[k] / tot * 100).toFixed(1)}%;background:${col}"></i>` : '';
+  const naRows = res.rows.filter(r => !r.info && r.s === 'na');
+  const li = (r, thr) => r.q
+    ? `<li><span class="dot d-${r.s}"></span><span>${esc(Q_TEXT[r.id] ? Q_TEXT[r.id].short : r.name)}</span><span class="val">${B(Q_TEXT[r.id] && Q_TEXT[r.id].flag ? Q_TEXT[r.id].flag : r.v)}</span></li>`
+    : `<li><span class="dot d-${r.s}"></span><span>${esc(r.name)}</span><span class="val">${B(r.v ?? '—')}${thr && r.thr ? `<span class="thr">נדרש: ${B(r.thr)}</span>` : ''}</span></li>`;
+  const badL = shown.filter(r => r.s !== 'pass'), okL = shown.filter(r => r.s === 'pass');
+  const ck = badL.map(r => li(r, true)).join('');
+  const qc = qCount(res);
+  const open = openQ.concat(naRows.map(toCheck));
+  return `<section class="checks" aria-label="הבדיקות">
+    <div class="ck-head"><h3>הבדיקות</h3><span class="small">${[cnt.fail ? `${N(String(cnt.fail))} נכשלו` : '', cnt.border ? `${N(String(cnt.border))} גבולי` : '', `${N(String(cnt.pass))} עברו`].filter(Boolean).join(' · ')}</span></div>
+    <div class="stbar" role="img" aria-label="${cnt.pass} עברו, ${cnt.border} גבוליות, ${cnt.fail} נכשלו">${seg('fail', 'var(--fail)')}${seg('border', 'var(--border)')}${seg('pass', 'var(--pass)')}</div>
+    ${ck ? `<ul class="ckl">${ck}</ul>` : ''}
+    ${okL.length ? `<details class="more"><summary>עברו <span class="small">${N(String(okL.length))}</span></summary><div class="in"><ul class="ckl">${okL.map(r => li(r, false)).join('')}</ul></div></details>` : ''}
+    ${open.length ? `<details class="more"><summary>לבדיקה שלך <span class="small">${N(String(open.length))}</span></summary><div class="in"><p class="small">אין עליהן נתונים, ולכן הן לא נספרות בציון.</p><ul class="openq">${open.map(t => `<li>${B(t)}</li>`).join('')}</ul></div></details>` : ''}
+    ${qc.tot ? `<p class="small ck-q">${qText(qc)}</p>` : ''}
+  </section>`;
 }
 
 /* ---------- תצוגה ---------- */
@@ -1661,7 +1673,7 @@ function deepHTML(d) {
   if (DEEP.failed) return '<section class="deep"><h3>ניתוח מקיף של Claude</h3><p class="small">לא הצלחתי לכתוב את הניתוח הכתוב הפעם. אפשר לחפש את החברה שוב.</p></section>';
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
   return `<section class="deep" dir="rtl"><h3>ניתוח מקיף של Claude</h3>
-    <p class="small">נכתב ב־${esc(DEEP.date)} לפי חיפוש באינטרנט. זו תוספת להסבר, והמסקנה למעלה נקבעת רק לפי כללי האתר.</p>
+    <p class="small">${esc(DEEP.date)}, לפי חיפוש ברשת. לא חלק מהמסקנה.</p>
     ${DEEP.sections.map(x => `<h4>${DEEP_HE[x.id]}</h4><p>${B(x.text)}</p>`).join('')}
     ${DEEP.sources.length ? `<p class="small">מקורות: ${DEEP.sources.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title || host(x.url))}</a>`).join(' · ')}</p>` : ''}
   </section>`;
@@ -1672,14 +1684,13 @@ function analystHTML(d) {
   const segs = [['sbuy', 'var(--pass)'], ['buy', 'color-mix(in srgb,var(--pass) 60%,transparent)'], ['hold', 'color-mix(in srgb,var(--mute) 45%,transparent)'], ['sell', 'color-mix(in srgb,var(--fail) 60%,transparent)'], ['ssell', 'var(--fail)']];
   const tot = a.counts.reduce((t, v) => t + v, 0);
   const bar = tot ? `<div class="an-bar" role="img" aria-label="${esc(segs.map(([k], i) => `${AN_HE[k]} ${a.counts[i]}`).join(', '))}">${segs.map(([k, c], i) => a.counts[i] ? `<i style="flex:${a.counts[i]};background:${c}"></i>` : '').join('')}</div>
-    <p class="an-sum">${anSplit(a)}</p>
-    <ul class="an-rows">${segs.map(([k, c], i) => `<li><i style="background:${c}"></i><span>${AN_HE[k]}</span><b class="num">${a.counts[i]}</b></li>`).join('')}</ul>` : '<p class="small">הספק לא מסר כמה אנליסטים ממליצים על כל אפשרות, רק את ההמלצה הכללית.</p>';
+    <p class="an-sum">${anSplit(a)}</p>` : '';
   const tgt = a.target ? `<div class="an-t"><div><span>מחיר יעד ממוצע</span><b>${money(a.target)}</b></div>${up != null ? `<div><span>מול המחיר היום</span><b class="${up >= 0 ? 's-pass' : 's-fail'}">${up >= 0 ? '+' : ''}${pct(up)}</b></div>` : ''}${a.low && a.high ? `<div><span>טווח היעדים</span><b>${money(a.low)} עד ${money(a.high)}</b></div>` : ''}</div>` : '';
   const who = a.srcName || (a.src ? (() => { try { return new URL(a.src).hostname.replace(/^www\./, ''); } catch (e) { return ''; } })() : '');
   return `<section class="analysts">
     <div class="an-head"><h3>המלצות אנליסטים</h3>${a.cons ? `<span class="verdict ${AN_CLS[a.cons]}">${AN_HE[a.cons]}</span>` : ''}</div>
     ${bar}${tgt}
-    <p class="small">${a.n ? `לפי ${a.n} אנליסטים. ` : ''}זו דעת האנליסטים בוול סטריט, והיא לא חלק מהמסקנה של האתר.${who ? ` מקור: ${esc(who)}${a.date ? `, ${esc(a.date)}` : ''}.` : ''}</p>
+    <p class="small">${a.n ? `${a.n} אנליסטים. ` : ''}לא חלק מהמסקנה.${who ? ` מקור: ${esc(who)}${a.date ? `, ${esc(a.date)}` : ''}.` : ''}</p>
   </section>`;
 }
 // ספירה אחת של השאלות על העסק, לכל מקום שמציג אותה. שאלות בונוס לא נספרות
@@ -1690,12 +1701,12 @@ function qCount(res) {
   return c;
 }
 const qcN = c => `${c.ans} מתוך ${c.tot}`;
-const qText = c => `שאלות על העסק: ${c.ans} מתוך ${c.tot} נענו${c.ans ? ` (${c.pass} עברו${c.bad ? `, ${c.bad} גבוליות או לא עברו ומופיעות למעלה` : ''})` : ''}${c.open ? `, ו־${c.open} נשארו פתוחות` : ''}.`;
+const qText = c => `שאלות על העסק: ${c.ans} מתוך ${c.tot} נענו${c.ans ? `, ${c.pass} עברו` : ''}.`;
 function render(res) {
   const d = res.d, v = res.val;
   $('typeLine').textContent = res.auto ? `לפי הנתונים זו ${TYPES[res.auto]}${res.x.typeWhy ? `: ${res.x.typeWhy}` : ''}.` : 'כדי לזהות את סוג החברה צריך צמיחת הכנסות, או לסמן שאין לה הכנסות ממוצר משלה.';
   if (!res.type) {
-    $('report').innerHTML = `<p class="empty">${AUTO.on ? 'לא נמצאו מספיק נתונים כדי לנתח. אפשר להשלים אותם בעריכה, למטה.' : 'כתבו למעלה שם של חברה, והניתוח יופיע כאן.'}</p>`;
+    $('report').innerHTML = AUTO.on ? '<p class="empty">לא נמצאו מספיק נתונים לניתוח. אפשר להשלים אותם בעריכה.</p>' : '';
     return;
   }
   const title = d.name || d.ticker || 'החברה';
@@ -1703,6 +1714,7 @@ function render(res) {
   const bad = r => `<li${r.s === 'fail' ? ' class="red"' : ''}>${B(concern(r))}${r.s === 'border' ? ' (גבולי)' : ''}</li>`;
   const fr = fairRange(v), im = v.impl;
   const calc = [
+    im && !im.over ? `צמיחה שהמחיר מניח: ${implTxt(v, d)}` : !im ? (IMPL_WHY[v.implWhy] || IMPL_WHY.nofcf) : null,
     v.year != null ? `שנת היעד: שנת הכספים שמסתיימת ב${MONTHS[FISC.m - 1]} ${fyEnd(fyL(v.year), FISC.m).getFullYear()}, בעוד ${v.yrs} שנים (${esc(v.yearWhy)})` : 'לא נמצאה שנה רווחית בתחזית',
     v.eps != null ? `רווח צפוי למניה ב־${fyL(v.year)}: <b>${money(v.eps)}</b> (${esc(v.epsSrc)})` : null,
     ...v.steps.map(B),
@@ -1722,48 +1734,50 @@ function render(res) {
   if (res.unknownKey) notes.push(`${res.unasked} שאלות על העסק לא נענו, ו־${res.unknownKey} מהן חשובות. בלי תשובות עליהן המסקנה לא תהיה יותר מ״גבולית״, והציון לא סופר אותן. אפשר לענות עליהן בעריכה.`);
   else if (res.unasked && !(res.lightOpen && res.lightOpen.length)) notes.push(`${res.unasked} שאלות על העסק לא נענו. אף אחת מהן לא חיונית, אבל אפשר לענות עליהן בעריכה.`);
   if (res.lightOpen && res.lightOpen.length) notes.push(`על ${res.lightOpen.length} שאלות אין נתונים שעונים עליהן, ולכן הן נשארו לבדיקה שלכם ולא נספרות בציון: ${res.lightOpen.join('; ')}.`);
-  // הפס "מצב הבדיקות" סופר כל בדיקה בלי נתונים; כאן מסבירים מה נכלל בו מעבר לשאלות שלמעלה
-  { const naAll = res.rows.concat(res.qrows).filter(r => !r.info && r.s !== 'skip' && !['pass', 'border', 'fail'].includes(r.s));
-    const nl = res.lightOpen ? res.lightOpen.length : 0, other = naAll.filter(r => !(r.q && r.light && !r.bonus));
-    if (other.length && naAll.length) notes.push(`בפס ״מצב הבדיקות״ ${naAll.length} בדיקות מסומנות כ״לא נבדקו״${nl ? `: ${nl} השאלות שלמעלה, ועוד ${other.length} שאין עליהן נתונים` : ' כי אין עליהן נתונים'}: ${other.map(r => Q_TEXT[r.id] ? Q_TEXT[r.id].short : r.name).join(', ')}.`); }
+  // אזהרה בשורה קצרה: בלי הקידומת ובלי ההסבר של ההערכה, שמופיע בטבלת הבדיקות
+  const shortWhy = w => String(w).replace(/^(סימן אזהרה|לתשומת לב): /, '').replace(/ \(הערכה: [^)]*\)$/, '');
+  const warnCls = w => /^לתשומת לב/.test(w) ? 'w-info' : /^סימן אזהרה/.test(w) ? 'w-warn' : /^כדאי לבדוק/.test(w) ? 'w-open' : 'w-bad';
+  const sanity = notes.filter(t => /^בדיקת סבירות/.test(t)), otherNotes = notes.filter(t => !/^בדיקת סבירות/.test(t) && !/^על \d+ שאלות אין נתונים/.test(t) && !/^הנתונים נאספו אוטומטית/.test(t));
+  const openQ = res.lightOpen || [];
+  // בדיקה שנכשלה מופיעה פעם אחת, ברשימת הבדיקות. למעלה נשארות רק אזהרות שאין להן שורה שם
+  const rowTxt = new Set(res.rows.concat(res.qrows).filter(r => r.s === 'fail' || r.s === 'border').map(concern));
+  const topWhy = res.why.filter(w => !rowTxt.has(String(w).replace(/^(סימן אזהרה|לתשומת לב): /, ''))).map(w => {
+    const m = String(w).match(/^כדאי לבדוק \(\d+\): (.*)$/);
+    if (!m) return w;
+    const items = m[1].replace(/, ועוד \d+ בטבלת הבדיקות$/, '').split('; ');
+    return items.every(t => / \(חסרים נתונים\)$/.test(t)) ? `כדאי לבדוק: חסרים נתונים על ${items.map(t => t.replace(/ \(חסרים נתונים\)$/, '')).join(', ')}` : w;
+  });
+  const fxCur = AUTO.on && AUTO.fx ? (String(AUTO.fx).match(/במטבע ([A-Z]{3})/) || [])[1] : null;
   $('report').innerHTML = `
     <div class="hero">
-      <div><h2>${esc(title)}</h2><div class="tick">${d.ticker ? esc(d.ticker) + ' · ' : ''}${TYPES[res.type]} · סיכון ${res.risk} · מחיר ${N(money(d.price))}</div></div>
+      <div><h2><bdi>${esc(title)}</bdi></h2><div class="tick">${d.ticker ? `<bdi class="num">${esc(d.ticker)}</bdi> · ` : ''}${TYPES[res.type]} · ${N(money(d.price))}</div></div>
       <div class="verdict ${res.verdict.c}">${esc(res.verdict.v)}</div>
     </div>
-    <p class="lead">${B(res.lead)}</p>
-    <p class="disc-top">${esc(DISC)}</p>
-    ${AUTO.on && AUTO.fx ? `<p class="disc-top fx-note">${B(AUTO.fx)}</p>` : ''}
-    ${res.why.length ? `<ul class="why small" style="margin-top:6px">${res.why.map(w => `<li>${B(w)}</li>`).join('')}</ul>` : ''}
-    <div class="kpis">
-      ${im && !im.over ? `<div class="kpi"><span>צמיחה שהמחיר מניח</span><b class="${im.br ? (im.c5 <= im.br.med ? 's-pass' : im.br.p != null && im.br.p < 20 ? 's-fail' : '') : ''}">${N((im.under ? 'פחות מ־' : '') + pct(im.c5, 0))}</b><span>בשנה ב־5 שנים${im.br ? `. ${brShort(im)}` : ''}</span></div>`
-        : `<div class="kpi"><span>המחיר מול טווח השווי</span><b class="${posCls(d.price, fr)}">${N(posTxt(d.price, fr))}</b><span>${im && im.over ? 'המחיר מניח צמיחה של יותר מ־100% בשנה' : IMPL_WHY[v.implWhy] || IMPL_WHY.nofcf}</span></div>`}
-      <div class="kpi"><span>טווח השווי, מרע לטוב</span><b class="rng">${N(rangeTxt(fr))}</b><span>${has(v.fair) ? `רגיל ${N(money(v.fair))}, ` : ''}מחיר ${N(money(d.price))}</span></div>
-      <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div><span>מתוך 100. המסקנה לא נקבעת לפי הציון</span></div>
-    </div>
+    <p class="lead">${B(firstSentence(res.lead))}</p>
+    ${topWhy.length || sanity.length ? `<ul class="why">${topWhy.map(w => `<li class="${warnCls(w)}">${B(shortWhy(w))}</li>`).join('')}${sanity.map(t => `<li class="w-bad">${esc(t)}</li>`).join('')}</ul>` : ''}
     ${scenHTML(v, d)}
+    <div class="kpis">
+      ${im && !im.over ? `<div class="kpi"><span>צמיחה שהמחיר מניח</span><b class="${implCls(im)}">${N((im.under ? 'פחות מ־' : '') + pct(im.c5, 0))}</b><span>בשנה, ב־5 השנים הבאות</span>${im.br ? `<span class="kpi-br">${brShort(im)}</span>` : ''}</div>`
+        : `<div class="kpi"><span>המחיר מול טווח השווי</span><b class="${posCls(d.price, fr)}">${N(posTxt(d.price, fr))}</b>${im && im.over ? '<span>המחיר מניח צמיחה של יותר מ־100% בשנה</span>' : ''}</div>`}
+      <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div></div>
+    </div>
+    ${AUTO.on && AUTO.fx ? `<details class="more fx-note"><summary>הסכומים הומרו לדולר${fxCur ? ` מ־<bdi class="num">${fxCur}</bdi>` : ''}</summary><div class="in"><p class="small">${B(AUTO.fx)}</p></div></details>` : ''}
+    ${checksHTML(res, openQ)}
     ${analystHTML(d)}
     ${deepHTML(d)}
-    ${notes.map(t => `<p class="note">${esc(t)}</p>`).join('')}
     ${chartsHTML(res)}
-    <details class="more" open><summary>מה המספרים אומרים</summary><div class="in"><div class="plan">
-      <div><b>טווח השווי</b>${N(rangeTxt(fr))}. הקצה הנמוך הוא התרחיש הרע: תחזיות נמוכות ב־${T.haircut}% והמכפיל הנמוך מבין החישובים. הוא משמש כמרווח הביטחון, ולכן אין מחיר קנייה נפרד</div>
-      ${im && !im.over ? `<div><b>צמיחה שהמחיר מניח</b>${N(implTxt(v, d))}</div>` : ''}
-      <div><b>רמת סיכון</b>${res.risk}, ולכן התשואה הנדרשת היא ${N(pct(v.h, 0))} לשנה</div>
-      <div><b>עדכון</b>המספרים משתנים בכל דוח רבעוני, ולכן כדאי לנתח שוב אחרי כל דוח</div>
-      <div><b>מה לבדוק בעצמכם</b>נתונים שסומנו כהערכה, ושאלות שנענו בביטחון נמוך או לא נענו</div>
-    </div></div></details>
+    <details class="more"><summary>איך חושב השווי</summary><div class="in"><ul class="calc">${calc.map(x => `<li>${x}</li>`).join('')}</ul></div></details>
     <details class="more"><summary>חוזקות וסיכונים</summary><div class="in"><div class="lists">
       <div><h3>חוזקות</h3>${res.strengths.length ? `<ul>${res.strengths.map(li).join('')}</ul>` : '<p class="small">אין עדיין.</p>'}</div>
-      <div><h3>סיכונים וסימני אזהרה</h3>${res.reds.length || res.risks.length ? `<ul>${res.reds.map(bad).join('')}${res.risks.map(bad).join('')}</ul>` : '<p class="small">לא נמצאו.</p>'}</div>
+      <div><h3>סיכונים</h3>${res.reds.length || res.risks.length ? `<ul>${res.reds.map(bad).join('')}${res.risks.map(bad).join('')}</ul>` : '<p class="small">לא נמצאו.</p>'}</div>
     </div></div></details>
-    <details class="more"><summary>איך חושב השווי</summary><div class="in"><ul class="calc">${calc.map(x => `<li>${x}</li>`).join('')}</ul></div></details>
-    <details class="more"><summary>כל הבדיקות בטבלה (${res.rows.length + res.qrows.length})</summary><div class="in">
+    ${otherNotes.length ? `<details class="more"><summary>הערות <span class="small">${N(String(otherNotes.length))}</span></summary><div class="in">${otherNotes.map(t => `<p class="note">${esc(t)}</p>`).join('')}</div></details>` : ''}
+    <details class="more"><summary>כל הבדיקות בטבלה <span class="small">${N(String(res.rows.length + res.qrows.length))}</span></summary><div class="in">
       <div class="scroll"><table class="stack"><thead><tr><th>בדיקה</th><th>ערך</th><th>סף</th><th>מצב</th></tr></thead><tbody>${res.rows.map(row).join('')}</tbody></table></div>
       <h3 style="font-size:16px;margin:16px 0 4px">שאלות על העסק</h3>
       <div class="scroll"><table class="stack"><thead><tr><th>שאלה</th><th>תשובה</th><th>סף</th><th>מצב</th></tr></thead><tbody>${res.qrows.map(row).join('')}</tbody></table></div>
     </div></details>
-    <div class="actions"><button type="button" id="copyRep">העתקת הדוח כטקסט</button></div>
+    <div class="actions"><button type="button" class="sm" id="copyRep">העתקת הדוח</button></div>
     <div class="msg" id="copyMsg" role="status"></div>
     <p class="disc">${esc(DISC)}</p>`;
   $('copyRep').addEventListener('click', () => copy(reportText(res), $('copyMsg')));
@@ -1773,12 +1787,11 @@ const sgn = x => x == null || !isFinite(x) ? '—' : (x > 0 ? '+' : '') + pct(x,
 function scenHTML(v, d) {
   if (v.fair == null) return '';
   const sv = v.scen || { base: v.fair };
-  const cell = (k, l) => has(sv[k]) ? `<div><span>${l}</span><b>${N(money(sv[k]))}</b><span>${pos(d.price) ? N(sgn(sv[k] / d.price - 1)) + ' מהמחיר' : ''}</span></div>` : '';
-  const dg = v.dcf && !v.dcf.neg && pos(v.fair) ? v.dcf.v / v.fair - 1 : null;
-  const dl = v.dcf && v.dcf.neg ? 'התזרים החופשי אחרי תגמול במניות שלילי, ולכן אין שווי לפי תזרים.' : dg != null ? `שווי לפי תזרים מזומנים: <b>${N(money(v.dcf.v))}</b>, ${Math.abs(dg) <= T.dcfGap / 100 ? 'קרוב לשווי לפי מכפיל' : `פער של ${N(sgn(dg))} מהשווי לפי מכפיל, ולכן כדאי לבדוק את ההנחות`}.` : '';
-  return `<div class="scen">${cell('bear', 'תרחיש רע')}${cell('base', 'תרחיש רגיל')}${cell('bull', 'תרחיש טוב')}</div>
-    <p class="small scen-note">${dl}</p>`;
+  const cell = (k, l) => has(sv[k]) ? `<div class="sc-${k}"><span>${l}</span><b>${N(money(sv[k]))}</b><span>${pos(d.price) ? N(sgn(sv[k] / d.price - 1)) : ''}</span></div>` : '';
+  return `<div class="scen-wrap"><div class="scen-h"><span>שווי למניה</span><span>${pos(d.price) ? `מחיר ${N(money(d.price))}` : ''}</span></div><div class="scen">${cell('bear', 'רע')}${cell('base', 'רגיל')}${cell('bull', 'טוב')}</div></div>`;
 }
+const implCls = m => !m || !m.br ? '' : m.c5 <= m.br.med ? 's-pass' : m.br.p != null && m.br.p < 5 ? 's-fail' : m.br.p != null && m.br.p < 20 ? 's-border' : '';
+const firstSentence = t => { const m = String(t || '').match(/^[^.]*\.(?=\s|$)/); return m ? m[0] : String(t || ''); };
 // טווח שווי אחד בכל מקום: מהתרחיש הרע ועד התרחיש הטוב
 function fairRange(v) {
   const sv = v.scen || {}, a = [sv.bear, v.fair, sv.bull].filter(has);
@@ -1791,7 +1804,7 @@ const IMPL_WHY = { method: 'בבנק ובקרן נדל״ן השווי לא נמ�
 const posTxt = (p, r) => !r || !pos(p) ? '—' : p < r.lo ? 'מתחת לטווח' : p > r.hi ? 'מעל הטווח' : 'בתוך הטווח';
 const posCls = (p, r) => !r || !pos(p) ? '' : p < r.lo ? 's-pass' : p > r.hi ? 's-fail' : '';
 const rangeTxt = r => !r ? '—' : Math.abs(r.hi - r.lo) < 0.5 ? money(r.hi) : `${money(r.lo)} עד ${money(r.hi)}`;
-const DISC = 'זהו חישוב אוטומטי לפי כללים קבועים, על נתונים שעלולים להיות חסרים או שגויים. זה לא ייעוץ השקעות ולא המלצה לקנות או למכור. בדקו את הנתונים לפני כל החלטה.';
+const DISC = 'חישוב אוטומטי לפי כללים קבועים, על נתונים שעלולים להיות חסרים או שגויים. לא ייעוץ השקעות.';
 function reportText(res) {
   const d = res.d, v = res.val, L = [];
   L.push(`${d.name || d.ticker || 'חברה'}${d.ticker && d.name ? ` (${d.ticker})` : ''}: ${res.verdict.v}`, DISC);
@@ -2481,7 +2494,7 @@ async function goClaude(q0) {
     hist = o._hist; revF = o._revF || null; niF = o._niF || null; mcap = o.marketCap;
     for (const k of Object.keys(data)) delete data[k];
     for (const [k, v] of Object.entries(o)) if (!k.startsWith('_') && k !== 'marketCap') data[k] = v;
-    fxNote = cv.note; fxMsg = ' הסכומים הומרו לדולר מהמטבע שבו החברה מדווחת, והפירוט מופיע בראש התוצאה.';
+    fxNote = cv.note; fxMsg = ' הסכומים הומרו לדולר.';
     addSource({ label: 'המרת מטבע', shown: fxNote, source: /^https:\/\//i.test(f.source || '') ? String(f.source).trim() : '' });
   }
   // ענף, תזרים, תשואה על ההון ומכפיל בעבר, מהשנים שנאספו ומהמאגר של רשות ניירות הערך (כשאפשר)
@@ -2531,7 +2544,7 @@ async function goClaude(q0) {
   setQual(qa, false);
   run();
   const qc = qCount(LAST && LAST.main);
-  say(msg, `נאספו ${n} נתונים ו־${qcN(qc)} השאלות על העסק נענו. התשובות הן הערכה של Claude לפי מה שמצא, והמקורות מופיעים למטה. אפשר לשנות כל תשובה בעריכה.${fxMsg}`, true);
+  say(msg, `נאספו ${n} נתונים, ו־${qcN(qc)} השאלות נענו לפי הערכה של Claude.${fxMsg}`, true);
   goDeep(q, ticker);
 }
 const SURE_HE = { high: 'בביטחון גבוה', medium: 'בביטחון בינוני', low: 'בביטחון נמוך' };
@@ -2834,7 +2847,7 @@ async function goProv(q) {
       if (my !== RUN) return;
       const cv = toUsd(data, fx, m.s);
       if (!cv.ok) return say(msg, cv.msg, false);
-      fxNote = cv.note; fxMsg = ' הסכומים הומרו לדולר מהמטבע שבו החברה מדווחת, והפירוט מופיע בראש התוצאה.';
+      fxNote = cv.note; fxMsg = ' הסכומים הומרו לדולר.';
     }
     const isUS = !data._cur || data._cur === 'USD';
     let pyAvail = data._pyAvail; delete data._pyAvail; delete data._ordSh; delete data._cur;
@@ -2890,7 +2903,7 @@ async function goProv(q) {
     const via = fails.fmp === 'premium' ? ` הנתונים הגיעו מ־Alpha Vantage, כי ${m.s} לא כלולה בתוכנית החינמית של Financial Modeling Prep.` : typed && fails[tp] === 'auth' ? ` ${PROV_NAME[tp]} לא קיבל את המפתח שהודבק, ולכן הנתונים הגיעו מ־${PROV_NAME[prov]}.` : '';
     showResult();
     const qc = qCount(LAST && LAST.main);
-    say(msg, `נאספו ${n} נתונים על ${data.name || m.s} (${m.s}), ו־${qcN(qc)} השאלות על העסק נענו אוטומטית לפי הדוחות. אפשר לתקן כל תשובה בעריכה.${fxMsg}${via}`, true);
+    say(msg, `נאספו ${n} נתונים, ו־${qcN(qc)} השאלות נענו לפי הדוחות.${fxMsg}${via}`, true);
   } catch (e) {
     if (my !== RUN) return;
     const t = String(e && e.message || e), k = errKind(e);

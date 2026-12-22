@@ -124,8 +124,8 @@
     let html = '';
     const p = S.prevForReport && S.prevForReport.t === t ? S.prevForReport.rec : null;
     if (p) html += `<p class="sap-diff">${diffLine(p, latest(e))}</p>`;
-    html += `<div class="actions"><button type="button" class="sm" data-sap="watch" data-t="${esc(t)}" aria-pressed="${e && e.watch ? 'true' : 'false'}">${e && e.watch ? '★ ברשימת המעקב' : '☆ הוספה לרשימת המעקב'}</button>`;
-    if (S.opts.links !== false && linkBase()) html += `<button type="button" class="sm" data-sap="link" data-t="${esc(t)}">העתקת קישור לניתוח</button>`;
+    html += `<div class="actions"><button type="button" class="sm" data-sap="watch" data-t="${esc(t)}" aria-pressed="${e && e.watch ? 'true' : 'false'}">${e && e.watch ? '★ במעקב' : '☆ הוספה למעקב'}</button>`;
+    if (S.opts.links !== false && linkBase()) html += `<button type="button" class="sm" data-sap="link" data-t="${esc(t)}">העתקת קישור</button>`;
     html += `</div><div class="msg" data-sap-msg role="status"></div>`;
     if (S.saveFailed) html += `<p class="small">לא הצלחתי לשמור בדפדפן הזה, ולכן ההיסטוריה לא תישמר.</p>`;
     else if (S.store && S.store.kind === 'memory') html += `<p class="small">הדפדפן הזה לא מאפשר שמירה, ולכן ההיסטוריה תימחק כשתסגרו את הדף.</p>`;
@@ -157,15 +157,15 @@
     if (!q) { q = document.createElement('div'); q.id = 'sapQuick'; q.className = 'sap-quick'; q.setAttribute('aria-label', 'רשימת המעקב והחיפושים האחרונים'); form.parentNode.insertBefore(q, form.nextSibling); }
     if (!S.ready) { q.innerHTML = ''; return; }
     const all = Object.values(S.items).filter(e => latest(e));
+    // שורה אחת: קודם המניות במעקב, אחר כך החיפושים האחרונים, כל מניה פעם אחת. רק הטיקר, והשם בריחוף
     const w = all.filter(e => e.watch).sort((a, b) => a.t.localeCompare(b.t));
-    const recent = all.slice().sort((a, b) => lastAt(b) - lastAt(a)).slice(0, 8);
-    const chip = e => `<span class="sap-chip${e.watch ? ' on' : ''}"><button type="button" class="sap-go" data-sap="again" data-t="${esc(e.t)}" title="לנתח שוב">${ltr(e.t)}${e.name ? ` <span class="sap-nm">${esc(e.name.slice(0, 22))}</span>` : ''}</button><button type="button" class="sap-star" data-sap="watch" data-t="${esc(e.t)}" aria-pressed="${e.watch ? 'true' : 'false'}" aria-label="${e.watch ? 'הסרה מרשימת המעקב' : 'הוספה לרשימת המעקב'}" title="${e.watch ? 'הסרה מרשימת המעקב' : 'הוספה לרשימת המעקב'}">${e.watch ? '★' : '☆'}</button></span>`;
+    const recent = all.filter(e => !e.watch).sort((a, b) => lastAt(b) - lastAt(a));
+    const row = w.concat(recent).slice(0, 10);
+    const chip = e => `<button type="button" class="sap-go${e.watch ? ' on' : ''}" data-sap="again" data-t="${esc(e.t)}" title="${esc(e.name || e.t)}" aria-label="${esc((e.name || e.t) + (e.watch ? ', במעקב' : ''))}">${e.watch ? '<span class="sap-dot" aria-hidden="true">★</span>' : ''}${ltr(e.t)}</button>`;
     let h = '';
-    if (w.length) h += `<div class="sap-row"><span class="sap-lbl">רשימת המעקב</span>${w.map(chip).join('')}</div>`;
-    if (recent.length) h += `<div class="sap-row"><span class="sap-lbl">חיפושים אחרונים</span>${recent.map(chip).join('')}</div>`;
+    if (row.length) h += `<div class="sap-row">${row.map(chip).join('')}</div>`;
     // בפעם הראשונה: כמה דוגמאות כדי להתחיל בלחיצה אחת
-    if (!all.length) h += `<div class="sap-row"><span class="sap-lbl">לדוגמה</span>${[['AAPL', 'אפל'], ['MSFT', 'מיקרוסופט'], ['NVDA', 'אנבידיה'], ['KO', 'קוקה קולה']].map(([t, nm]) => `<span class="sap-chip"><button type="button" class="sap-go sap-try" data-sap="again" data-t="${t}">${esc(nm)} <span class="sap-nm">${ltr(t)}</span></button></span>`).join('')}</div>`;
-    if (h) h += `<p class="small sap-tip">לחיצה על מניה מנתחת אותה שוב. הכוכב מוסיף אותה לרשימת המעקב או מסיר אותה. הכול נשמר ${S.store && S.store.kind === 'claude' ? 'בחשבון שלכם בדף הזה' : 'בדפדפן הזה בלבד'}.</p>`;
+    else h += `<div class="sap-row">${[['AAPL', 'אפל'], ['MSFT', 'מיקרוסופט'], ['NVDA', 'אנבידיה'], ['KO', 'קוקה קולה']].map(([t, nm]) => `<button type="button" class="sap-go sap-try" data-sap="again" data-t="${t}" title="${t}">${esc(nm)}</button>`).join('')}</div>`;
     h += `<div class="msg" data-sap-msg role="status"></div>`;
     q.innerHTML = h;
   }
@@ -187,8 +187,9 @@
     const w = all.filter(e => e.watch).sort((a, b) => a.t.localeCompare(b.t));
     const recent = all.filter(e => latest(e)).sort((a, b) => lastAt(b) - lastAt(a)).slice(0, 10);
     let h = `<h2 class="sap-h">המעקב שלי</h2>`;
-    if (!S.ready) { p.innerHTML = h + '<p class="small">טוען…</p>'; return; }
-    if (!all.length) { p.innerHTML = h + '<p class="small">כאן יופיעו המניות שתסמנו למעקב והניתוחים שעשיתם, עם תאריך, כדי שאפשר יהיה לראות מה השתנה.</p>'; return; }
+    if (!S.ready) { p.hidden = true; p.innerHTML = h; return; }
+    p.hidden = S.ready && !all.length;
+    if (!all.length) { p.innerHTML = h; return; }
     if (w.length) {
       h += `<p class="small">המחיר הוא המחיר ביום הניתוח, לא המחיר עכשיו.</p><div class="scroll"><table class="stack sap-t"><thead><tr><th>מניה</th><th>מסקנה</th><th>מחיר</th><th>שווי הוגן</th><th>פער</th><th>תאריך</th><th></th></tr></thead><tbody>`;
       for (const e of w) {
@@ -200,7 +201,7 @@
       h += `</tbody></table></div>`;
     } else h += `<p class="small">עוד אין מניות ברשימת המעקב. אפשר להוסיף מניה מהכפתור שמתחת לתוצאה.</p>`;
     h += `<details class="more"><summary>ניתוחים אחרונים (${ltr(String(recent.length))})</summary><div class="in"><ul class="sap-rec">${recent.map(e => { const r = latest(e); return `<li><button type="button" class="link" data-sap="again" data-t="${esc(e.t)}">${ltr(e.t)}</button> ${esc(e.name)}: ${esc(r.verdict || '—')}, שווי הוגן ${money(r.fair)}, ${dateS(r.at)}${e.watch ? '' : ` <button type="button" class="link" data-sap="watch" data-t="${esc(e.t)}">הוספה למעקב</button>`}</li>`; }).join('')}</ul></div></details>`;
-    h += `<div class="actions"><button type="button" class="sm" data-sap="csv">הורדת ההיסטוריה כקובץ טבלה</button><button type="button" class="sm" data-sap="alerts">העתקת הרשימה להתראה</button><button type="button" class="sm" data-sap="clear">${Date.now() < S.clearArm ? 'לחצו שוב כדי למחוק הכול' : 'מחיקת הכול'}</button></div><div class="msg" data-sap-pmsg role="status"></div>`;
+    h += `<details class="more"><summary>עוד</summary><div class="in"><div class="actions" style="margin-top:0"><button type="button" class="sm" data-sap="csv">הורדת ההיסטוריה כקובץ טבלה</button><button type="button" class="sm" data-sap="alerts">העתקת הרשימה להתראה</button><button type="button" class="sm" data-sap="clear">${Date.now() < S.clearArm ? 'לחצו שוב כדי למחוק הכול' : 'מחיקת הכול'}</button></div></div></details><div class="msg" data-sap-pmsg role="status"></div>`;
     p.innerHTML = h;
   }
   function histHTML(e) {

@@ -21,7 +21,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await w.SAP.init();
   const P = () => w.document.getElementById('sapPanel');
   assert(P() && /המעקב שלי/.test(P().textContent), 'panel created');
-  assert(/כאן יופיעו/.test(P().textContent), 'empty state');
+  assert(P() && P().hidden, 'empty panel stays hidden');
   // manual run (not auto) is not saved
   let r1 = res('AAPL', 'Apple', 150, 190, 'פסילה');
   w.SAP.decorate(r1); await w.SAP.saved(r1, r1, { auto: false, Y: 2026, ver: '0.6.13', mode: 'prov', ticker: 'AAPL' });
@@ -29,7 +29,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await w.SAP.saved(r1, r1, { auto: true, Y: 2026, ver: '0.6.13', mode: 'prov', ticker: 'AAPL' });
   assert(w.SAP._state.items.AAPL.hist.length === 1, 'auto saved');
   const bar = () => w.document.querySelector('#report .sap-bar');
-  assert(bar() && /הוספה לרשימת המעקב/.test(bar().textContent), 'bar shown');
+  assert(bar() && /הוספה למעקב/.test(bar().textContent), 'bar shown');
   assert(bar().nextElementSibling && bar().nextElementSibling.className === 'disc', 'bar before disclaimer');
   assert(/העתקת קישור/.test(bar().textContent), 'link button on https');
   assert(!/בניתוח הקודם/.test(bar().textContent), 'no diff on first');

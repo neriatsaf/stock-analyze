@@ -242,6 +242,77 @@ main:has(#goMsg.busy) #report:not(:empty){animation:breathe 1.6s ease-in-out inf
 .sap-chip .sap-star{transition:transform .2s}
 .sap-chip .sap-star:active{transform:scale(1.3)}
 .sap-try{color:var(--blue)}
+/* עיצוב נקי (גרסה 0.9.3): כותרת וחיפוש בלבד במסך הראשי, ההסברים מאחורי סמל המידע */
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:start;padding:28px 20px 4px;flex-wrap:wrap}
+header h1{font-size:clamp(30px,7vw,40px)}
+#installBtn{order:3;flex-basis:100%;margin:6px 0 0;justify-self:start;width:max-content;min-height:36px;padding:4px 14px;font-size:14px}
+.ibtn{flex:none;width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;display:grid;place-items:center;background:transparent;color:var(--mute);font-size:18px}
+.ibtn:hover{background:var(--card2);color:var(--ink)}
+main>section.card:first-child{background:none;box-shadow:none;padding:0}
+.search{background:var(--card);box-shadow:var(--shadow)}
+dialog{border:0;border-radius:22px;padding:20px 22px 22px;max-width:min(440px,calc(100vw - 32px));width:100%;background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0004}
+dialog::backdrop{background:#0006;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+dialog p{margin-top:10px;line-height:1.5}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dlg-head h2{font-size:20px}
+.keybox details.tip{margin-top:8px}.keybox details.tip summary{cursor:pointer;color:var(--blue);font-size:14px;list-style:none}
+.keybox details.tip p{margin-top:6px}
+/* שורת המניות: שורה אחת, רק טיקר */
+.sap-quick{margin-top:12px}
+.sap-row{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.sap-row .sap-go{min-height:34px;padding:4px 14px;font-size:15px;font-weight:500;border-radius:999px;background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.sap-row .sap-go:hover{background:var(--card2)}
+.sap-row .sap-go.on{box-shadow:0 0 0 1px color-mix(in srgb,var(--border) 55%,var(--line))}
+.sap-dot{color:var(--border);font-size:12px;margin-inline-end:5px}
+.sap-row .sap-try{color:var(--blue)}
+#sapPanel[hidden],#report:empty{display:none}
+/* במסך הראשי, לפני ניתוח, העריכה לא מוצגת */
+main:has(#report:empty) #editDet:not([open]){display:none}
+/* תוצאה */
+.hero{align-items:center}
+.hero h2{font-size:clamp(24px,5.4vw,30px)}
+.hero .verdict{font-size:15px;padding:7px 16px}
+.tick{font-size:14px;margin-top:4px}
+.lead{margin-top:12px;font-size:17px;color:var(--ink)}
+.why{list-style:none;margin:10px 0 0;padding:0;font-size:15px;color:var(--ink)}
+.why li{position:relative;padding-inline-start:16px;margin:6px 0;line-height:1.4}
+.why li::before{content:"";position:absolute;inset-inline-start:0;top:.5em;width:7px;height:7px;border-radius:50%;background:var(--mute)}
+.why li.w-bad::before{background:var(--fail)}.why li.w-warn::before{background:var(--border)}.why li.w-open::before,.why li.w-info::before{background:color-mix(in srgb,var(--mute) 60%,transparent)}
+.scen-wrap{margin-top:20px}
+.scen-h{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-bottom:6px}
+.scen{margin-top:0;gap:6px}
+.scen>div{align-items:center;text-align:center;padding:12px 6px;border-radius:14px}
+.scen>div span:first-child{font-size:13px}
+.scen>div span:last-child{font-size:12px}
+.scen b{font-size:17px}
+.scen .sc-base{background:color-mix(in srgb,var(--blue) 10%,var(--card2))}
+.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 0}
+.kpi{padding:12px 14px;border-radius:14px}
+.kpi b{font-size:24px}
+.kpi:hover{transform:none;box-shadow:none}
+.kpi .kpi-br{margin-top:2px}
+.fx-note{margin-top:10px}
+.checks{margin-top:24px}
+.ck-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.ck-head h3{font-size:18px}
+.stbar{height:6px}
+.ckl{margin-top:6px}
+.ckl li{grid-template-columns:auto minmax(0,1fr);gap:2px 10px;padding:10px 0;font-size:15px;align-items:baseline}
+.ckl .val{grid-column:2;text-align:start;font-size:14px;color:var(--mute)}
+.ckl .thr{display:block;font-size:12px;opacity:.8}
+.ck-q{margin-top:6px}
+.openq{margin:0;padding-inline-start:18px;font-size:15px}.openq li{margin:6px 0}
+.charts{margin-top:20px;gap:10px}
+.chart{background:none;border-top:1px solid var(--line);border-radius:0;padding:14px 0 4px}
+.chart h3{font-size:15px;color:var(--mute);font-weight:500}
+details.more{margin-top:0}
+details.more>summary{font-weight:500}
+details.more .small{font-weight:400;margin-inline-start:auto}
+.disc{font-size:12px;margin-top:10px}
+.actions{margin-top:16px}
+.analysts,.deep{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:16px 0 0;margin-top:20px}
+footer{padding-top:8px}
+@media(max-width:600px){header{padding:20px 16px 0}.kpis .kpi:first-child{grid-column:auto}.kpi b{font-size:22px}}
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
 .picks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pick{font:inherit;font-size:15px;padding:9px 14px;border-radius:12px;border:1px solid var(--line,#d2d2d7);background:var(--card,#fff);color:inherit;cursor:pointer}.pick b{font-weight:600;margin-inline-start:6px;opacity:.7}
 .deep{margin-top:18px;padding:16px 18px;border-radius:18px;background:var(--card2,var(--card));border:1px solid var(--line)}
@@ -266,12 +337,31 @@ main:has(#goMsg.busy) #report:not(:empty){animation:breathe 1.6s ease-in-out inf
 .analysts .small{margin-top:12px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0071e3">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="מנתח מניות">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+@media (display-mode:standalone){header{padding-top:max(24px,env(safe-area-inset-top))}}
+</style>
 </head>
 <body>
 <header>
   <h1>מנתח מניות</h1>
-  <p>כותבים שם של חברה, ומקבלים את המספרים, הבדיקות והמסקנה.</p>
+  <button type="button" class="ibtn" id="infoBtn" aria-label="מידע והגדרות" aria-haspopup="dialog" title="מידע והגדרות"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="7.6" r="1.25" fill="currentColor"/><path d="M12 10.8v6.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+  <button type="button" id="installBtn" class="sm" hidden>התקנה כאפליקציה</button>
 </header>
+<dialog id="infoDlg" aria-labelledby="infoTitle">
+  <div class="dlg-head"><h2 id="infoTitle">מידע והגדרות</h2><button type="button" class="ibtn" id="infoClose" aria-label="סגירה">✕</button></div>
+  <p id="goIntro"></p>
+  <p class="small" id="keySaved" hidden>מפתחות שמורים בדפדפן הזה<span id="keyTail"></span>. <button type="button" class="link" id="keyEdit">החלפה</button> <button type="button" class="link" id="keyDel">מחיקה</button></p>
+  <p class="small">חישוב אוטומטי לפי כללים קבועים, על נתונים שעלולים להיות חסרים או שגויים. לא ייעוץ השקעות.</p>
+  <p class="small"><span id="ver"></span></p>
+</dialog>
 
 <main>
   <section class="card" aria-label="חיפוש חברה">
@@ -281,20 +371,17 @@ main:has(#goMsg.busy) #report:not(:empty){animation:breathe 1.6s ease-in-out inf
       <button type="submit" class="main" id="goBtn">נתח</button>
       <button type="button" class="stopb" id="stopBtn" hidden>עצור</button>
     </form>
-    <p class="small" id="goIntro"></p>
     <div class="keybox" id="keyBox" hidden>
-      <p class="small" style="color:var(--ink)">בפעם הראשונה צריך מפתח גישה חינמי מספק נתונים. נרשמים באתר הספק, מעתיקים את המפתח לכאן (אפשר גם את כל הכתובת או הטקסט, המפתח יזוהה לבד), והוא נשמר רק בדפדפן הזה.</p>
-      <p class="small" style="margin-top:8px">אפשר לשמור מפתח לכל אחד משני הספקים. ב־Financial Modeling Prep יש 250 בקשות ביום, אבל התוכנית החינמית פתוחה רק לכמה עשרות מניות גדולות. Alpha Vantage פתוח לכל המניות האמריקאיות, עד 25 בקשות ביום. כששני המפתחות שמורים, האתר עובר לבד לספק השני כשצריך.</p>
+      <p class="small" style="color:var(--ink)">בפעם הראשונה צריך מפתח גישה חינמי מספק נתונים. הוא נשמר רק בדפדפן הזה.</p>
+      <details class="tip"><summary>מה ההבדל בין הספקים</summary><p class="small">אפשר לשמור מפתח לכל אחד מהם, והאתר עובר לבד לשני כשצריך. ב־Financial Modeling Prep יש 250 בקשות ביום, אבל רק לכמה עשרות מניות גדולות. Alpha Vantage פתוח לכל המניות האמריקאיות, עד 25 בקשות ביום.</p></details>
       <div class="row" style="margin-top:12px">
         <div><label for="prov">ספק</label><select id="prov"><option value="fmp">Financial Modeling Prep</option><option value="av">Alpha Vantage</option></select></div>
         <div><label for="apiKey">מפתח גישה</label><input id="apiKey" class="n" type="password" autocomplete="off" spellcheck="false"></div>
       </div>
       <p class="small" style="margin-top:10px"><a id="provLink" target="_blank" rel="noopener noreferrer">איפה מקבלים מפתח חינמי</a></p>
     </div>
-    <p class="small" id="keySaved" hidden style="margin-top:8px">מפתחות שמורים בדפדפן הזה<span id="keyTail"></span>. <button type="button" class="link" id="keyEdit">הוספה או החלפה</button> <button type="button" class="link" id="keyDel">מחיקה</button></p>
     <div class="msg" id="goMsg" role="status" aria-live="polite"></div>
     <details class="more" id="srcDet" hidden style="margin-top:12px"><summary>מקורות ופרטים <span class="small" id="srcCount"></span></summary><div class="in">
-      <p class="small" style="margin-bottom:8px">נתונים מהרשת יכולים להיות ישנים או שגויים, ולכן כדאי לבדוק את המספרים החשובים לפני החלטה.</p>
       <ul id="srcList" class="srcs"></ul>
     </div></details>
     <div id="demos" hidden></div>
@@ -305,7 +392,7 @@ main:has(#goMsg.busy) #report:not(:empty){animation:breathe 1.6s ease-in-out inf
   <section class="card res" id="report" aria-live="polite" aria-label="התוצאה" tabindex="-1"></section>
 
   <details class="card grp" id="editDet">
-    <summary>עריכת המספרים והתשובות <span class="small">לא חובה</span></summary>
+    <summary>עריכת המספרים והתשובות</summary>
     <div class="in">
       <p class="small">כל מה שנאסף מופיע כאן. אפשר לתקן כל מספר או תשובה, והתוצאה מתעדכנת מיד.</p>
       <div class="tabs" role="tablist" aria-label="איך מכניסים נתונים">
@@ -354,7 +441,7 @@ main:has(#goMsg.busy) #report:not(:empty){animation:breathe 1.6s ease-in-out inf
     </div>
   </details>
 </main>
-<footer><span id="ver"></span>. כלי עזר לניתוח, לא ייעוץ השקעות.</footer>
+<footer>לא ייעוץ השקעות</footer>
 <script>{
 const Y = new Date().getFullYear();
 // שנות הכספים של החברה: שנת תחזית i מסומנת FISC.base + i ומסתיימת בסוף החודש FISC.m.
@@ -430,7 +517,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.9.2', currency: '$' },
+  meta: { version: '0.9.3', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -596,6 +683,16 @@ const LAYOUT = [
 
 /* ---------- בניית הטופס ---------- */
 $('ver').textContent = 'גרסה ' + CONFIG.meta.version;
+// מידע והגדרות: חלון קטן מאחורי סמל המידע, כדי שהמסך הראשי יישאר נקי
+{
+  const dlg = $('infoDlg');
+  const close = () => { if (dlg.close) dlg.close(); else dlg.removeAttribute('open'); };
+  $('infoBtn').addEventListener('click', () => { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); });
+  $('infoClose').addEventListener('click', close);
+  dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
+  // החלפה או מחיקה של מפתח פותחות את תיבת המפתח במסך הראשי
+  for (const id of ['keyEdit', 'keyDel']) $(id).addEventListener('click', close);
+}
 const FMAP = Object.fromEntries(CONFIG.fields.map(f => [f.k, f]));
 const NEG = /^(revGrowth|revGrowth3y|niTTM|niRest|ni\d|eps\d|dilution|fcfTTM|histG|roic|roe|marginAvg|fcfConv|ocfConv|bvps|ffoPS)$/;
 function fieldHTML(f) {
@@ -1726,7 +1823,7 @@ const CHECKS = [
   { id: 'first', name: 'מתי החברה תרוויח', types: 'g', red: 1, why: 'ככל שהרווח הראשון רחוק יותר, התחזית פחות אמינה.', thr: () => `תוך ${T.fpPass} שנים. שנה נוספת גבולי`,
     run: c => { const f = c.x.first; if (f == null) return c.x.f.slice(1).some(has) ? { v: 'אין רווח בתחזית', s: 'fail' } : NA; return { v: f === 0 ? 'כבר רווחית' : String(fyL(f)), s: f <= T.fpPass ? 'pass' : f <= T.fpPass + 1 ? 'border' : 'fail' }; } },
   { id: 'runway', name: 'מזומן עד הרווח', types: 'gs', must: 1, why: 'חברה שנגמר לה הכסף לפני שהיא מרוויחה נאלצת להנפיק מניות במחיר נמוך.', thr: () => `מזומן פי ${T.runPass} מסך ההפסדים הצפויים עד הרווח. פי 1 גבולי`,
-    run: c => { if (!has(c.d.cash)) return NA; if (c.x.need <= 0) return !c.x.needKnown ? NA : { v: 'אין הפסדים צפויים', s: 'pass' }; const r = c.d.cash / c.x.need; return { v: `${mil(c.d.cash)} מול ${mil(c.x.need)}`, s: c.x.first == null ? 'fail' : r >= T.runPass ? 'pass' : r >= 1 ? 'border' : 'fail' }; } },
+    run: c => { if (c.x.need <= 0 && c.x.needKnown) return { v: 'אין הפסדים צפויים', s: 'pass' }; if (!has(c.d.cash)) return NA; if (c.x.need <= 0) return NA; const r = c.d.cash / c.x.need; return { v: `${mil(c.d.cash)} מול ${mil(c.x.need)}`, s: c.x.first == null ? 'fail' : r >= T.runPass ? 'pass' : r >= 1 ? 'border' : 'fail' }; } },
   { id: 'narrow', name: 'ההפסדים מצטמצמים', types: 'g', red: 1, why: 'הפסד שלא קטן משנה לשנה מראה שהעסק עוד לא מצא דרך להרוויח.', thr: () => 'כל שנה הפסד קטן יותר, עד רווח',
     run: c => { const s = c.x.f; if (!has(s[0])) return has(c.d.niTTM) && c.d.niTTM >= 0 ? SKIP('לא מפסידה') : NA; if (s[0] >= 0) return SKIP('לא מפסידה'); let ok = true, n = 0; for (let i = 1; i <= 5 && has(s[i]); i++) { n++; if (s[i] <= s[i - 1]) { ok = false; break; } if (s[i] > 0) break; } return n ? { v: ok ? 'מצטמצמים' : 'לא מצטמצמים', s: ok ? 'pass' : 'fail' } : NA; } },
   { id: 'margin', name: 'שולי רווח צפויים', types: 'g', info: 1, why: 'שוליים נמוכים מאוד לעומת הסקטור מעידים שהתחזית אולי אופטימית.', thr: () => 'להשוות למתחרים',
@@ -1958,43 +2055,45 @@ function colsSVG(rows) {
   return s + '</svg>';
 }
 function chartsHTML(res) {
-  const d = res.d, v = res.val, sv = v.scen || {};
-  const cmp = y => has(y) && has(d.price) ? (y >= d.price ? 'ok' : 'bad') : '';
-  const priceC = hbars([
-    { l: 'מחיר היום', v: d.price, c: 'alt' },
-    { l: 'תרחיש רע', v: sv.bear, c: cmp(sv.bear) },
-    { l: 'שווי הוגן (תרחיש רגיל)', v: v.fair, c: cmp(v.fair) },
-    { l: 'תרחיש טוב', v: sv.bull, c: cmp(sv.bull) }
-  ], x => money(x));
+  const d = res.d, v = res.val;
   // צמיחה: מה המחיר מניח, מול העבר של החברה ומול חברות דומות
   const m = v.impl, groC = m && !m.over && m.c5 >= 0 ? hbars([
-    { l: 'המחיר מניח, 5 שנים', v: m.c5 * 100, c: m.br ? (m.c5 <= m.br.med ? 'ok' : m.br.p != null && m.br.p < 20 ? 'bad' : 'mid') : 'mid' },
-    { l: m.pastRev ? 'ההכנסות ב־3 השנים האחרונות' : 'הרווח למניה ב־3 השנים האחרונות', v: has(m.past) && m.past >= 0 ? m.past * 100 : null, c: 'alt' },
+    { l: 'המחיר מניח', v: m.c5 * 100, c: ({ 's-pass': 'ok', 's-fail': 'bad' })[implCls(m)] || 'mid' },
+    { l: m.pastRev ? 'הכנסות, 3 שנים אחרונות' : 'רווח למניה, 3 שנים', v: has(m.past) && m.past >= 0 ? m.past * 100 : null, c: 'alt' },
     { l: 'חציון חברות דומות', v: m.br ? m.br.med * 100 : null, c: 'alt' }
   ], x => x.toFixed(1) + '%') : '';
   const tr = trendData(d), svg = colsSVG(tr);
-  const all = res.rows.concat(res.qrows).filter(r => !r.info && r.s !== 'skip');
-  const cnt = { pass: 0, border: 0, fail: 0, na: 0 };
-  for (const r of all) cnt[r.s in cnt ? r.s : 'na']++;
-  const tot = all.length || 1;
-  const seg = (k, col) => cnt[k] ? `<i style="width:${(cnt[k] / tot * 100).toFixed(1)}%;background:${col}"></i>` : '';
-  // בדיקות שנכשלו או גבוליות קודם, כולל שאלות על העסק; שאר השאלות מסוכמות בשורה אחת
-  const qBad = res.qrows.filter(r => !r.bonus && (r.s === 'fail' || r.s === 'border'));
-  const qRest = res.qrows.filter(r => !r.bonus && !qBad.includes(r));
-  const shown = res.rows.filter(r => !r.info && r.s !== 'skip').concat(qBad).map((r, i) => ({ r, i })).sort((a, b) => (ST_ORDER[a.r.s] ?? 3) - (ST_ORDER[b.r.s] ?? 3) || a.i - b.i).map(x => x.r);
-  const ck = shown.map(r => r.q
-    ? `<li><span class="dot d-${r.s}"></span><span>${esc(Q_TEXT[r.id] ? Q_TEXT[r.id].short : r.name)}</span><span class="val">${B(concern(r))}</span></li>`
-    : `<li><span class="dot d-${r.s}"></span><span>${esc(r.name)}</span><span class="val">${B(r.v ?? '—')}</span>${r.thr ? `<span class="thr">נדרש: ${B(r.thr)}</span>` : ''}</li>`).join('');
-  const qc = qCount(res);
-  const qLine = qc.tot ? `<p class="small" style="margin-top:8px">${qText(qc)} הפירוט בטבלת הבדיקות המלאה.</p>` : '';
+  if (!groC && !svg) return '';
   return `<div class="charts">
-    <div class="chart"><h3>מחיר מול טווח השווי</h3>${priceC}<p class="cap">התרחיש הרע הוא מרווח הביטחון: מחיר מתחתיו עדיין מניב את התשואה הנדרשת גם אם התחזיות יתבדו.</p></div>
-    ${groC ? `<div class="chart"><h3>צמיחה בשנה: מה המחיר מניח</h3>${groC}<p class="cap">${m.br ? `${brShort(m)}, בהכנסות. המאגר כולל רק חברות ששרדו.` : 'אין מספיק נתונים להשוואה לחברות דומות.'}</p></div>` : ''}
-    ${svg ? `<div class="chart cols"><h3>הכנסות ורווח לאורך השנים</h3><div class="legend"><span><i style="background:var(--blue)"></i>הכנסות</span><span><i style="background:var(--pass)"></i>רווח נקי</span><span><i style="background:var(--fail)"></i>הפסד</span></div>${svg}<p class="cap">בדולרים. עמודות בהירות עם כוכבית הן תחזית אנליסטים.</p></div>` : ''}
-    <div class="chart"><h3>מצב הבדיקות</h3><div class="stbar" role="img" aria-label="${cnt.pass} עברו, ${cnt.border} גבוליות, ${cnt.fail} נכשלו, ${cnt.na} לא נבדקו">${seg('pass', 'var(--pass)')}${seg('border', 'var(--border)')}${seg('fail', 'var(--fail)')}${seg('na', 'color-mix(in srgb,var(--mute) 35%,transparent)')}</div>
-      <div class="legend" style="margin-top:8px"><span><i style="background:var(--pass)"></i>עברו ${cnt.pass}</span><span><i style="background:var(--border)"></i>גבולי ${cnt.border}</span><span><i style="background:var(--fail)"></i>נכשלו ${cnt.fail}</span><span><i style="background:color-mix(in srgb,var(--mute) 35%,transparent)"></i>לא נבדק ${cnt.na}</span></div>
-      <ul class="ckl">${ck}</ul>${qLine}</div>
+    ${groC ? `<div class="chart"><h3>צמיחה בשנה, 5 שנים</h3>${groC}</div>` : ''}
+    ${svg ? `<div class="chart cols"><h3>הכנסות ורווח</h3><div class="legend"><span><i style="background:var(--blue)"></i>הכנסות</span><span><i style="background:var(--pass)"></i>רווח</span><span><i style="background:var(--fail)"></i>הפסד</span><span>* תחזית</span></div>${svg}</div>` : ''}
   </div>`;
+}
+// הבדיקות: פס מצב ורשימה קצרה, הנכשלות קודם. הסף וההסבר בלחיצה. שאלות בלי נתונים בשורה מקופלת אחת
+function checksHTML(res, openQ) {
+  const qBad = res.qrows.filter(r => !r.bonus && (r.s === 'fail' || r.s === 'border'));
+  const shown = res.rows.filter(r => !r.info && !r.ctx && r.s !== 'skip' && r.s !== 'na').concat(qBad).map((r, i) => ({ r, i })).sort((a, b) => (ST_ORDER[a.r.s] ?? 3) - (ST_ORDER[b.r.s] ?? 3) || a.i - b.i).map(x => x.r);
+  // הספירה והפס לפי מה שמוצג ברשימה, כדי שהמספרים יתאימו
+  const cnt = { pass: 0, border: 0, fail: 0 };
+  for (const r of shown) cnt[r.s]++;
+  const tot = shown.length || 1;
+  const seg = (k, col) => cnt[k] ? `<i style="width:${(cnt[k] / tot * 100).toFixed(1)}%;background:${col}"></i>` : '';
+  const naRows = res.rows.filter(r => !r.info && r.s === 'na');
+  const li = (r, thr) => r.q
+    ? `<li><span class="dot d-${r.s}"></span><span>${esc(Q_TEXT[r.id] ? Q_TEXT[r.id].short : r.name)}</span><span class="val">${B(Q_TEXT[r.id] && Q_TEXT[r.id].flag ? Q_TEXT[r.id].flag : r.v)}</span></li>`
+    : `<li><span class="dot d-${r.s}"></span><span>${esc(r.name)}</span><span class="val">${B(r.v ?? '—')}${thr && r.thr ? `<span class="thr">נדרש: ${B(r.thr)}</span>` : ''}</span></li>`;
+  const badL = shown.filter(r => r.s !== 'pass'), okL = shown.filter(r => r.s === 'pass');
+  const ck = badL.map(r => li(r, true)).join('');
+  const qc = qCount(res);
+  const open = openQ.concat(naRows.map(toCheck));
+  return `<section class="checks" aria-label="הבדיקות">
+    <div class="ck-head"><h3>הבדיקות</h3><span class="small">${[cnt.fail ? `${N(String(cnt.fail))} נכשלו` : '', cnt.border ? `${N(String(cnt.border))} גבולי` : '', `${N(String(cnt.pass))} עברו`].filter(Boolean).join(' · ')}</span></div>
+    <div class="stbar" role="img" aria-label="${cnt.pass} עברו, ${cnt.border} גבוליות, ${cnt.fail} נכשלו">${seg('fail', 'var(--fail)')}${seg('border', 'var(--border)')}${seg('pass', 'var(--pass)')}</div>
+    ${ck ? `<ul class="ckl">${ck}</ul>` : ''}
+    ${okL.length ? `<details class="more"><summary>עברו <span class="small">${N(String(okL.length))}</span></summary><div class="in"><ul class="ckl">${okL.map(r => li(r, false)).join('')}</ul></div></details>` : ''}
+    ${open.length ? `<details class="more"><summary>לבדיקה שלך <span class="small">${N(String(open.length))}</span></summary><div class="in"><p class="small">אין עליהן נתונים, ולכן הן לא נספרות בציון.</p><ul class="openq">${open.map(t => `<li>${B(t)}</li>`).join('')}</ul></div></details>` : ''}
+    ${qc.tot ? `<p class="small ck-q">${qText(qc)}</p>` : ''}
+  </section>`;
 }
 
 /* ---------- תצוגה ---------- */
@@ -2019,7 +2118,7 @@ function deepHTML(d) {
   if (DEEP.failed) return '<section class="deep"><h3>ניתוח מקיף של Claude</h3><p class="small">לא הצלחתי לכתוב את הניתוח הכתוב הפעם. אפשר לחפש את החברה שוב.</p></section>';
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
   return `<section class="deep" dir="rtl"><h3>ניתוח מקיף של Claude</h3>
-    <p class="small">נכתב ב־${esc(DEEP.date)} לפי חיפוש באינטרנט. זו תוספת להסבר, והמסקנה למעלה נקבעת רק לפי כללי האתר.</p>
+    <p class="small">${esc(DEEP.date)}, לפי חיפוש ברשת. לא חלק מהמסקנה.</p>
     ${DEEP.sections.map(x => `<h4>${DEEP_HE[x.id]}</h4><p>${B(x.text)}</p>`).join('')}
     ${DEEP.sources.length ? `<p class="small">מקורות: ${DEEP.sources.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title || host(x.url))}</a>`).join(' · ')}</p>` : ''}
   </section>`;
@@ -2030,14 +2129,13 @@ function analystHTML(d) {
   const segs = [['sbuy', 'var(--pass)'], ['buy', 'color-mix(in srgb,var(--pass) 60%,transparent)'], ['hold', 'color-mix(in srgb,var(--mute) 45%,transparent)'], ['sell', 'color-mix(in srgb,var(--fail) 60%,transparent)'], ['ssell', 'var(--fail)']];
   const tot = a.counts.reduce((t, v) => t + v, 0);
   const bar = tot ? `<div class="an-bar" role="img" aria-label="${esc(segs.map(([k], i) => `${AN_HE[k]} ${a.counts[i]}`).join(', '))}">${segs.map(([k, c], i) => a.counts[i] ? `<i style="flex:${a.counts[i]};background:${c}"></i>` : '').join('')}</div>
-    <p class="an-sum">${anSplit(a)}</p>
-    <ul class="an-rows">${segs.map(([k, c], i) => `<li><i style="background:${c}"></i><span>${AN_HE[k]}</span><b class="num">${a.counts[i]}</b></li>`).join('')}</ul>` : '<p class="small">הספק לא מסר כמה אנליסטים ממליצים על כל אפשרות, רק את ההמלצה הכללית.</p>';
+    <p class="an-sum">${anSplit(a)}</p>` : '';
   const tgt = a.target ? `<div class="an-t"><div><span>מחיר יעד ממוצע</span><b>${money(a.target)}</b></div>${up != null ? `<div><span>מול המחיר היום</span><b class="${up >= 0 ? 's-pass' : 's-fail'}">${up >= 0 ? '+' : ''}${pct(up)}</b></div>` : ''}${a.low && a.high ? `<div><span>טווח היעדים</span><b>${money(a.low)} עד ${money(a.high)}</b></div>` : ''}</div>` : '';
   const who = a.srcName || (a.src ? (() => { try { return new URL(a.src).hostname.replace(/^www\./, ''); } catch (e) { return ''; } })() : '');
   return `<section class="analysts">
     <div class="an-head"><h3>המלצות אנליסטים</h3>${a.cons ? `<span class="verdict ${AN_CLS[a.cons]}">${AN_HE[a.cons]}</span>` : ''}</div>
     ${bar}${tgt}
-    <p class="small">${a.n ? `לפי ${a.n} אנליסטים. ` : ''}זו דעת האנליסטים בוול סטריט, והיא לא חלק מהמסקנה של האתר.${who ? ` מקור: ${esc(who)}${a.date ? `, ${esc(a.date)}` : ''}.` : ''}</p>
+    <p class="small">${a.n ? `${a.n} אנליסטים. ` : ''}לא חלק מהמסקנה.${who ? ` מקור: ${esc(who)}${a.date ? `, ${esc(a.date)}` : ''}.` : ''}</p>
   </section>`;
 }
 // ספירה אחת של השאלות על העסק, לכל מקום שמציג אותה. שאלות בונוס לא נספרות
@@ -2048,12 +2146,12 @@ function qCount(res) {
   return c;
 }
 const qcN = c => `${c.ans} מתוך ${c.tot}`;
-const qText = c => `שאלות על העסק: ${c.ans} מתוך ${c.tot} נענו${c.ans ? ` (${c.pass} עברו${c.bad ? `, ${c.bad} גבוליות או לא עברו ומופיעות למעלה` : ''})` : ''}${c.open ? `, ו־${c.open} נשארו פתוחות` : ''}.`;
+const qText = c => `שאלות על העסק: ${c.ans} מתוך ${c.tot} נענו${c.ans ? `, ${c.pass} עברו` : ''}.`;
 function render(res) {
   const d = res.d, v = res.val;
   $('typeLine').textContent = res.auto ? `לפי הנתונים זו ${TYPES[res.auto]}${res.x.typeWhy ? `: ${res.x.typeWhy}` : ''}.` : 'כדי לזהות את סוג החברה צריך צמיחת הכנסות, או לסמן שאין לה הכנסות ממוצר משלה.';
   if (!res.type) {
-    $('report').innerHTML = `<p class="empty">${AUTO.on ? 'לא נמצאו מספיק נתונים כדי לנתח. אפשר להשלים אותם בעריכה, למטה.' : 'כתבו למעלה שם של חברה, והניתוח יופיע כאן.'}</p>`;
+    $('report').innerHTML = AUTO.on ? '<p class="empty">לא נמצאו מספיק נתונים לניתוח. אפשר להשלים אותם בעריכה.</p>' : '';
     return;
   }
   const title = d.name || d.ticker || 'החברה';
@@ -2061,6 +2159,7 @@ function render(res) {
   const bad = r => `<li${r.s === 'fail' ? ' class="red"' : ''}>${B(concern(r))}${r.s === 'border' ? ' (גבולי)' : ''}</li>`;
   const fr = fairRange(v), im = v.impl;
   const calc = [
+    im && !im.over ? `צמיחה שהמחיר מניח: ${implTxt(v, d)}` : !im ? (IMPL_WHY[v.implWhy] || IMPL_WHY.nofcf) : null,
     v.year != null ? `שנת היעד: שנת הכספים שמסתיימת ב${MONTHS[FISC.m - 1]} ${fyEnd(fyL(v.year), FISC.m).getFullYear()}, בעוד ${v.yrs} שנים (${esc(v.yearWhy)})` : 'לא נמצאה שנה רווחית בתחזית',
     v.eps != null ? `רווח צפוי למניה ב־${fyL(v.year)}: <b>${money(v.eps)}</b> (${esc(v.epsSrc)})` : null,
     ...v.steps.map(B),
@@ -2080,48 +2179,50 @@ function render(res) {
   if (res.unknownKey) notes.push(`${res.unasked} שאלות על העסק לא נענו, ו־${res.unknownKey} מהן חשובות. בלי תשובות עליהן המסקנה לא תהיה יותר מ״גבולית״, והציון לא סופר אותן. אפשר לענות עליהן בעריכה.`);
   else if (res.unasked && !(res.lightOpen && res.lightOpen.length)) notes.push(`${res.unasked} שאלות על העסק לא נענו. אף אחת מהן לא חיונית, אבל אפשר לענות עליהן בעריכה.`);
   if (res.lightOpen && res.lightOpen.length) notes.push(`על ${res.lightOpen.length} שאלות אין נתונים שעונים עליהן, ולכן הן נשארו לבדיקה שלכם ולא נספרות בציון: ${res.lightOpen.join('; ')}.`);
-  // הפס "מצב הבדיקות" סופר כל בדיקה בלי נתונים; כאן מסבירים מה נכלל בו מעבר לשאלות שלמעלה
-  { const naAll = res.rows.concat(res.qrows).filter(r => !r.info && r.s !== 'skip' && !['pass', 'border', 'fail'].includes(r.s));
-    const nl = res.lightOpen ? res.lightOpen.length : 0, other = naAll.filter(r => !(r.q && r.light && !r.bonus));
-    if (other.length && naAll.length) notes.push(`בפס ״מצב הבדיקות״ ${naAll.length} בדיקות מסומנות כ״לא נבדקו״${nl ? `: ${nl} השאלות שלמעלה, ועוד ${other.length} שאין עליהן נתונים` : ' כי אין עליהן נתונים'}: ${other.map(r => Q_TEXT[r.id] ? Q_TEXT[r.id].short : r.name).join(', ')}.`); }
+  // אזהרה בשורה קצרה: בלי הקידומת ובלי ההסבר של ההערכה, שמופיע בטבלת הבדיקות
+  const shortWhy = w => String(w).replace(/^(סימן אזהרה|לתשומת לב): /, '').replace(/ \(הערכה: [^)]*\)$/, '');
+  const warnCls = w => /^לתשומת לב/.test(w) ? 'w-info' : /^סימן אזהרה/.test(w) ? 'w-warn' : /^כדאי לבדוק/.test(w) ? 'w-open' : 'w-bad';
+  const sanity = notes.filter(t => /^בדיקת סבירות/.test(t)), otherNotes = notes.filter(t => !/^בדיקת סבירות/.test(t) && !/^על \d+ שאלות אין נתונים/.test(t) && !/^הנתונים נאספו אוטומטית/.test(t));
+  const openQ = res.lightOpen || [];
+  // בדיקה שנכשלה מופיעה פעם אחת, ברשימת הבדיקות. למעלה נשארות רק אזהרות שאין להן שורה שם
+  const rowTxt = new Set(res.rows.concat(res.qrows).filter(r => r.s === 'fail' || r.s === 'border').map(concern));
+  const topWhy = res.why.filter(w => !rowTxt.has(String(w).replace(/^(סימן אזהרה|לתשומת לב): /, ''))).map(w => {
+    const m = String(w).match(/^כדאי לבדוק \(\d+\): (.*)$/);
+    if (!m) return w;
+    const items = m[1].replace(/, ועוד \d+ בטבלת הבדיקות$/, '').split('; ');
+    return items.every(t => / \(חסרים נתונים\)$/.test(t)) ? `כדאי לבדוק: חסרים נתונים על ${items.map(t => t.replace(/ \(חסרים נתונים\)$/, '')).join(', ')}` : w;
+  });
+  const fxCur = AUTO.on && AUTO.fx ? (String(AUTO.fx).match(/במטבע ([A-Z]{3})/) || [])[1] : null;
   $('report').innerHTML = `
     <div class="hero">
-      <div><h2>${esc(title)}</h2><div class="tick">${d.ticker ? esc(d.ticker) + ' · ' : ''}${TYPES[res.type]} · סיכון ${res.risk} · מחיר ${N(money(d.price))}</div></div>
+      <div><h2><bdi>${esc(title)}</bdi></h2><div class="tick">${d.ticker ? `<bdi class="num">${esc(d.ticker)}</bdi> · ` : ''}${TYPES[res.type]} · ${N(money(d.price))}</div></div>
       <div class="verdict ${res.verdict.c}">${esc(res.verdict.v)}</div>
     </div>
-    <p class="lead">${B(res.lead)}</p>
-    <p class="disc-top">${esc(DISC)}</p>
-    ${AUTO.on && AUTO.fx ? `<p class="disc-top fx-note">${B(AUTO.fx)}</p>` : ''}
-    ${res.why.length ? `<ul class="why small" style="margin-top:6px">${res.why.map(w => `<li>${B(w)}</li>`).join('')}</ul>` : ''}
-    <div class="kpis">
-      ${im && !im.over ? `<div class="kpi"><span>צמיחה שהמחיר מניח</span><b class="${im.br ? (im.c5 <= im.br.med ? 's-pass' : im.br.p != null && im.br.p < 20 ? 's-fail' : '') : ''}">${N((im.under ? 'פחות מ־' : '') + pct(im.c5, 0))}</b><span>בשנה ב־5 שנים${im.br ? `. ${brShort(im)}` : ''}</span></div>`
-        : `<div class="kpi"><span>המחיר מול טווח השווי</span><b class="${posCls(d.price, fr)}">${N(posTxt(d.price, fr))}</b><span>${im && im.over ? 'המחיר מניח צמיחה של יותר מ־100% בשנה' : IMPL_WHY[v.implWhy] || IMPL_WHY.nofcf}</span></div>`}
-      <div class="kpi"><span>טווח השווי, מרע לטוב</span><b class="rng">${N(rangeTxt(fr))}</b><span>${has(v.fair) ? `רגיל ${N(money(v.fair))}, ` : ''}מחיר ${N(money(d.price))}</span></div>
-      <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div><span>מתוך 100. המסקנה לא נקבעת לפי הציון</span></div>
-    </div>
+    <p class="lead">${B(firstSentence(res.lead))}</p>
+    ${topWhy.length || sanity.length ? `<ul class="why">${topWhy.map(w => `<li class="${warnCls(w)}">${B(shortWhy(w))}</li>`).join('')}${sanity.map(t => `<li class="w-bad">${esc(t)}</li>`).join('')}</ul>` : ''}
     ${scenHTML(v, d)}
+    <div class="kpis">
+      ${im && !im.over ? `<div class="kpi"><span>צמיחה שהמחיר מניח</span><b class="${implCls(im)}">${N((im.under ? 'פחות מ־' : '') + pct(im.c5, 0))}</b><span>בשנה, ב־5 השנים הבאות</span>${im.br ? `<span class="kpi-br">${brShort(im)}</span>` : ''}</div>`
+        : `<div class="kpi"><span>המחיר מול טווח השווי</span><b class="${posCls(d.price, fr)}">${N(posTxt(d.price, fr))}</b>${im && im.over ? '<span>המחיר מניח צמיחה של יותר מ־100% בשנה</span>' : ''}</div>`}
+      <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div></div>
+    </div>
+    ${AUTO.on && AUTO.fx ? `<details class="more fx-note"><summary>הסכומים הומרו לדולר${fxCur ? ` מ־<bdi class="num">${fxCur}</bdi>` : ''}</summary><div class="in"><p class="small">${B(AUTO.fx)}</p></div></details>` : ''}
+    ${checksHTML(res, openQ)}
     ${analystHTML(d)}
     ${deepHTML(d)}
-    ${notes.map(t => `<p class="note">${esc(t)}</p>`).join('')}
     ${chartsHTML(res)}
-    <details class="more" open><summary>מה המספרים אומרים</summary><div class="in"><div class="plan">
-      <div><b>טווח השווי</b>${N(rangeTxt(fr))}. הקצה הנמוך הוא התרחיש הרע: תחזיות נמוכות ב־${T.haircut}% והמכפיל הנמוך מבין החישובים. הוא משמש כמרווח הביטחון, ולכן אין מחיר קנייה נפרד</div>
-      ${im && !im.over ? `<div><b>צמיחה שהמחיר מניח</b>${N(implTxt(v, d))}</div>` : ''}
-      <div><b>רמת סיכון</b>${res.risk}, ולכן התשואה הנדרשת היא ${N(pct(v.h, 0))} לשנה</div>
-      <div><b>עדכון</b>המספרים משתנים בכל דוח רבעוני, ולכן כדאי לנתח שוב אחרי כל דוח</div>
-      <div><b>מה לבדוק בעצמכם</b>נתונים שסומנו כהערכה, ושאלות שנענו בביטחון נמוך או לא נענו</div>
-    </div></div></details>
+    <details class="more"><summary>איך חושב השווי</summary><div class="in"><ul class="calc">${calc.map(x => `<li>${x}</li>`).join('')}</ul></div></details>
     <details class="more"><summary>חוזקות וסיכונים</summary><div class="in"><div class="lists">
       <div><h3>חוזקות</h3>${res.strengths.length ? `<ul>${res.strengths.map(li).join('')}</ul>` : '<p class="small">אין עדיין.</p>'}</div>
-      <div><h3>סיכונים וסימני אזהרה</h3>${res.reds.length || res.risks.length ? `<ul>${res.reds.map(bad).join('')}${res.risks.map(bad).join('')}</ul>` : '<p class="small">לא נמצאו.</p>'}</div>
+      <div><h3>סיכונים</h3>${res.reds.length || res.risks.length ? `<ul>${res.reds.map(bad).join('')}${res.risks.map(bad).join('')}</ul>` : '<p class="small">לא נמצאו.</p>'}</div>
     </div></div></details>
-    <details class="more"><summary>איך חושב השווי</summary><div class="in"><ul class="calc">${calc.map(x => `<li>${x}</li>`).join('')}</ul></div></details>
-    <details class="more"><summary>כל הבדיקות בטבלה (${res.rows.length + res.qrows.length})</summary><div class="in">
+    ${otherNotes.length ? `<details class="more"><summary>הערות <span class="small">${N(String(otherNotes.length))}</span></summary><div class="in">${otherNotes.map(t => `<p class="note">${esc(t)}</p>`).join('')}</div></details>` : ''}
+    <details class="more"><summary>כל הבדיקות בטבלה <span class="small">${N(String(res.rows.length + res.qrows.length))}</span></summary><div class="in">
       <div class="scroll"><table class="stack"><thead><tr><th>בדיקה</th><th>ערך</th><th>סף</th><th>מצב</th></tr></thead><tbody>${res.rows.map(row).join('')}</tbody></table></div>
       <h3 style="font-size:16px;margin:16px 0 4px">שאלות על העסק</h3>
       <div class="scroll"><table class="stack"><thead><tr><th>שאלה</th><th>תשובה</th><th>סף</th><th>מצב</th></tr></thead><tbody>${res.qrows.map(row).join('')}</tbody></table></div>
     </div></details>
-    <div class="actions"><button type="button" id="copyRep">העתקת הדוח כטקסט</button></div>
+    <div class="actions"><button type="button" class="sm" id="copyRep">העתקת הדוח</button></div>
     <div class="msg" id="copyMsg" role="status"></div>
     <p class="disc">${esc(DISC)}</p>`;
   $('copyRep').addEventListener('click', () => copy(reportText(res), $('copyMsg')));
@@ -2131,12 +2232,11 @@ const sgn = x => x == null || !isFinite(x) ? '—' : (x > 0 ? '+' : '') + pct(x,
 function scenHTML(v, d) {
   if (v.fair == null) return '';
   const sv = v.scen || { base: v.fair };
-  const cell = (k, l) => has(sv[k]) ? `<div><span>${l}</span><b>${N(money(sv[k]))}</b><span>${pos(d.price) ? N(sgn(sv[k] / d.price - 1)) + ' מהמחיר' : ''}</span></div>` : '';
-  const dg = v.dcf && !v.dcf.neg && pos(v.fair) ? v.dcf.v / v.fair - 1 : null;
-  const dl = v.dcf && v.dcf.neg ? 'התזרים החופשי אחרי תגמול במניות שלילי, ולכן אין שווי לפי תזרים.' : dg != null ? `שווי לפי תזרים מזומנים: <b>${N(money(v.dcf.v))}</b>, ${Math.abs(dg) <= T.dcfGap / 100 ? 'קרוב לשווי לפי מכפיל' : `פער של ${N(sgn(dg))} מהשווי לפי מכפיל, ולכן כדאי לבדוק את ההנחות`}.` : '';
-  return `<div class="scen">${cell('bear', 'תרחיש רע')}${cell('base', 'תרחיש רגיל')}${cell('bull', 'תרחיש טוב')}</div>
-    <p class="small scen-note">${dl}</p>`;
+  const cell = (k, l) => has(sv[k]) ? `<div class="sc-${k}"><span>${l}</span><b>${N(money(sv[k]))}</b><span>${pos(d.price) ? N(sgn(sv[k] / d.price - 1)) : ''}</span></div>` : '';
+  return `<div class="scen-wrap"><div class="scen-h"><span>שווי למניה</span><span>${pos(d.price) ? `מחיר ${N(money(d.price))}` : ''}</span></div><div class="scen">${cell('bear', 'רע')}${cell('base', 'רגיל')}${cell('bull', 'טוב')}</div></div>`;
 }
+const implCls = m => !m || !m.br ? '' : m.c5 <= m.br.med ? 's-pass' : m.br.p != null && m.br.p < 5 ? 's-fail' : m.br.p != null && m.br.p < 20 ? 's-border' : '';
+const firstSentence = t => { const m = String(t || '').match(/^[^.]*\.(?=\s|$)/); return m ? m[0] : String(t || ''); };
 // טווח שווי אחד בכל מקום: מהתרחיש הרע ועד התרחיש הטוב
 function fairRange(v) {
   const sv = v.scen || {}, a = [sv.bear, v.fair, sv.bull].filter(has);
@@ -2149,7 +2249,7 @@ const IMPL_WHY = { method: 'בבנק ובקרן נדל״ן השווי לא נמ�
 const posTxt = (p, r) => !r || !pos(p) ? '—' : p < r.lo ? 'מתחת לטווח' : p > r.hi ? 'מעל הטווח' : 'בתוך הטווח';
 const posCls = (p, r) => !r || !pos(p) ? '' : p < r.lo ? 's-pass' : p > r.hi ? 's-fail' : '';
 const rangeTxt = r => !r ? '—' : Math.abs(r.hi - r.lo) < 0.5 ? money(r.hi) : `${money(r.lo)} עד ${money(r.hi)}`;
-const DISC = 'זהו חישוב אוטומטי לפי כללים קבועים, על נתונים שעלולים להיות חסרים או שגויים. זה לא ייעוץ השקעות ולא המלצה לקנות או למכור. בדקו את הנתונים לפני כל החלטה.';
+const DISC = 'חישוב אוטומטי לפי כללים קבועים, על נתונים שעלולים להיות חסרים או שגויים. לא ייעוץ השקעות.';
 function reportText(res) {
   const d = res.d, v = res.val, L = [];
   L.push(`${d.name || d.ticker || 'חברה'}${d.ticker && d.name ? ` (${d.ticker})` : ''}: ${res.verdict.v}`, DISC);
@@ -2839,7 +2939,7 @@ async function goClaude(q0) {
     hist = o._hist; revF = o._revF || null; niF = o._niF || null; mcap = o.marketCap;
     for (const k of Object.keys(data)) delete data[k];
     for (const [k, v] of Object.entries(o)) if (!k.startsWith('_') && k !== 'marketCap') data[k] = v;
-    fxNote = cv.note; fxMsg = ' הסכומים הומרו לדולר מהמטבע שבו החברה מדווחת, והפירוט מופיע בראש התוצאה.';
+    fxNote = cv.note; fxMsg = ' הסכומים הומרו לדולר.';
     addSource({ label: 'המרת מטבע', shown: fxNote, source: /^https:\/\//i.test(f.source || '') ? String(f.source).trim() : '' });
   }
   // ענף, תזרים, תשואה על ההון ומכפיל בעבר, מהשנים שנאספו ומהמאגר של רשות ניירות הערך (כשאפשר)
@@ -2889,7 +2989,7 @@ async function goClaude(q0) {
   setQual(qa, false);
   run();
   const qc = qCount(LAST && LAST.main);
-  say(msg, `נאספו ${n} נתונים ו־${qcN(qc)} השאלות על העסק נענו. התשובות הן הערכה של Claude לפי מה שמצא, והמקורות מופיעים למטה. אפשר לשנות כל תשובה בעריכה.${fxMsg}`, true);
+  say(msg, `נאספו ${n} נתונים, ו־${qcN(qc)} השאלות נענו לפי הערכה של Claude.${fxMsg}`, true);
   goDeep(q, ticker);
 }
 const SURE_HE = { high: 'בביטחון גבוה', medium: 'בביטחון בינוני', low: 'בביטחון נמוך' };
@@ -3192,7 +3292,7 @@ async function goProv(q) {
       if (my !== RUN) return;
       const cv = toUsd(data, fx, m.s);
       if (!cv.ok) return say(msg, cv.msg, false);
-      fxNote = cv.note; fxMsg = ' הסכומים הומרו לדולר מהמטבע שבו החברה מדווחת, והפירוט מופיע בראש התוצאה.';
+      fxNote = cv.note; fxMsg = ' הסכומים הומרו לדולר.';
     }
     const isUS = !data._cur || data._cur === 'USD';
     let pyAvail = data._pyAvail; delete data._pyAvail; delete data._ordSh; delete data._cur;
@@ -3248,7 +3348,7 @@ async function goProv(q) {
     const via = fails.fmp === 'premium' ? ` הנתונים הגיעו מ־Alpha Vantage, כי ${m.s} לא כלולה בתוכנית החינמית של Financial Modeling Prep.` : typed && fails[tp] === 'auth' ? ` ${PROV_NAME[tp]} לא קיבל את המפתח שהודבק, ולכן הנתונים הגיעו מ־${PROV_NAME[prov]}.` : '';
     showResult();
     const qc = qCount(LAST && LAST.main);
-    say(msg, `נאספו ${n} נתונים על ${data.name || m.s} (${m.s}), ו־${qcN(qc)} השאלות על העסק נענו אוטומטית לפי הדוחות. אפשר לתקן כל תשובה בעריכה.${fxMsg}${via}`, true);
+    say(msg, `נאספו ${n} נתונים, ו־${qcN(qc)} השאלות נענו לפי הדוחות.${fxMsg}${via}`, true);
   } catch (e) {
     if (my !== RUN) return;
     const t = String(e && e.message || e), k = errKind(e);
@@ -3424,8 +3524,8 @@ run();
     let html = '';
     const p = S.prevForReport && S.prevForReport.t === t ? S.prevForReport.rec : null;
     if (p) html += `<p class="sap-diff">${diffLine(p, latest(e))}</p>`;
-    html += `<div class="actions"><button type="button" class="sm" data-sap="watch" data-t="${esc(t)}" aria-pressed="${e && e.watch ? 'true' : 'false'}">${e && e.watch ? '★ ברשימת המעקב' : '☆ הוספה לרשימת המעקב'}</button>`;
-    if (S.opts.links !== false && linkBase()) html += `<button type="button" class="sm" data-sap="link" data-t="${esc(t)}">העתקת קישור לניתוח</button>`;
+    html += `<div class="actions"><button type="button" class="sm" data-sap="watch" data-t="${esc(t)}" aria-pressed="${e && e.watch ? 'true' : 'false'}">${e && e.watch ? '★ במעקב' : '☆ הוספה למעקב'}</button>`;
+    if (S.opts.links !== false && linkBase()) html += `<button type="button" class="sm" data-sap="link" data-t="${esc(t)}">העתקת קישור</button>`;
     html += `</div><div class="msg" data-sap-msg role="status"></div>`;
     if (S.saveFailed) html += `<p class="small">לא הצלחתי לשמור בדפדפן הזה, ולכן ההיסטוריה לא תישמר.</p>`;
     else if (S.store && S.store.kind === 'memory') html += `<p class="small">הדפדפן הזה לא מאפשר שמירה, ולכן ההיסטוריה תימחק כשתסגרו את הדף.</p>`;
@@ -3457,15 +3557,15 @@ run();
     if (!q) { q = document.createElement('div'); q.id = 'sapQuick'; q.className = 'sap-quick'; q.setAttribute('aria-label', 'רשימת המעקב והחיפושים האחרונים'); form.parentNode.insertBefore(q, form.nextSibling); }
     if (!S.ready) { q.innerHTML = ''; return; }
     const all = Object.values(S.items).filter(e => latest(e));
+    // שורה אחת: קודם המניות במעקב, אחר כך החיפושים האחרונים, כל מניה פעם אחת. רק הטיקר, והשם בריחוף
     const w = all.filter(e => e.watch).sort((a, b) => a.t.localeCompare(b.t));
-    const recent = all.slice().sort((a, b) => lastAt(b) - lastAt(a)).slice(0, 8);
-    const chip = e => `<span class="sap-chip${e.watch ? ' on' : ''}"><button type="button" class="sap-go" data-sap="again" data-t="${esc(e.t)}" title="לנתח שוב">${ltr(e.t)}${e.name ? ` <span class="sap-nm">${esc(e.name.slice(0, 22))}</span>` : ''}</button><button type="button" class="sap-star" data-sap="watch" data-t="${esc(e.t)}" aria-pressed="${e.watch ? 'true' : 'false'}" aria-label="${e.watch ? 'הסרה מרשימת המעקב' : 'הוספה לרשימת המעקב'}" title="${e.watch ? 'הסרה מרשימת המעקב' : 'הוספה לרשימת המעקב'}">${e.watch ? '★' : '☆'}</button></span>`;
+    const recent = all.filter(e => !e.watch).sort((a, b) => lastAt(b) - lastAt(a));
+    const row = w.concat(recent).slice(0, 10);
+    const chip = e => `<button type="button" class="sap-go${e.watch ? ' on' : ''}" data-sap="again" data-t="${esc(e.t)}" title="${esc(e.name || e.t)}" aria-label="${esc((e.name || e.t) + (e.watch ? ', במעקב' : ''))}">${e.watch ? '<span class="sap-dot" aria-hidden="true">★</span>' : ''}${ltr(e.t)}</button>`;
     let h = '';
-    if (w.length) h += `<div class="sap-row"><span class="sap-lbl">רשימת המעקב</span>${w.map(chip).join('')}</div>`;
-    if (recent.length) h += `<div class="sap-row"><span class="sap-lbl">חיפושים אחרונים</span>${recent.map(chip).join('')}</div>`;
+    if (row.length) h += `<div class="sap-row">${row.map(chip).join('')}</div>`;
     // בפעם הראשונה: כמה דוגמאות כדי להתחיל בלחיצה אחת
-    if (!all.length) h += `<div class="sap-row"><span class="sap-lbl">לדוגמה</span>${[['AAPL', 'אפל'], ['MSFT', 'מיקרוסופט'], ['NVDA', 'אנבידיה'], ['KO', 'קוקה קולה']].map(([t, nm]) => `<span class="sap-chip"><button type="button" class="sap-go sap-try" data-sap="again" data-t="${t}">${esc(nm)} <span class="sap-nm">${ltr(t)}</span></button></span>`).join('')}</div>`;
-    if (h) h += `<p class="small sap-tip">לחיצה על מניה מנתחת אותה שוב. הכוכב מוסיף אותה לרשימת המעקב או מסיר אותה. הכול נשמר ${S.store && S.store.kind === 'claude' ? 'בחשבון שלכם בדף הזה' : 'בדפדפן הזה בלבד'}.</p>`;
+    else h += `<div class="sap-row">${[['AAPL', 'אפל'], ['MSFT', 'מיקרוסופט'], ['NVDA', 'אנבידיה'], ['KO', 'קוקה קולה']].map(([t, nm]) => `<button type="button" class="sap-go sap-try" data-sap="again" data-t="${t}" title="${t}">${esc(nm)}</button>`).join('')}</div>`;
     h += `<div class="msg" data-sap-msg role="status"></div>`;
     q.innerHTML = h;
   }
@@ -3487,8 +3587,9 @@ run();
     const w = all.filter(e => e.watch).sort((a, b) => a.t.localeCompare(b.t));
     const recent = all.filter(e => latest(e)).sort((a, b) => lastAt(b) - lastAt(a)).slice(0, 10);
     let h = `<h2 class="sap-h">המעקב שלי</h2>`;
-    if (!S.ready) { p.innerHTML = h + '<p class="small">טוען…</p>'; return; }
-    if (!all.length) { p.innerHTML = h + '<p class="small">כאן יופיעו המניות שתסמנו למעקב והניתוחים שעשיתם, עם תאריך, כדי שאפשר יהיה לראות מה השתנה.</p>'; return; }
+    if (!S.ready) { p.hidden = true; p.innerHTML = h; return; }
+    p.hidden = S.ready && !all.length;
+    if (!all.length) { p.innerHTML = h; return; }
     if (w.length) {
       h += `<p class="small">המחיר הוא המחיר ביום הניתוח, לא המחיר עכשיו.</p><div class="scroll"><table class="stack sap-t"><thead><tr><th>מניה</th><th>מסקנה</th><th>מחיר</th><th>שווי הוגן</th><th>פער</th><th>תאריך</th><th></th></tr></thead><tbody>`;
       for (const e of w) {
@@ -3500,7 +3601,7 @@ run();
       h += `</tbody></table></div>`;
     } else h += `<p class="small">עוד אין מניות ברשימת המעקב. אפשר להוסיף מניה מהכפתור שמתחת לתוצאה.</p>`;
     h += `<details class="more"><summary>ניתוחים אחרונים (${ltr(String(recent.length))})</summary><div class="in"><ul class="sap-rec">${recent.map(e => { const r = latest(e); return `<li><button type="button" class="link" data-sap="again" data-t="${esc(e.t)}">${ltr(e.t)}</button> ${esc(e.name)}: ${esc(r.verdict || '—')}, שווי הוגן ${money(r.fair)}, ${dateS(r.at)}${e.watch ? '' : ` <button type="button" class="link" data-sap="watch" data-t="${esc(e.t)}">הוספה למעקב</button>`}</li>`; }).join('')}</ul></div></details>`;
-    h += `<div class="actions"><button type="button" class="sm" data-sap="csv">הורדת ההיסטוריה כקובץ טבלה</button><button type="button" class="sm" data-sap="alerts">העתקת הרשימה להתראה</button><button type="button" class="sm" data-sap="clear">${Date.now() < S.clearArm ? 'לחצו שוב כדי למחוק הכול' : 'מחיקת הכול'}</button></div><div class="msg" data-sap-pmsg role="status"></div>`;
+    h += `<details class="more"><summary>עוד</summary><div class="in"><div class="actions" style="margin-top:0"><button type="button" class="sm" data-sap="csv">הורדת ההיסטוריה כקובץ טבלה</button><button type="button" class="sm" data-sap="alerts">העתקת הרשימה להתראה</button><button type="button" class="sm" data-sap="clear">${Date.now() < S.clearArm ? 'לחצו שוב כדי למחוק הכול' : 'מחיקת הכול'}</button></div></div></details><div class="msg" data-sap-pmsg role="status"></div>`;
     p.innerHTML = h;
   }
   function histHTML(e) {
@@ -3622,5 +3723,23 @@ run();
 })();
 </script>
 <script>SAP.init(window.claude ? { storage: 'claude', links: false, deepLink: false } : {});</script>
+<script>
+// התקנה כאפליקציה: שכבת שמירה לעבודה בלי רשת, וכפתור ״התקנה״ כשהדפדפן מציע אותו
+(() => {
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    addEventListener('load', () => { navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {}); });
+  }
+  let prompt = null;
+  const btn = document.getElementById('installBtn');
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; if (btn) btn.hidden = false; });
+  addEventListener('appinstalled', () => { prompt = null; if (btn) btn.hidden = true; });
+  if (btn) btn.addEventListener('click', async () => {
+    if (!prompt) return;
+    btn.hidden = true; prompt.prompt();
+    try { await prompt.userChoice; } catch (e) {}
+    prompt = null;
+  });
+})();
+</script>
 </body>
 </html>

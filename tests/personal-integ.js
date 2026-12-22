@@ -47,7 +47,7 @@ async function analyze(w, t) {
   console.log('   rec:', JSON.stringify(r));
   assert(r && r.verdict && r.price === 190 && r.fair > 0 && /^\d+\.\d+\.\d+$/.test(r.ver) && r.src === 'prov', 'record fields');
   const bar = () => w.document.querySelector('#report .sap-bar');
-  assert(bar() && /הוספה לרשימת המעקב/.test(bar().textContent), 'bar in real report');
+  assert(bar() && /הוספה למעקב/.test(bar().textContent), 'bar in real report');
   // manual edit -> run() re-renders; bar must survive, history unchanged
   const f = w.document.getElementById('f-price'); f.value = '150'; f.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(100);
   assert(bar(), 'bar survives re-render');

@@ -43,8 +43,8 @@ async function analyze(w, t, ms = 8000) {
   assert(d.getElementById('stopBtn') || d.querySelector('[id*=stop]'), 'stop button present');
   await analyze(w, 'AAPL');
   assert(d.querySelector('#report .verdict'), 'analysis ran with old keys: ' + (d.querySelector('#report .verdict') || {}).textContent);
-  assert(d.querySelector('.disc-top') && /לא ייעוץ השקעות/.test(d.querySelector('.disc-top').textContent), 'disclaimer next to verdict');
-  assert(/\$[\d,.]+ עד \$[\d,.]+/.test(d.getElementById('report').textContent), 'fair-value range shown');
+  assert(d.querySelectorAll('#report .disc').length === 1 && /לא ייעוץ השקעות/.test(d.querySelector('#report .disc').textContent), 'one disclaimer in the result');
+  assert(d.querySelectorAll('#report .scen > div').length === 3, 'fair-value range shown as three scenarios');
   // 2. הוספה, ייצוא
   const add = d.querySelector('[data-sap="watch"], .sap-bar button'); if (add) add.click(); await sleep(50);
   let csv = null; const OB = w.Blob; w.Blob = function (p, o) { csv = p.join(''); return new OB(p, o); }; w.URL.createObjectURL = () => 'blob:x'; w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () {};

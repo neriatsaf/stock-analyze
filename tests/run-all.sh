@@ -8,6 +8,8 @@ node "$D/v08.test.js"
 node "$D/v09.test.js"
 node "$D/v091.test.js"
 node "$D/v092.test.js"
+# גרסת האתר שאפשר להתקין: רק כשקובץ האפליקציה נמצא ליד הדף
+[ -f "$(dirname "$H")/manifest.webmanifest" ] && node "$D/web.test.js"
 node "$D/personal-unit.js" "$D/../src/personal.js" | tail -1
 node "$D/personal-integ.js" "$H" | tail -1
 for m in prov avgo2 avgoed p402 p402ovprem p402incprem migrate fail none; do node "$D/j26b.js" $m | grep -q "ERRORS \[\]" || { echo "FAIL provider $m"; exit 1; }; done
