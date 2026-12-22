@@ -430,7 +430,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.9.1', currency: '$' },
+  meta: { version: '0.9.2', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -966,7 +966,8 @@ function toUsd(o, fx, ticker, hint) {
   if (f) {
     for (const k of ['opInc', 'niA', 'gw0', 'gw2', 'assets', 'equity']) f[k] = x(f[k]);
     for (const k of ['revs', 'nis', 'qRev']) if (Array.isArray(f[k])) f[k] = f[k].map(x);
-    f.divPS = null;
+    // הדיבידנד מהספק הוא כבר בדולר ליחידה בארה״ב. תשואת דיבידנד מעל 25% היא כנראה מטבע מקומי, ואז הוא לא נלקח
+    if (!(f.divPS === 0 || (pos(f.divPS) && pos(o.price) && f.divPS / o.price <= 0.25))) f.divPS = null;
   }
   delete o._ordSh;
   if (o._basisArgs) {
@@ -1783,7 +1784,7 @@ function analyze(d, q, S) {
   let got = 0, max = 0;
   const isQ = new Set(res.qrows);
   for (const r of all) {
-    if (S.ignoreUnk && isQ.has(r) && r.s === 'na' && (r.must || r.red)) { const w = r.must ? CONFIG.weights.must : CONFIG.weights.normal; max += w; got += w * (r.light ? 0.75 : 0.5); continue; }
+    // שאלה שלא נענתה לא נספרת בציון: לא מקבלת נקודות ולא מורידה נקודות
     if (r.info || r.warn || r.ctx || r.s === 'na' || r.s === 'skip') continue;
     const w = r.must ? CONFIG.weights.must : r.heavy ? CONFIG.weights.heavy : r.bonus ? CONFIG.weights.bonus : CONFIG.weights.normal;
     max += w; got += w * (r.s === 'pass' ? 1 : r.s === 'border' ? 0.5 : 0);
@@ -2076,9 +2077,9 @@ function render(res) {
   for (const w of SANITY) notes.push(`בדיקת סבירות: ${w}`);
   if (res.lowc) notes.push(`${res.lowc} תשובות על העסק נענו בביטחון נמוך. הן נספרות בציון כחצי, ולא מאשרות בדיקה חיונית.`);
   if (AUTO.on) notes.push(`הנתונים נאספו אוטומטית ועלולים לכלול טעויות. המקורות מופיעים למעלה, ואפשר לתקן כל מספר בעריכה. (גרסה ${CONFIG.meta.version})`);
-  if (res.unknownKey) notes.push(`${res.unasked} שאלות על העסק לא נענו, ו־${res.unknownKey} מהן חשובות. בלי תשובות עליהן המסקנה לא תהיה יותר מ״גבולית״, והציון מחשב אותן כתשובה באמצע. אפשר לענות עליהן בעריכה.`);
+  if (res.unknownKey) notes.push(`${res.unasked} שאלות על העסק לא נענו, ו־${res.unknownKey} מהן חשובות. בלי תשובות עליהן המסקנה לא תהיה יותר מ״גבולית״, והציון לא סופר אותן. אפשר לענות עליהן בעריכה.`);
   else if (res.unasked && !(res.lightOpen && res.lightOpen.length)) notes.push(`${res.unasked} שאלות על העסק לא נענו. אף אחת מהן לא חיונית, אבל אפשר לענות עליהן בעריכה.`);
-  if (res.lightOpen && res.lightOpen.length) notes.push(`על ${res.lightOpen.length} שאלות אין נתונים שעונים עליהן, ולכן הן נשארו לבדיקה שלכם ומשפיעות על הציון רק מעט: ${res.lightOpen.join('; ')}.`);
+  if (res.lightOpen && res.lightOpen.length) notes.push(`על ${res.lightOpen.length} שאלות אין נתונים שעונים עליהן, ולכן הן נשארו לבדיקה שלכם ולא נספרות בציון: ${res.lightOpen.join('; ')}.`);
   // הפס "מצב הבדיקות" סופר כל בדיקה בלי נתונים; כאן מסבירים מה נכלל בו מעבר לשאלות שלמעלה
   { const naAll = res.rows.concat(res.qrows).filter(r => !r.info && r.s !== 'skip' && !['pass', 'border', 'fail'].includes(r.s));
     const nl = res.lightOpen ? res.lightOpen.length : 0, other = naAll.filter(r => !(r.q && r.light && !r.bonus));
@@ -3063,6 +3064,7 @@ function parseAnalyst(a) {
 /* --- תשובות אוטומטיות לשאלות העסק, לפי נתוני הספק --- */
 // שאלות שאין נתונים שעונים עליהן במסלול הזה: נשארות פתוחות ונחשבות פחות
 const LIGHT_PROV = ['competence', 'noDependence', 'aiSafe', 'founderStays', 'mgmt', 'fcNotWorse', 'noInsiderSale', 'insiderBuy'];
+const DATA_GAP_Q = ['noJump', 'momentum', 'noDivTrap'];
 const CYC_CODES = ['energy', 'materials', 'industrials', 'discretionary', 'financials'];
 const CYC_IND = /semiconductor|auto|steel|chemical|airline|homebuild|oil|gas|mining|metal|aluminum|copper|shipping|trucking|paper|lumber/i;
 const pc = v => (v * 100).toFixed(0) + '%';
@@ -3095,7 +3097,7 @@ function autoAnswers(f, d, code) {
     else if (drop > 0.2 || loss) put('predictable', 'no', loss ? 'היו שנים של הפסד בשנים האחרונות' : `ההכנסות ירדו ב־${pc(drop)} באחת השנים האחרונות`);
   }
   // צמיחה מרכישות: גידול במוניטין
-  if (pos(f.assets) && f.gwY) {
+  if (pos(f.assets) && f.gwY && has(f.gw0) && has(f.gw2)) {
     const g = (f.gw0 || 0) - (f.gw2 || 0);
     if (g > 0.1 * f.assets) put('noJump', 'no', `המוניטין גדל ב־${mil(g)} מאז ${f.gwY}, סימן לרכישות גדולות`);
     else put('noJump', 'yes', `המוניטין כמעט לא גדל מאז ${f.gwY}, אז הצמיחה לא נובעת מרכישות`);
@@ -3238,7 +3240,8 @@ async function goProv(q) {
     const tl = data.productRevenue === 'no' ? 's' : growthType(data).t === 'growth' ? 'g' : 'v';
     for (const [id, it] of Object.entries(aa)) { const qq = CONFIG.questions.find(x => x.id === id); if (!qq.types.includes(tl)) continue; qa[id] = it.a; AUTO.qwhy[id] = it.why; markAuto(id, it.why); addSource({ label: 'מוערך אוטומטית', shown: `${qq.text}: ${it.a === 'yes' ? 'כן' : 'לא'}. ${it.why}` }); }
     setQual(qa, false);
-    AUTO.light = LIGHT_PROV.slice();
+    // שאלות שהנתונים במסלול הזה לא עונים עליהן (מוניטין, רבעונים, דיבידנד) נשארות פתוחות, אבל לא חוסמות את המסקנה
+    AUTO.light = LIGHT_PROV.concat(DATA_GAP_Q.filter(id => !aa[id]));
     const IMPORTANT = ['price', 'shares', 'revGrowth', 'revGrowth3y', 'profitYears', 'niTTM', 'ni1', 'ni2', 'ni3', 'eps1', 'eps2', 'rev2', 'cash', 'debt', 'insiderPct', 'dilution'];
     const miss = IMPORTANT.filter(k => !(fxNote && /^eps/.test(k)) && $('f-' + k).value === '').map(k => FMAP[k].l);
     addSource({ label: 'חסר', shown: (miss.length ? `${miss.join(', ')}. ` : '') + 'שאלות שרק אדם יכול לענות עליהן, כמו איום טכנולוגי או תלות בלקוח, נשארו פתוחות. אפשר להשלים הכול בעריכה.' });
