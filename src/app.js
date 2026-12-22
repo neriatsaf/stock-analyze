@@ -729,8 +729,9 @@ function mergeEdgar(o, ed) {
   if (!has(o._dna) && has(last.dna)) o._dna = last.dna;
   if (!has(o._eq) && has(last.eq)) o._eq = last.eq - (pos(last.pref) ? last.pref : 0);
   // בלי אף מושג חוב בדוח אבל עם הוצאות ריבית, החוב כנראה דווח במושג אחר, ואז אין תשואה על ההון לאותה שנה (ולא חוב אפס)
+  // ריבית זניחה (עד 0.2% מההכנסות) לא מעידה על חוב חסר: חברה בלי חוב משלמת לפעמים ריבית קטנה על חכירות או מסגרות
   // החוב לא ידוע כשאין מושג חוב (או רק החלק השוטף) ויש הוצאות ריבית, או כשהריבית גבוהה מ־15% מהחוב שנמצא: כנראה נמצא רק חלק ממנו
-  const debtUnk = y => pos(y.intExp) && (!(has(y.ltd) || has(y.ltdNc) || has(y.std)) || y.intExp > 0.15 * debtOf(y));
+  const debtUnk = y => pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && (!(has(y.ltd) || has(y.ltdNc) || has(y.std)) || y.intExp > 0.15 * debtOf(y));
   const rh = ys.slice(-5).map(y => { if (debtUnk(y)) return null; const ic = (y.eq || 0) + debtOf(y) - cashOf(y); return has(y.opInc) && ic > 0 ? y.opInc * 0.79 / ic : null; }).filter(has);
   // לא מוחקים את מה שהספק נתן כשבמאגר אין מספיק שנים
   if (rh.length >= 2 || !(o._roicH && o._roicH.length >= 2)) o._roicH = rh;

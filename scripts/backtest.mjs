@@ -65,7 +65,7 @@ function debtOf(y) {
 const hasDebt = y => has(y.ltd) || has(y.ltdNc) || has(y.ltdCur) || has(y.std);
 // חוב לא ידוע: אין אף מושג חוב, אבל יש הוצאות ריבית
 // ואותו דבר כשנמצא רק החלק השוטף, או כשהריבית גבוהה מ־15% מהחוב שנמצא (כנראה נמצא רק חלק ממנו). כמו באתר
-const debtUnknown = y => pos(y.intExp) && (!(has(y.ltd) || has(y.ltdNc) || has(y.std)) || y.intExp > 0.15 * debtOf(y));
+const debtUnknown = y => pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && (!(has(y.ltd) || has(y.ltdNc) || has(y.std)) || y.intExp > 0.15 * debtOf(y));
 // גורמי הסיכון: השוואה רק כשהדוח של השנה הקודמת נקרא. אחרי דוח שלא נקרא, ההשוואה היא מול דוח ישן יותר, ולכן לא נספרת
 function riskSimAt(fm, Y) { const a = fm && fm[Y]; if (!a || !has(a.riskSim)) return null; const ys = Object.keys(fm).map(Number).filter(y => y < Y).sort((p, q) => q - p), b = ys.length ? fm[ys[0]] : null; return b && b.riskLen > 2000 && ys[0] === Y - 1 ? a.riskSim : null; }
 // המצב בסוף שנה Y. fm: מדידות מהדוחות לפי שנה (data/filings). tested: הבדיקות שרצו בפועל על השורה, כדי שבדיקה שלא רצה לא תיספר כעוברת
