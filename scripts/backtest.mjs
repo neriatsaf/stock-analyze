@@ -85,8 +85,9 @@ const hasDebt = y => has(y.ltd) || has(y.ltdNc) || has(y.ltdCur) || has(y.std) |
 const debtTag = y => has(y.ltd) || has(y.ltdNc) || has(y.std) || has(y.debtTot);
 // כמו באתר: החוב המתויג מול שאר המקורות באותו דוח
 // בדיקה של החוב המתויג מול שאר המקורות באותו דוח: טבלת המאזן כשההתחייבויות בה מסתכמות (bsOk), סך החוב המתויג, וטבלת הפירעון בביאורים.
-// כשהחוב המתויג לא מתאים לאף אחד מהם, מחפשים צירוף של אותם סעיפים שמתאים (חלק שוטף שנספר פעמיים, או חלק שנשאר בחוץ).
-// מאזן שנקרא ומסתכם גובר: גבוה מכל צירוף, כי בתגים חסר חלק. נמוך מכל צירוף ומשום מקור לא תומך בחוב המתויג: החוב לא ידוע
+// לכל מקור מחפשים את החוב המתויג או צירוף של אותם סעיפים שמתאים לו (חלק שוטף שנספר פעמיים, או חלק שנשאר בחוץ). שני מקורות שמסכימים הם התשובה.
+// כמה זוגות מסכימים: המאזן גובר כשיש בו שורת חוב שוטף (הוא שלם); בלי שורה כזו החלק השוטף כנראה בתוך שורה אחרת במאזן, ולוקחים את הגבוה.
+// מאזן מסתכם וגבוה מכל צירוף: בתגים חסר חלק, ולוקחים את המאזן. נמוך מכל צירוף ושום מקור לא תומך בתגים: החוב לא ידוע
 const dNear = (a, b, t) => Math.abs(a - b) <= t * Math.max(Math.abs(a), Math.abs(b));
 const debtSup = y => {
   const s = [];
@@ -107,26 +108,28 @@ function debtPick(y, d0) {
   if (pos(y.nii) || !debtTag(y)) return { d: d0 };
   const sup = debtSup(y);
   if (!sup.length) return { d: d0 };
-  const closest = (v, t) => debtCands(y).filter(x => dNear(x, v, t)).sort((p, q) => Math.abs(p - v) - Math.abs(q - v))[0];
   const bs = sup.find(s => s[0] === 'bs');
-  if (bs) {
-    if (dNear(d0, bs[1], 0.03)) return { d: d0, sup: true };
-    const c = closest(bs[1], 0.015);
-    if (c !== undefined) return { d: c, sup: true, how: 'bs' };
-    if (bs[1] > d0) return { d: bs[1], sup: true, how: 'bs' };
-    // המאזן מתאים לסך החוב או לטבלת הפירעון: שני מקורות מסכימים
-    if (sup.some(s => s[0] !== 'bs' && dNear(s[1], bs[1], 0.015))) return { d: bs[1], sup: true, how: 'bs' };
-    if (sup.some(s => s[0] !== 'bs' && dNear(d0, s[1], 0.05))) return { d: d0, sup: true };
-    return { d: d0, unk: true };
-  }
-  if (sup.some(s => dNear(d0, s[1], 0.05))) return { d: d0, sup: true };
+  const pairs = [];
   for (const [k, v] of sup) {
-    const c = closest(v, 0.02);
+    // הצירוף הקרוב ביותר למקור, והחוב המתויג עצמו כשאין צירוף קרוב ממנו
+    // סך החוב המתויג לא מאשר את עצמו כצירוף
+    let c = debtCands(y).filter(x => !(k === 'tot' && x === y.debtTot) && dNear(x, v, k === 'bs' ? 0.015 : 0.02)).sort((p, q) => Math.abs(p - v) - Math.abs(q - v))[0];
+    // בלי מאזן, הורדה לפי טבלת הפירעון רק כשמה שיורד הוא הפירעון של השנה הקרובה (אותו סעיף פעמיים). הטבלה לא כוללת לפעמים מסגרות אשראי
+    if (c !== undefined && !bs && k === 'mat' && c < d0 && !dNear(c, d0, 0.01) && !(pos(y.curM) && dNear(d0 - c, y.curM, 0.02))) c = undefined;
+    if (dNear(d0, v, k === 'bs' ? 0.03 : 0.05) && (c === undefined || Math.abs(d0 - v) <= Math.abs(c - v) || dNear(c, d0, 0.01))) c = d0;
     if (c === undefined) continue;
-    if (c > d0) return { d: c, sup: true, how: k };
-    if (k === 'tot') return { d: c, sup: true, how: k };
-    if (k === 'mat' && pos(y.curM) && dNear(d0 - c, y.curM, 0.02)) return { d: c, sup: true, how: k };
+    pairs.push({ k, d: c });
   }
+  if (bs && sup.some(s => s[0] !== 'bs' && dNear(s[1], bs[1], 0.015))) pairs.push({ k: 'bs', d: bs[1] });
+  if (pairs.length) {
+    const b = pairs.find(p => p.k === 'bs');
+    let d = b && y.bsCur ? b.d : Math.max(...pairs.map(p => p.d));
+    // מאזן מסתכם, בלי חכירות, שגבוה מהזוג שנבחר: במאזן יש שורות חוב שהתגים וטבלת הפירעון לא מכסים (למשל מסגרת אשראי)
+    if (bs && !b && !y.bsLease && bs[1] > d * 1.03) d = bs[1];
+    return { d, sup: true, how: d === d0 ? undefined : 'pick' };
+  }
+  if (bs && bs[1] > d0 && !y.bsLease) return { d: bs[1], sup: true, how: 'bs' };
+  if (bs && bs[1] < d0) return { d: d0, unk: true };
   return { d: d0 };
 }
 const debtOf = y => debtPick(y, debtRaw(y)).d;

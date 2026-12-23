@@ -88,7 +88,7 @@ function classify(f) {
     const v = use.reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0);
     // בלי שורת חוב: אפס רק כשהמאזן נקרא שלם (עד 3% מסך ההתחייבויות, או 5% מהנכסים פחות ההון, בגלל זכויות מיעוט)
     if (!use.length && (multi || !complete(0.03, 0.05))) continue;
-    out.push({ end: d, debt: Math.round(v * 10) / 10, rows: use.map(r => r.label).slice(0, 6), acc: f.acc, ok: !f._seg && complete(0.03, 0.05) });
+    out.push({ end: d, debt: Math.round(v * 10) / 10, rows: use.map(r => r.label).slice(0, 6), acc: f.acc, ok: !f._seg && complete(0.03, 0.05), ...(use.some(r => /current|short-term|due within one year|commercial paper|loans and notes payable/i.test(r.label)) ? { cur: true } : {}), ...(use.some(r => /\bleases?\b/i.test(r.label)) ? { lease: true } : {}) });
   }
   return out;
 }
@@ -110,7 +110,7 @@ if (process.env.APPLY) {
   for (const f of fs.readdirSync('data/edgar').filter(f => f.endsWith('.json'))) {
     const t = f.slice(0, -5), bs = res[t] || {}, p = `data/edgar/${f}`;
     const c = JSON.parse(fs.readFileSync(p, 'utf8')); let ch = false;
-    for (const y of c.years || []) { const k = Object.keys(bs).find(e => Math.abs(Date.parse(e) - Date.parse(y.end)) <= 10 * 864e5); if (k && (y.bsDebt !== bs[k].debt || !!y.bsOk !== !!bs[k].ok)) { y.bsDebt = bs[k].debt; if (bs[k].ok) y.bsOk = true; else delete y.bsOk; ch = true; } else if (!k && ('bsDebt' in y || 'bsOk' in y)) { delete y.bsDebt; delete y.bsOk; ch = true; } }
+    for (const y of c.years || []) { const k = Object.keys(bs).find(e => Math.abs(Date.parse(e) - Date.parse(y.end)) <= 10 * 864e5); if (k && (y.bsDebt !== bs[k].debt || !!y.bsOk !== !!bs[k].ok || !!y.bsCur !== !!bs[k].cur || !!y.bsLease !== !!bs[k].lease)) { y.bsDebt = bs[k].debt; if (bs[k].ok) y.bsOk = true; else delete y.bsOk; if (bs[k].cur) y.bsCur = true; else delete y.bsCur; if (bs[k].lease) y.bsLease = true; else delete y.bsLease; ch = true; } else if (!k && ('bsDebt' in y || 'bsOk' in y || 'bsCur' in y || 'bsLease' in y)) { delete y.bsDebt; delete y.bsOk; delete y.bsCur; delete y.bsLease; ch = true; } }
     if (ch) { fs.writeFileSync(p, JSON.stringify(c)); n++; }
   }
   console.log('applied to', n, 'files');
