@@ -28,7 +28,8 @@ function parseR(html) {
     if (!cells.length) continue;
     const lab = cells.find(c => /\bpl\b/.test(c[1])); if (!lab) continue;
     const label = txt(lab[2]);
-    const vals = cells.filter(c => /num/.test(c[1])).map(c => { const v = num(c[2]); return v == null ? null : Math.round(v * scale * 10) / 10; });
+    // כל תא אחרי שם השורה נשמר במקומו, גם ריק (null), כדי שערך לא יזוז לשנה אחרת
+    const vals = cells.filter(c => c !== lab && /\b(num|nump|text)\b/.test(c[1])).map(c => { if (!/num/.test(c[1])) return null; const v = num(c[2]); return v == null ? null : Math.round(v * scale * 10) / 10; });
     if (!vals.some(v => v != null)) { sec = label; continue; }
     rows.push({ label, sec, vals });
   }

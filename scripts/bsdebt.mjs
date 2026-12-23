@@ -36,6 +36,8 @@ function classify(f) {
   const n = (f.dates || []).length || 1, out = [];
   for (let i = 0; i < n; i++) {
     const d = pd(f.dates[i]); if (!d) continue;
+    // שורת חוב בלי ערך לתאריך הזה: אין מסקנה לתאריך (לא אפס)
+    if (use.length && use.every(r => typeof r.vals[i] !== 'number')) continue;
     const v = use.reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0);
     // אפס רק כשהמאזן נקרא שלם: סכום שורות ההתחייבויות שווה (עד 3%) לסך ההתחייבויות שבמאזן. אחרת אין מסקנה
     if (!use.length) {
