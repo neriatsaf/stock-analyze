@@ -56,6 +56,7 @@ jobs:
           TICKERS: ${{ github.event.inputs.tickers }}
           SEC_UA: ${{ secrets.SEC_UA }}
           YEARS: '11'
+          BS_FILINGS: ${{ github.event.inputs.max_bs || '3' }}
         run: |
           node scripts/inspect.mjs
           node scripts/balance.mjs

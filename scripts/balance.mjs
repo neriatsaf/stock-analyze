@@ -48,7 +48,7 @@ for (const t of want) {
   const cik = cikOf[t]; if (!cik) { console.log('no cik', t); continue; }
   const sub = await get(`https://data.sec.gov/submissions/CIK${cik.padStart(10, '0')}.json`); if (!sub) { console.log('no submissions', t); continue; }
   const r = sub.filings && sub.filings.recent || {}; const out = [];
-  for (let i = 0; i < (r.form || []).length && out.length < 3; i++) {
+  for (let i = 0; i < (r.form || []).length && out.length < (Number(process.env.BS_FILINGS) || 3); i++) {
     if (r.form[i] !== '10-K' && r.form[i] !== '20-F' && r.form[i] !== '40-F') continue;
     const acc = r.accessionNumber[i], dir = `https://www.sec.gov/Archives/edgar/data/${cik}/${acc.replace(/-/g, '')}`;
     const fsx = await get(`${dir}/FilingSummary.xml`, 'text'); if (!fsx) { out.push({ acc, form: r.form[i], report: r.reportDate[i], err: 'no summary' }); continue; }
