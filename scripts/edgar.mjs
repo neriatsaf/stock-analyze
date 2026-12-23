@@ -10,6 +10,51 @@ const UA = process.env.SEC_UA || '';
 const OUT = 'data/edgar', PIT = 'data/edgar-pit', TOP = Number(process.env.TOP || 1000), MAX = Math.min(1000, Number(process.env.MAX) || 150), STALE = 7 * 864e5, MISS_FILE = 'data/edgar-missing.json', MISS_RETRY = 30 * 864e5;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let last = 0;
+// קובץ טקסט מהמאגר (קובץ ה־XBRL של דוח), באותו קצב בקשות
+async function getText(url) {
+  const w = last + 220 - Date.now(); if (w > 0) await sleep(w); last = Date.now();
+  for (let i = 0; i < 3; i++) { const r = await fetch(url, { headers: { 'User-Agent': UA } }); if (r.ok) return r.text(); if (r.status === 404) return null; await sleep(1000 * (i + 1)); }
+  return null;
+}
+// דוח שנתי שהוגש אבל לא נכנס לנתונים המתויגים של הרשות (companyfacts). כך קרה לדוח של קלורוקס לשנה שהסתיימה ב־30.6.2026:
+// הדוח הוגש ב־7.8.2026 עם נתונים מתויגים, אבל אף נתון ממנו לא מופיע שם. כשהדוח השנתי האחרון ברשימת ההגשות חדש
+// ביותר מ־15 יום מהשנה האחרונה בנתונים, קוראים את הנתונים של התקופה שלו מקובץ ה־XBRL של הדוח עצמו ומוסיפים אותם
+async function missed10K(sub, cik, c) {
+  const r = sub && sub.filings && sub.filings.recent; if (!r) return null;
+  const i = r.form.findIndex(f => f === '10-K'); if (i < 0 || !r.isXBRL[i]) return null;
+  const rep = r.reportDate[i], lastEnd = c && c.years.length ? c.years[c.years.length - 1].end : null;
+  if (!rep || (lastEnd && days(lastEnd, rep) <= 15)) return null;
+  const dir = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${r.accessionNumber[i].replace(/-/g, '')}`;
+  const idx = await get(dir + '/index.json'); const items = ((idx && idx.directory && idx.directory.item) || []).map(x => x.name);
+  const inst = items.find(n => /_htm\.xml$/.test(n)) || items.find(n => /\.xml$/.test(n) && !/^FilingSummary|_(cal|def|lab|pre)\.xml$/.test(n));
+  if (!inst) return null;
+  const xml = await getText(dir + '/' + inst); if (!xml) return null;
+  const facts = parseInstance(xml, rep, r.filingDate[i], r.accessionNumber[i]);
+  return Object.keys(facts).length ? { facts, rep, filed: r.filingDate[i] } : null;
+}
+// נתוני us-gaap מקובץ XBRL של דוח: רק הקשרים בלי פילוח (כל החברה), שהתקופה שלהם מסתיימת בתאריך הדוח
+function parseInstance(xml, rep, filed, accn) {
+  const ctx = {}, unit = {}, out = {};
+  for (const m of xml.matchAll(/<(?:xbrli:)?context\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/(?:xbrli:)?context>/g)) {
+    if (/segment|scenario/.test(m[2])) continue;
+    const g = t => (m[2].match(new RegExp(`<(?:xbrli:)?${t}>\\s*([0-9-]+)\\s*<`)) || [])[1];
+    const end = g('endDate') || g('instant'); if (!end || Math.abs(days(end, rep)) > 10) continue;
+    ctx[m[1]] = { start: g('startDate') || null, end };
+  }
+  for (const m of xml.matchAll(/<(?:xbrli:)?unit\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/(?:xbrli:)?unit>/g)) {
+    const ms = [...m[2].matchAll(/<(?:xbrli:)?measure>\s*([^<\s]+)\s*</g)].map(x => x[1].replace(/^.*:/, ''));
+    unit[m[1]] = /divide/.test(m[2]) ? ms.join('/') : ms[0];
+  }
+  for (const m of xml.matchAll(/<us-gaap:([A-Za-z0-9_]+)\b([^>]*?)>([^<]*)<\/us-gaap:\1>/g)) {
+    const a = k => (m[2].match(new RegExp(`\\b${k}="([^"]+)"`)) || [])[1];
+    const c = ctx[a('contextRef')], u = unit[a('unitRef')], v = Number(m[3].trim());
+    if (!c || !u || !isFinite(v) || m[3].trim() === '') continue;
+    const row = { val: v, end: c.end, form: '10-K', fp: 'FY', filed, accn }; if (c.start) row.start = c.start;
+    const list = ((out[m[1]] ||= { units: {} }).units[u] ||= []);
+    if (!list.some(x => x.end === row.end && x.start === row.start && x.val === row.val)) list.push(row);
+  }
+  return out;
+}
 async function get(url) {
   // עד כ־5 בקשות בשנייה, מתחת לגבול של המאגר (10)
   const w = last + 220 - Date.now(); if (w > 0) await sleep(w); last = Date.now();
@@ -133,6 +178,13 @@ function compactPit(t, s, ends) {
     return r;
   });
 }
+// מיזוג של חברה חדשה עם החברה הקודמת שלה (ראו PREV). שנה = אותו סוף שנה, עד 15 יום הבדל
+function mergePrev(cn, co) {
+  const same = (a, b) => Math.abs(days(a.end, b.end)) < 15;
+  const join = (an, ao) => { const out = an.map(r => { const o = ao.find(x => same(x, r)); return o ? { ...o, ...r } : r; }); for (const o of ao) if (!an.some(r => same(r, o))) out.push(o); return out.sort((a, b) => a.end < b.end ? -1 : 1).slice(-16); };
+  const fl = [...(cn.float || [])]; for (const f of co.float || []) if (!fl.some(x => x.d === f.d)) fl.push(f);
+  return { ...cn, years: join(cn.years, co.years), float: fl.sort((a, b) => a.d < b.d ? -1 : 1), _pit: join(cn._pit || [], co._pit || []), prevMerged: true };
+}
 function compact(t, cik, j) {
   const facts = j.facts || {}, s = {};
   for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k), false, k === 'rev', ZERO_NOT_FINAL.has(k));
@@ -194,11 +246,18 @@ async function main() {
     try {
       let j = await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${x.cik}.json`), cik = x.cik;
       let c = j ? compact(t, cik, j) : null;
-      // חברת אחזקות חדשה שעוד לא הגישה דוח שנתי (אקסון מובייל, סיסקו): הנתונים מהחברה הקודמת שהגישה את הדוחות, עד שהחדשה תגיש
-      if ((!c || !c.years.length) && PREV[t] && PREV[t].cik) { const j2 = await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${PREV[t].cik}.json`); if (j2) { const c2 = compact(t, PREV[t].cik, j2); if (c2.years.length) { j = j2; cik = PREV[t].cik; c = c2; c.prevCik = true; } } }
+      // דוח שנתי שהוגש ולא נכנס לנתונים המתויגים (ראו missed10K): מוסיפים את הנתונים שלו מקובץ ה־XBRL של הדוח
+      let sub0 = null;
+      if (j && c && c.years.length) { sub0 = await get(`https://data.sec.gov/submissions/CIK${cik}.json`).catch(() => null);
+        const add = await missed10K(sub0, cik, c).catch(e => { console.log('missed 10-K read failed', t, e.message); return null; });
+        if (add) { const g = (j.facts['us-gaap'] ||= {}); for (const [n, f] of Object.entries(add.facts)) for (const [u, rows] of Object.entries(f.units)) ((g[n] ||= { units: {} }).units[u] ||= []).push(...rows);
+          c = compact(t, cik, j); c.late10K = { rep: add.rep, filed: add.filed }; console.log('added a 10-K missing from companyfacts', t, add.rep); } }
+      // חברת אחזקות חדשה (אקסון מובייל, סיסקו): הדוחות הישנים נמצאים אצל החברה הקודמת. ממזגים: שנים שיש רק אצל הקודמת נשארות,
+      // ובשנה שיש בשתיהן החדשה קובעת, ומהקודמת ממלאים רק נתונים שחסרים בחדשה. עד שהחדשה מגישה דוח שנתי, הכול מהקודמת
+      if (PREV[t] && PREV[t].cik) { const j2 = await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${PREV[t].cik}.json`); if (j2) { const c2 = compact(t, PREV[t].cik, j2); if (c2.years.length) { if (!c || !c.years.length) { j = j2; cik = PREV[t].cik; c = c2; c.prevCik = true; } else c = mergePrev(c, c2); } } }
       if (!c || !c.years.length) { miss.push(t); continue; }
       // קוד הענף של הרשות (SIC), כדי לזהות בנקים, חברות ביטוח וקרנות נדל״ן כמו באתר
-      const sub = await get(`https://data.sec.gov/submissions/CIK${cik}.json`).catch(() => null);
+      const sub = sub0 && cik === x.cik ? sub0 : await get(`https://data.sec.gov/submissions/CIK${cik}.json`).catch(() => null);
       if (sub && Number(sub.sic)) c.sic = Number(sub.sic);
       // חוב מטבלת המאזן בדוח (data/edgar-bs.json), לשנים בלי סעיף חוב מתויג
       const bs = (BS.t || {})[t] || {};
