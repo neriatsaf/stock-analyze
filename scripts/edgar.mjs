@@ -36,10 +36,12 @@ const C = {
   // מניות בכורה: לא שייכות לבעלי המניות הרגילות (חשוב בהון של בנקים)
   pref: ['PreferredStockValue', 'PreferredStockValueOutstanding'],
   // חוב: עוד מושגים שחברות משתמשות בהם (למשל אגרות חוב ושטרי חוב), כדי שחוב לא ייחשב אפס רק כי דווח במושג אחר
-  ltd: ['LongTermDebt', 'LongTermDebtAndCapitalLeaseObligations', 'DebtLongtermAndShorttermCombinedAmount', 'DebtAndCapitalLeaseObligations'],
-  ltdNc: ['LongTermDebtNoncurrent', 'LongTermNotesPayable', 'SeniorLongTermNotes', 'SeniorNotes', 'UnsecuredLongTermDebt', 'OtherLongTermDebtNoncurrent', 'ConvertibleNotesPayable', 'LongTermDebtAndCapitalLeaseObligationsNoncurrent', 'ConvertibleDebtNoncurrent', 'NotesPayable', 'SecuredDebt'],
-  ltdCur: ['LongTermDebtCurrent', 'LongTermDebtAndCapitalLeaseObligationsCurrent', 'DebtCurrent', 'NotesPayableCurrent', 'LongTermNotesPayableCurrent', 'ConvertibleDebtCurrent', 'LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths'],
-  std: ['ShortTermBorrowings', 'CommercialPaper', 'OtherShortTermBorrowings', 'LinesOfCreditCurrent'],
+  ltd: ['LongTermDebt', 'LongTermDebtAndCapitalLeaseObligations', 'LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities'],
+  // סך החוב כשהוא מדווח כסכום אחד שכולל גם חוב קצר. נשמר בנפרד, כי מושג חלקי (למשל LongTermDebt של הלוואה אחת) הסתיר אותו
+  debtTot: ['DebtLongtermAndShorttermCombinedAmount', 'DebtAndCapitalLeaseObligations'],
+  ltdNc: ['LongTermDebtNoncurrent', 'LongTermNotesPayable', 'SeniorLongTermNotes', 'SeniorNotes', 'UnsecuredLongTermDebt', 'OtherLongTermDebtNoncurrent', 'ConvertibleNotesPayable', 'LongTermDebtAndCapitalLeaseObligationsNoncurrent', 'ConvertibleDebtNoncurrent', 'NotesPayable', 'SecuredDebt', 'ConvertibleLongTermNotesPayable', 'LongTermLoansPayable', 'NotesAndLoansPayable', 'UnsecuredDebt', 'SubordinatedDebt', 'JuniorSubordinatedNotes'],
+  ltdCur: ['LongTermDebtCurrent', 'LongTermDebtAndCapitalLeaseObligationsCurrent', 'DebtCurrent', 'NotesPayableCurrent', 'LongTermNotesPayableCurrent', 'ConvertibleDebtCurrent', 'LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths', 'ConvertibleNotesPayableCurrent'],
+  std: ['ShortTermBorrowings', 'CommercialPaper', 'OtherShortTermBorrowings', 'LinesOfCreditCurrent', 'ShortTermBankLoansAndNotesPayable'],
   cash: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents', 'Cash'],
   sti: ['ShortTermInvestments', 'MarketableSecuritiesCurrent', 'AvailableForSaleSecuritiesDebtSecuritiesCurrent'],
   curA: ['AssetsCurrent'], curL: ['LiabilitiesCurrent'],
@@ -49,11 +51,13 @@ const C = {
   eps: ['EarningsPerShareDiluted', 'EarningsPerShareBasicAndDiluted']
 };
 const FLOW = new Set(['rev', 'ni', 'ocf', 'capex', 'sbc', 'dna', 'opInc', 'intExp', 'sh', 'eps', 'gp', 'cogs']);
+// בחוב, אפס במושג הראשון לא מסתיר ערך חיובי במושג אחר (למשל LongTermDebtNoncurrent=0 ואגרות חוב להמרה במושג משלהן)
+const ZERO_NOT_FINAL = new Set(['ltd', 'debtTot', 'ltdNc', 'ltdCur', 'std']);
 const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
 // ערך שנתי לכל תאריך סוף שנה: מדוח שנתי, משך של כשנה, הדיווח המאוחר ביותר (כולל תיקונים)
 // pit: גם הערך הראשון שדווח לכל תאריך ותאריך ההגשה שלו, לבדיקה לאחור בלי תיקונים מאוחרים.
 // big: לוקחים את המושג עם הערך הגדול ביותר ולא את הראשון ברשימה (להכנסות, כשחברה מדווחת גם מושג חלקי)
-function series(facts, names, flow, pit, big) {
+function series(facts, names, flow, pit, big, z) {
   // כמה מושגים לאותו נתון: לכל תאריך לוקחים את הראשון ברשימה שיש לו ערך (חברות מחליפות מושגים לאורך השנים)
   // pit: לכל תאריך לוקחים את המושג שהוגש ראשון, ולא את הראשון ברשימה. מושג שאומץ מאוחר מופיע לשנים קודמות רק בעמודות ההשוואה
   // של דוח מאוחר, ולכן לקחת אותו לפי סדר העדיפות מכניס מספר מתוקן מהעתיד. שומרים גם את הערך המתוקן מהדוח הבא (rv),
@@ -70,7 +74,7 @@ function series(facts, names, flow, pit, big) {
       (all[k] ||= []).push(u);
     }
     for (const [k, u] of Object.entries(by)) {
-      if (!pit) { const cur = merged[k]; if (cur == null || (big && u.val > cur)) merged[k] = u.val; continue; }
+      if (!pit) { const cur = merged[k]; if (cur == null || (big && u.val > cur) || (z && cur === 0 && u.val > 0)) merged[k] = u.val; continue; }
       const list = all[k].sort((a, b) => a.filed < b.filed ? -1 : a.filed > b.filed ? 1 : 0);
       (cand[k] ||= []).push({ pi, first: list[0], list });
     }
@@ -80,9 +84,12 @@ function series(facts, names, flow, pit, big) {
     let best = null, old = null;
     for (const c of cs) {
       if (!best || c.first.filed < best.first.filed || (c.first.filed === best.first.filed && big && c.first.val > best.first.val)) best = c;
+      else if (z && best.first.val === 0 && c.first.val > 0 && Math.abs(days(best.first.filed, c.first.filed)) <= 30) best = c;
       if (!old || (big && c.first.val > old.first.val)) old = c;
     }
-    const nx = best.list.find(u => days(best.first.filed, u.filed) > 30);
+    // המספר המתוקן לפיצול: מהדוח הבא, רק כשהערך הראשון הוגש בדוח של אותה שנה. כשהוא הוגש לראשונה רק בדוח של השנה שאחריה,
+    // ״הדוח הבא״ הוא כבר דוח של שנתיים קדימה, ופיצול שקרה בינתיים נספר גם בשנה הזו וגם בשנה שאחריה (פעמיים)
+    const nx = days(k, best.first.filed) <= 200 ? best.list.find(u => days(best.first.filed, u.filed) > 30) : null;
     merged[k] = { val: best.first.val, filed: best.first.filed, rv: nx ? nx.val : null, rf: nx ? nx.filed : null, old: { val: old.first.val, filed: old.first.filed } };
   }
   return merged;
@@ -92,7 +99,7 @@ const LEAK = { fields: 0, oldLate: 0, oldLateDiff: 0, lateFields: 0, rows: 0 };
 // הדוחות כפי שהוגשו לראשונה, לכל שנה, עם תאריך ההגשה (לבדיקה לאחור). נשמר בקובץ נפרד כדי שהאתר לא יטען אותו
 // filed: תאריך הדוח של השנה (המוקדם מבין הרווח וההכנסות). fd: תאריך הגשה לנתון שהוגש לראשונה יותר מחודש אחרי הדוח,
 // ולמספר המניות והרווח למניה המתוקנים מהדוח הבא (shR, epsR). הבדיקה לאחור משמיטה נתון שהוגש אחרי תאריך הבדיקה
-function pitSeries(j) { const facts = j.facts || {}, s = {}; for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k), true, k === 'rev'); return s; }
+function pitSeries(j) { const facts = j.facts || {}, s = {}; for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k), true, k === 'rev', ZERO_NOT_FINAL.has(k)); return s; }
 const near = (ser, e) => { if (ser[e] != null) return ser[e]; for (const [k, v] of Object.entries(ser)) if (Math.abs(days(k, e)) <= 10) return v; return null; };
 const fmt = (k, v) => k === 'eps' ? v : k === 'sh' ? Math.round(v) : Math.round(v / 1e5) / 10;
 function compactPit(t, s, ends) {
@@ -116,7 +123,7 @@ function compactPit(t, s, ends) {
 }
 function compact(t, cik, j) {
   const facts = j.facts || {}, s = {};
-  for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k), false, k === 'rev');
+  for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k), false, k === 'rev', ZERO_NOT_FINAL.has(k));
   // סופי שנים: לפי ההכנסות או הרווח
   // סופי שנים: לפי ההכנסות או הרווח. תאריכים שרחוקים פחות מ־15 יום זה מזה הם אותה שנה (מושגים שמדווחים יום אחר), נשאר המאוחר
   const raw = [...new Set([...Object.keys(s.ni), ...Object.keys(s.rev)])].sort(), ends = [];

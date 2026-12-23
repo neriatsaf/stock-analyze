@@ -57,15 +57,24 @@ function debtOf(y) {
   const parts = (y.ltdNc || 0) + (y.ltdCur || 0), std = y.std || 0;
   let lt = Math.max(has(y.ltd) ? y.ltd : 0, parts);
   // הסעיף הכולל כבר כולל את החוב הקצר
-  if (has(y.ltd) && y.ltd >= parts && std > 0 && parts > 0 && Math.abs(y.ltd - parts - std) <= 0.03 * y.ltd) return y.ltd;
+  if (has(y.ltd) && y.ltd >= parts && std > 0 && parts > 0 && Math.abs(y.ltd - parts - std) <= 0.03 * y.ltd) return pos(y.debtTot) ? Math.max(y.ltd, y.debtTot) : y.ltd;
   // החוב השוטף והחוב הקצר הם אותו מספר בשני מושגים
-  if (!has(y.ltd) && (y.ltdCur || 0) > 0 && std > 0 && Math.abs(y.ltdCur - std) <= 0.03 * Math.max(y.ltdCur, std)) return lt;
-  return lt + std;
+  let d = lt + std;
+  if (!has(y.ltd) && (y.ltdCur || 0) > 0 && std > 0 && Math.abs(y.ltdCur - std) <= 0.03 * Math.max(y.ltdCur, std)) d = lt;
+  // סך החוב כשהחברה מדווחת אותו כסכום אחד שכולל גם חוב קצר: לא פחות ממנו, ובלי להוסיף לו את החוב הקצר שוב
+  if (pos(y.debtTot)) d = Math.max(d, y.debtTot);
+  // לא יותר מכל ההתחייבויות (נכסים פחות הון): סכום גדול מהן אומר שחלק נספר פעמיים. כמו באתר
+  if (pos(y.assets) && has(y.eq) && y.assets - y.eq > 0) { const liab = (y.assets - y.eq) * 1.02; if (d > liab) {
+    const big = Math.max(has(y.ltd) ? y.ltd : 0, y.ltdNc || 0, pos(y.debtTot) ? y.debtTot : 0);
+    const c = [lt, big + std, big, parts].filter(v => v > 0).sort((p, q) => q - p); d = c.find(v => v <= liab) ?? (c.length ? c[c.length - 1] : d); } }
+  return d;
 }
-const hasDebt = y => has(y.ltd) || has(y.ltdNc) || has(y.ltdCur) || has(y.std);
+const hasDebt = y => has(y.ltd) || has(y.ltdNc) || has(y.ltdCur) || has(y.std) || has(y.debtTot);
 // חוב לא ידוע: אין אף מושג חוב, אבל יש הוצאות ריבית
 // ואותו דבר כשנמצא רק החלק השוטף, או כשהריבית גבוהה מ־15% מהחוב שנמצא (כנראה נמצא רק חלק ממנו). כמו באתר
-const debtUnknown = y => pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && (!(has(y.ltd) || has(y.ltdNc) || has(y.std)) || y.intExp > 0.15 * debtOf(y));
+// ורק החלק השוטף בלי שום הוצאת ריבית בדוח: גם כן לא ידוע, כי כנראה חסר החלק לטווח ארוך
+const debtTag = y => has(y.ltd) || has(y.ltdNc) || has(y.std) || has(y.debtTot);
+const debtUnknown = y => (pos(y.ltdCur) && !has(y.intExp) && !debtTag(y)) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && (!debtTag(y) || y.intExp > 0.15 * debtOf(y)));
 // גורמי הסיכון: השוואה רק כשהדוח של השנה הקודמת נקרא. אחרי דוח שלא נקרא, ההשוואה היא מול דוח ישן יותר, ולכן לא נספרת
 function riskSimAt(fm, Y) { const a = fm && fm[Y]; if (!a || !has(a.riskSim)) return null; const ys = Object.keys(fm).map(Number).filter(y => y < Y).sort((p, q) => q - p), b = ys.length ? fm[ys[0]] : null; return b && b.riskLen > 2000 && ys[0] === Y - 1 ? a.riskSim : null; }
 // המצב בסוף שנה Y. fm: מדידות מהדוחות לפי שנה (data/filings). tested: הבדיקות שרצו בפועל על השורה, כדי שבדיקה שלא רצה לא תיספר כעוברת
