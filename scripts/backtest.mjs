@@ -65,6 +65,9 @@ function debtOf(y) {
   if (!has(y.ltd) && (y.ltdCur || 0) > 0 && std > 0 && Math.abs(y.ltdCur - std) <= 0.03 * Math.max(y.ltdCur, std)) d = lt;
   // סך החוב כשהחברה מדווחת אותו כסכום אחד שכולל גם חוב קצר: לא פחות ממנו, ובלי להוסיף לו את החוב הקצר שוב
   if (pos(y.debtTot)) d = Math.max(d, y.debtTot); if (pos(y.bsDebt) && !pos(y.nii) && y.bsDebt > d * 1.5 && ((pos(y.intExp) && y.intExp > 0.15 * d && y.intExp <= 0.15 * y.bsDebt) || (pos(y.debtEvI) && y.debtEvI > 2 * d && y.bsDebt >= 0.5 * y.debtEvI))) d = y.bsDebt;
+  // חוב מתויג נמוך בהרבה מטבלת הפירעון בביאורים (קרן בלבד): כנראה רק חלק מהחוב (למשל רק החוב המובטח). פער קטן לא נחשב, כי בטבלה יש לפעמים חכירות או ניכיון
+  // אז לוקחים את החוב מטבלת המאזן כשהוא מתאים לטבלת הפירעון, ואחרת החוב לא ידוע (בכלל של החוב הלא ידוע)
+  if (pos(y.bsDebt) && !pos(y.nii) && pos(y.debtMat) && y.debtMat - d > 30 && d < 0.85 * y.debtMat && y.bsDebt >= 0.85 * y.debtMat) d = y.bsDebt;
   // לא יותר מכל ההתחייבויות (נכסים פחות הון): סכום גדול מהן אומר שחלק נספר פעמיים. כמו באתר
   if (pos(y.assets) && has(y.eq) && y.assets - y.eq > 0) { const liab = (y.assets - y.eq) * 1.02; if (d > liab) {
     const big = Math.max(has(y.ltd) ? y.ltd : 0, y.ltdNc || 0, pos(y.debtTot) ? y.debtTot : 0);
@@ -81,7 +84,7 @@ const debtBase = (y, prev) => { const d = debtOf(y); return prev && debtTag(prev
 // סימן לחוב בלי סעיף חוב במאזן (גיוס או פירעון בתזרים, סכום נקוב בביאורים), או סכום נקוב גדול פי 2 מהחוב שנמצא. כמו באתר
 const debtEv = y => (!debtTag(y) && (pos(y.debtEvF) || pos(y.debtEvI))) || (debtTag(y) && pos(y.debtEvI) && y.debtEvI > 2 * debtOf(y) && y.debtEvI - debtOf(y) > 50);
 // בלי סעיף חוב מתויג, החוב ידוע רק מטבלת המאזן (bsDebt). אחרת הוא לא ידוע, ולא אפס, כמו באתר
-const debtUnknown = (y, prev) => !debtTag(y) ? !(has(y.bsDebt) || (pos(y.ltdCur) && has(y.intExp) && y.intExp <= 0.15 * y.ltdCur)) : (debtEv(y) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && y.intExp > 0.15 * debtBase(y, prev)));
+const debtUnknown = (y, prev) => !debtTag(y) ? !(has(y.bsDebt) || (pos(y.ltdCur) && has(y.intExp) && y.intExp <= 0.15 * y.ltdCur)) : (debtEv(y) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && y.intExp > 0.15 * debtBase(y, prev)) || (!pos(y.nii) && pos(y.debtMat) && y.debtMat - debtOf(y) > 30 && debtOf(y) < 0.85 * y.debtMat));
 // גורמי הסיכון: השוואה רק כשהדוח של השנה הקודמת נקרא. אחרי דוח שלא נקרא, ההשוואה היא מול דוח ישן יותר, ולכן לא נספרת
 function riskSimAt(fm, Y) { const a = fm && fm[Y]; if (!a || !has(a.riskSim)) return null; const ys = Object.keys(fm).map(Number).filter(y => y < Y).sort((p, q) => q - p), b = ys.length ? fm[ys[0]] : null; return b && b.riskLen > 2000 && ys[0] === Y - 1 ? a.riskSim : null; }
 // המצב בסוף שנה Y. fm: מדידות מהדוחות לפי שנה (data/filings). tested: הבדיקות שרצו בפועל על השורה, כדי שבדיקה שלא רצה לא תיספר כעוברת

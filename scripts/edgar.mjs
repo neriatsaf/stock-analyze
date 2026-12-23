@@ -46,6 +46,11 @@ const C = {
   debtTot: ['DebtLongtermAndShorttermCombinedAmount', 'DebtAndCapitalLeaseObligations'],
   ltdNc: ['LongTermDebtNoncurrent', 'LongTermNotesPayable', 'SeniorLongTermNotes', 'SeniorNotes', 'UnsecuredLongTermDebt', 'OtherLongTermDebtNoncurrent', 'ConvertibleNotesPayable', 'LongTermDebtAndCapitalLeaseObligationsNoncurrent', 'ConvertibleDebtNoncurrent', 'NotesPayable', 'SecuredDebt', 'ConvertibleLongTermNotesPayable', 'LongTermLoansPayable', 'NotesAndLoansPayable', 'UnsecuredDebt', 'SubordinatedDebt', 'JuniorSubordinatedNotes', 'LineOfCredit'],
   ltdCur: ['LongTermDebtCurrent', 'LongTermDebtAndCapitalLeaseObligationsCurrent', 'DebtCurrent', 'NotesPayableCurrent', 'LongTermNotesPayableCurrent', 'ConvertibleDebtCurrent', 'LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths', 'ConvertibleNotesPayableCurrent'],
+  // טבלת פירעון החוב בביאורים (קרן בלבד, לפי שנים): מאפשרת לזהות חוב מתויג שהוא רק חלק מהחוב. נשמר כסכום אחד (debtMat)
+  m1: ['LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths'], m2: ['LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo'], m3: ['LongTermDebtMaturitiesRepaymentsOfPrincipalInYearThree'],
+  m4: ['LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFour'], m5: ['LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFive'], mA: ['LongTermDebtMaturitiesRepaymentsOfPrincipalAfterYearFive'],
+  // מושגים שהם חלק מהחוב ולא סכום כולל (חוב מובטח, לא מובטח, נחות, מסגרת אשראי). נשמרים גם לבד, כדי לדעת מתי החוב הארוך הוא רק חלק כזה
+  ltdPart: ['SecuredDebt', 'UnsecuredDebt', 'SubordinatedDebt', 'LineOfCredit'],
   std: ['ShortTermBorrowings', 'CommercialPaper', 'OtherShortTermBorrowings', 'LinesOfCreditCurrent', 'ShortTermBankLoansAndNotesPayable'],
   cash: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents', 'Cash'],
   sti: ['ShortTermInvestments', 'MarketableSecuritiesCurrent', 'AvailableForSaleSecuritiesDebtSecuritiesCurrent'],
@@ -113,6 +118,8 @@ function compactPit(t, s, ends) {
     for (const k of ['ni', 'rev']) { const v = near(s[k], e); if (v) filed = filed == null || v.filed < filed ? v.filed : filed; }
     const fd = {};
     for (const k of Object.keys(C)) {
+      // טבלת הפירעון ומושגי החוב החלקיים לא נכנסים לבדיקה לאחור (הם רק לבדיקת החוב באתר)
+      if (/^m[1-5A]$|^ltdPart$/.test(k)) continue;
       const v = near(s[k], e); if (v == null) continue;
       r[k] = fmt(k, v.val);
       if (filed && days(filed, v.filed) > 30) { fd[k] = v.filed; LEAK.lateFields++; }
@@ -141,6 +148,10 @@ function compact(t, cik, j) {
     const r = { end: e };
     for (const k of Object.keys(C)) { const v = near(s[k], e); if (v != null) r[k] = fmt(k, v); }
     for (const k of ['sh', 'eps']) { const v = near(ps[k], e); if (v) { r[k + 'F'] = fmt(k, v.val); if (v.rv != null) r[k + 'R'] = fmt(k, v.rv); } }
+    // סכום טבלת הפירעון, רק כשיש בה לפחות שלוש שנים
+    const ms = ['m1', 'm2', 'm3', 'm4', 'm5', 'mA'].filter(k => typeof r[k] === 'number');
+    if (ms.length >= 3) r.debtMat = Math.round(ms.reduce((a, k) => a + r[k], 0) * 10) / 10;
+    for (const k of ['m1', 'm2', 'm3', 'm4', 'm5', 'mA']) delete r[k];
     return r;
   });
   // שווי הציבור (public float) מהעמוד הראשון של הדוח השנתי: שווי השוק של המניות שאינן בידי בעלי עניין, בתאריך מסוים

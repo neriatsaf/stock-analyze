@@ -51,9 +51,20 @@ jobs:
           SEC_UA: ${{ secrets.SEC_UA }}
           FORCE: ${{ github.event.inputs.force }}
         run: node scripts/edgar.mjs
+      # טבלת המאזן לחברות שהשנה האחרונה שלהן בלי סעיף חוב מתויג, או עם חוב מתויג שנראה חלקי מול טבלת הפירעון, ועדיין לא נקראה.
+      # עד 40 חברות בריצה (מגבלת הבקשות של הרשות). קריאה שנכשלת משאירה את הנתונים הקודמים, והשנה החדשה נשארת ״חוב לא ידוע״
+      - if: ${{ !github.event.inputs.inspect }}
+        env:
+          SEC_UA: ${{ secrets.SEC_UA }}
+          MAX_BS: '40'
+        run: |
+          T=$(node scripts/bsrefresh.mjs)
+          echo "balance sheets to read: $T"
+          if [ -n "$T" ]; then TICKERS="$T" node scripts/balance.mjs || echo "balance sheet read failed, old data kept"; fi
+          APPLY=1 node scripts/bsdebt.mjs
       - if: ${{ !github.event.inputs.inspect }}
         run: |
           git config user.name "edgar-data-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/edgar data/edgar-pit
+          git add data/edgar data/edgar-pit data/edgar-bs.json data/inspect/bs
           git diff --cached --quiet || (git commit -m "data: SEC EDGAR update" && git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}")

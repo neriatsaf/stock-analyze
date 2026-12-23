@@ -20,7 +20,10 @@ const num = s => { const t = txt(s).replace(/[$,\s]/g, ''); if (!t || t === '—
 function parseR(html) {
   const head = (html.match(/<th[^>]*class="tl"[^>]*>([\s\S]*?)<\/th>/i) || [])[1] || '';
   const h = txt(head);
-  const scale = /billion/i.test(h) ? 1000 : /thousand/i.test(h) ? 0.001 : /million/i.test(h) ? 1 : 1e-6;
+  // היחידה של הסכומים: ״$ in Millions״ גובר על יחידה של מספר המניות (״shares in Thousands״). יש דוחות שבהם היחידה כתובה רק בכותרות העמודות
+  const ths = [...html.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)].map(m => txt(m[1])).join(' ');
+  const u$ = (h.match(/\$\s*in\s*(billions?|millions?|thousands?)/i) || ths.match(/\$\s*in\s*(billions?|millions?|thousands?)/i) || [])[1];
+  const scale = u$ ? (/billion/i.test(u$) ? 1000 : /thousand/i.test(u$) ? 0.001 : 1) : /billion/i.test(h) ? 1000 : /thousand/i.test(h) && !/shares in thousands/i.test(h) ? 0.001 : /million/i.test(h) ? 1 : 1e-6;
   const dates = [...html.matchAll(/<th[^>]*class="th"[^>]*>([\s\S]*?)<\/th>/gi)].map(m => txt(m[1])).filter(s => /\d{4}/.test(s));
   const rows = []; let sec = '';
   for (const tr of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
@@ -52,6 +55,11 @@ for (const t of want) {
     const html = await get(`${dir}/${bs.file}`, 'text'); if (!html) { out.push({ acc, form: r.form[i], report: r.reportDate[i], err: 'no report file' }); continue; }
     out.push({ acc, form: r.form[i], report: r.reportDate[i], name: bs.short, ...parseR(html) });
   }
+  // קריאה שנכשלה לא מוחקת קריאה טובה מהעבר: דוח שלא נקרא הפעם נשאר כפי שנקרא קודם
+  const fp = `data/inspect/bs/${t}.json`, old = fs.existsSync(fp) ? (JSON.parse(fs.readFileSync(fp, 'utf8')).filings || []) : [];
+  for (let k = 0; k < out.length; k++) if (out[k].err) { const o = old.find(x => x.acc === out[k].acc && x.rows); if (o) out[k] = o; }
+  for (const o of old) if (o.rows && !out.some(x => x.acc === o.acc) && out.length < 3 && !out.some(x => x.report === o.report)) out.push(o);
+  if (!out.some(x => x.rows) && old.some(x => x.rows)) { console.log(t, 'read failed, old data kept'); continue; }
   fs.writeFileSync(`data/inspect/bs/${t}.json`, JSON.stringify({ t, cik, name: sub.name, upd: new Date().toISOString().slice(0, 10), unit: 'USD millions', filings: out }, null, 0));
   console.log(t, out.map(o => o.err || o.rows.length).join(' '));
 }

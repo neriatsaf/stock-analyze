@@ -6,8 +6,21 @@ import fs from 'node:fs';
 const DIR = 'data/inspect/bs', OUT = 'data/edgar-bs.json';
 const DEBT = /\b(debt|borrowings?|notes?(?! receivable)|bonds?|debentures?|loans?|credit (facility|facilities|agreement)|line of credit|revolv\w*|commercial paper|term loan|securiti[sz]ation|mortgages?|convertible|senior (unsecured|secured)|obligations? under)\b/i;
 const NOT = /\bCLO\b|fund borrowings|letters? of credit|interest (payable|accrued)|accrued interest|receivable|deferred|tax|derivative|warrant|deposits?|customer|policyholder|of consolidated (funds|vies?|entities|variable)|consolidated (funds|vies?)|non-?recourse|due to (affiliat|related)|payable to|dividend|guarantee|asset retirement|pension|benefit|contingent|earn-?out|unearned|obligations? (to|for) (return|purchase)|repurchase agreements|securities sold|financial instruments|collateral/i;
-const pd = s => { const t = Date.parse(String(s).replace(/\./g, '')); return isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
+// תאריך מכותרת העמודה, גם כשאחריו כתובה היחידה (למשל ״Mar. 31, 2026 USD ($)״)
+const pd = s => { const m = String(s).replace(/\./g, '').match(/[A-Za-z]{3,9} \d{1,2}, \d{4}/); const t = m ? Date.parse(m[0] + ' UTC') : NaN; return isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
+// יחידת הסכומים בדוח: כשסך הנכסים בטבלה רחוק פי אלף או פי מיליון מסך הנכסים במאגר באותו תאריך, היחידה נקראה לא נכון
+function rescale(f) {
+  const ta = (f.rows || []).find(r => /^total assets$/i.test(r.label.trim())); if (!ta) return f;
+  const ks = [];
+  (f.dates || []).forEach((ds, i) => { const d = pd(ds), y = d && (ED[f._t] || []).find(y => Math.abs(Date.parse(y.end) - Date.parse(d)) <= 10 * 864e5);
+    if (y && y.assets > 0 && typeof ta.vals[i] === 'number' && ta.vals[i] > 0) ks.push(Math.log10(ta.vals[i] / y.assets)); });
+  if (!ks.length) return f;
+  const p = Math.round(ks[0] / 3) * 3;
+  if (!p || ks.some(k => Math.abs(k - p) > 0.05)) return f;
+  return { ...f, _rescaled: p, rows: f.rows.map(r => ({ ...r, vals: r.vals.map(v => typeof v === 'number' ? Math.round(v / Math.pow(10, p) * 10) / 10 : v) })) };
+}
 function classify(f) {
+  f = rescale(f);
   // שורה היא התחייבות לפי הכותרת שמעליה (״התחייבויות״, ״התחייבויות שוטפות״), כי סדר השורות בקובץ לא תמיד נשמר
   const EQ = /\b(stock|capital|retained|earnings|deficit|comprehensive|treasury|non-?controlling|noncontrolling|equity|partners|members|redeemable|mezzanine)\b/i;
   const seen = new Set(), liab = [];
@@ -36,20 +49,19 @@ function classify(f) {
   const n = (f.dates || []).length || 1, out = [];
   for (let i = 0; i < n; i++) {
     const d = pd(f.dates[i]); if (!d) continue;
-    // שורת חוב בלי ערך לתאריך הזה: אין מסקנה לתאריך (לא אפס)
-    if (use.length && use.every(r => typeof r.vals[i] !== 'number')) continue;
-    const v = use.reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0);
-    // אפס רק כשהמאזן נקרא שלם: סכום שורות ההתחייבויות שווה (עד 3%) לסך ההתחייבויות שבמאזן. אחרת אין מסקנה
-    if (!use.length) {
+    // המאזן נקרא שלם: סכום שורות ההתחייבויות (בלי שורות סיכום) שווה לסך ההתחייבויות שבמאזן, או לנכסים פחות ההון במאגר
+    const complete = (tolT, tolA) => {
       const tot = (f.rows || []).find(r => /^total liabilities$/i.test(r.label.trim()) && typeof r.vals[i] === 'number');
-      const sum = liab.filter(r => !/^total\b/i.test(r.label)).reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0);
-      // בלי שורת ״סך ההתחייבויות״: משווים לנכסים פחות ההון באותו תאריך, מהדוחות במאגר (עד 5%, בגלל זכויות מיעוט)
+      const sum = liab.filter(r => !/^total\b|\bbefore\b|subtotal/i.test(r.label)).reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0);
       const y = (ED[f._t] || []).find(y => Math.abs(Date.parse(y.end) - Date.parse(d)) <= 10 * 864e5);
       const alt = y && y.assets > 0 && typeof y.eq === 'number' ? y.assets - y.eq : null;
-      const okTot = tot && tot.vals[i] > 0 && Math.abs(sum - tot.vals[i]) <= 0.03 * tot.vals[i];
-      const okAlt = !tot && alt > 0 && Math.abs(sum - alt) <= 0.05 * alt;
-      if (!okTot && !okAlt) continue;
-    }
+      return (tot && tot.vals[i] > 0 && Math.abs(sum - tot.vals[i]) <= tolT * tot.vals[i]) || (!tot && alt > 0 && Math.abs(sum - alt) <= tolA * alt);
+    };
+    // שורת חוב בלי ערך לתאריך הזה: אפס רק כשסכום ההתחייבויות שווה לסך שלהן (עד חצי אחוז), כלומר שום דבר לא חסר. אחרת אין מסקנה
+    if (use.length && use.every(r => typeof r.vals[i] !== 'number')) { if (complete(0.005, 0.005)) out.push({ end: d, debt: 0, rows: use.map(r => r.label).slice(0, 6), blank: true, acc: f.acc }); continue; }
+    const v = use.reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0);
+    // בלי שורת חוב: אפס רק כשהמאזן נקרא שלם (עד 3% מסך ההתחייבויות, או 5% מהנכסים פחות ההון, בגלל זכויות מיעוט)
+    if (!use.length && !complete(0.03, 0.05)) continue;
     out.push({ end: d, debt: Math.round(v * 10) / 10, rows: use.map(r => r.label).slice(0, 6), acc: f.acc });
   }
   return out;
