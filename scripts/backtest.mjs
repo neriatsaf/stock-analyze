@@ -76,7 +76,9 @@ const hasDebt = y => has(y.ltd) || has(y.ltdNc) || has(y.ltdCur) || has(y.std) |
 const debtTag = y => has(y.ltd) || has(y.ltdNc) || has(y.std) || has(y.debtTot);
 // prev: השנה הקודמת. אחרי החזר חוב באמצע השנה, הריבית מושווית לחוב הממוצע של שתי השנים. כמו באתר
 const debtBase = (y, prev) => { const d = debtOf(y); return prev && debtTag(prev) ? Math.max(d, (d + debtOf(prev)) / 2) : d; };
-const debtUnknown = (y, prev) => (pos(y.ltdCur) && !has(y.intExp) && !debtTag(y)) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && (!debtTag(y) || y.intExp > 0.15 * debtBase(y, prev)));
+// סימן לחוב בלי סעיף חוב במאזן (גיוס או פירעון בתזרים, סכום נקוב בביאורים), או סכום נקוב גדול פי 2 מהחוב שנמצא. כמו באתר
+const debtEv = y => (!debtTag(y) && (pos(y.debtEvF) || pos(y.debtEvI))) || (debtTag(y) && pos(y.debtEvI) && y.debtEvI > 2 * debtOf(y) && y.debtEvI - debtOf(y) > 50);
+const debtUnknown = (y, prev) => debtEv(y) || (pos(y.ltdCur) && !has(y.intExp) && !debtTag(y)) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && (!debtTag(y) || y.intExp > 0.15 * debtBase(y, prev)));
 // גורמי הסיכון: השוואה רק כשהדוח של השנה הקודמת נקרא. אחרי דוח שלא נקרא, ההשוואה היא מול דוח ישן יותר, ולכן לא נספרת
 function riskSimAt(fm, Y) { const a = fm && fm[Y]; if (!a || !has(a.riskSim)) return null; const ys = Object.keys(fm).map(Number).filter(y => y < Y).sort((p, q) => q - p), b = ys.length ? fm[ys[0]] : null; return b && b.riskLen > 2000 && ys[0] === Y - 1 ? a.riskSim : null; }
 // המצב בסוף שנה Y. fm: מדידות מהדוחות לפי שנה (data/filings). tested: הבדיקות שרצו בפועל על השורה, כדי שבדיקה שלא רצה לא תיספר כעוברת
