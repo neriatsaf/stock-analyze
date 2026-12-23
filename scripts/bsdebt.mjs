@@ -41,15 +41,22 @@ function classify(f) {
     if (!use.length) {
       const tot = (f.rows || []).find(r => /^total liabilities$/i.test(r.label.trim()) && typeof r.vals[i] === 'number');
       const sum = liab.filter(r => !/^total\b/i.test(r.label)).reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0);
-      if (!tot || !(tot.vals[i] > 0) || Math.abs(sum - tot.vals[i]) > 0.03 * tot.vals[i]) continue;
+      // בלי שורת ״סך ההתחייבויות״: משווים לנכסים פחות ההון באותו תאריך, מהדוחות במאגר (עד 5%, בגלל זכויות מיעוט)
+      const y = (ED[f._t] || []).find(y => Math.abs(Date.parse(y.end) - Date.parse(d)) <= 10 * 864e5);
+      const alt = y && y.assets > 0 && typeof y.eq === 'number' ? y.assets - y.eq : null;
+      const okTot = tot && tot.vals[i] > 0 && Math.abs(sum - tot.vals[i]) <= 0.03 * tot.vals[i];
+      const okAlt = !tot && alt > 0 && Math.abs(sum - alt) <= 0.05 * alt;
+      if (!okTot && !okAlt) continue;
     }
     out.push({ end: d, debt: Math.round(v * 10) / 10, rows: use.map(r => r.label).slice(0, 6), acc: f.acc });
   }
   return out;
 }
-const res = {};
+const res = {}, ED = {};
 for (const fn of fs.existsSync(DIR) ? fs.readdirSync(DIR) : []) {
   const j = JSON.parse(fs.readFileSync(`${DIR}/${fn}`, 'utf8')); const by = {};
+  try { ED[j.t] = JSON.parse(fs.readFileSync(`data/edgar/${j.t}.json`, 'utf8')).years || []; } catch (e) { ED[j.t] = []; }
+  for (const f of j.filings || []) f._t = j.t;
   // מהדוח החדש לישן: ערך מדוח חדש יותר (מוצג מחדש) גובר
   for (const f of j.filings || []) { if (f.err) continue; for (const x of classify(f) || []) if (!(x.end in by)) by[x.end] = x; }
   if (Object.keys(by).length) res[j.t] = by;
