@@ -54,10 +54,10 @@ function floatAt(c, D, cut) {
 const monthOf = d => Number(d.slice(8, 10)) <= 10 ? new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7) : d.slice(0, 7);
 // חוב: הסעיף הכולל, אבל לא פחות מסכום החלקים (לפעמים הסעיף הכולל הוא רק חלק), ובלי לספור חוב קצר פעמיים
 // חוב מתויג נמוך בהרבה מטבלת הפירעון: לא בבנק, והטבלה לא גדולה מכל ההתחייבויות (נכסים פחות הון)
-// בנק לעניין החוב: לפי קוד הענף של הרשות (בנקים, אשראי ומשכנתאות 6000 עד 6199, וקרן נדל״ן שמדווחת הכנסות ריבית נטו). חברות ביטוח נשארות כמו כל חברה, כמו קודם,
+// בנק לעניין החוב: לפי קוד הענף של הרשות (בנקים 6000 עד 6099 תמיד, אשראי ומשכנתאות 6100 עד 6199 וקרן נדל״ן רק כשהם מדווחים הכנסות ריבית נטו: אפירם וקוינבייס לא). חברות ביטוח נשארות כמו כל חברה, כמו קודם,
 // כמו שהדף מזהה בנקים. תג של הכנסות ריבית לבד לא הופך חברה לבנק (מדטרוניק, ווטסקו, קייסיז, שוואב). בלי קוד ענף: לפי התג, כמו קודם
-const bankSic = s => s >= 6000 && s <= 6199;
-const finY = y => typeof y._sic === 'number' ? (bankSic(y._sic) || (y._sic === 6798 && pos(y.nii))) : pos(y.nii);
+const bankSic = s => s >= 6000 && s <= 6099;
+const finY = y => typeof y._sic === 'number' ? (bankSic(y._sic) || (((y._sic >= 6100 && y._sic <= 6199) || y._sic === 6798) && pos(y.nii))) : pos(y.nii);
 const matPart = (y, d) => !finY(y) && pos(y.debtMat) && !(pos(y.assets) && has(y.eq) && y.debtMat > (y.assets - y.eq) * 1.02) && y.debtMat - d > 30 && d < 0.85 * y.debtMat;
 function debtRaw(y) {
   // בלי סעיף חוב מתויג: החוב מטבלת המאזן בדוח (bsDebt), כמו באתר
@@ -65,7 +65,7 @@ function debtRaw(y) {
   const parts = (y.ltdNc || 0) + (y.ltdCur || 0), std = y.std || 0;
   let lt = Math.max(has(y.ltd) ? y.ltd : 0, parts);
   // הסעיף הכולל כבר כולל את החוב הקצר
-  if (has(y.ltd) && y.ltd >= parts && std > 0 && parts > 0 && Math.abs(y.ltd - parts - std) <= Math.min(0.03 * y.ltd, 0.1 * std)) return pos(y.debtTot) ? Math.max(y.ltd, y.debtTot) : y.ltd;
+  if (has(y.ltd) && y.ltd >= parts && std > 0 && parts > 0 && Math.abs(y.ltd - parts - std) <= (pos(y.ltdCur) ? Math.min(0.03 * y.ltd, 0.1 * std) : 0.03 * y.ltd)) return pos(y.debtTot) ? Math.max(y.ltd, y.debtTot) : y.ltd;
   // החוב השוטף והחוב הקצר הם אותו מספר בשני מושגים
   const dup = std > 0 && (((y.ltdCur || 0) > 0 && (Math.abs(std - y.ltdCur) <= 0.005 * Math.max(std, y.ltdCur) || (std >= y.ltdCur && std - y.ltdCur <= 0.03 * std))) || (pos(y.ltd) && Math.abs(std - y.ltd) <= 0.005 * y.ltd)); // גם חוב קצר ששווה לכל החוב לטווח ארוך: אותן אגרות חוב שנפרעות השנה (ניו יורק טיימס 2018)
   let d = lt + (dup ? 0 : std);
