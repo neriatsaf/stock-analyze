@@ -74,7 +74,9 @@ const hasDebt = y => has(y.ltd) || has(y.ltdNc) || has(y.ltdCur) || has(y.std) |
 // ואותו דבר כשנמצא רק החלק השוטף, או כשהריבית גבוהה מ־15% מהחוב שנמצא (כנראה נמצא רק חלק ממנו). כמו באתר
 // ורק החלק השוטף בלי שום הוצאת ריבית בדוח: גם כן לא ידוע, כי כנראה חסר החלק לטווח ארוך
 const debtTag = y => has(y.ltd) || has(y.ltdNc) || has(y.std) || has(y.debtTot);
-const debtUnknown = y => (pos(y.ltdCur) && !has(y.intExp) && !debtTag(y)) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && (!debtTag(y) || y.intExp > 0.15 * debtOf(y)));
+// prev: השנה הקודמת. אחרי החזר חוב באמצע השנה, הריבית מושווית לחוב הממוצע של שתי השנים. כמו באתר
+const debtBase = (y, prev) => { const d = debtOf(y); return prev && debtTag(prev) ? Math.max(d, (d + debtOf(prev)) / 2) : d; };
+const debtUnknown = (y, prev) => (pos(y.ltdCur) && !has(y.intExp) && !debtTag(y)) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && (!debtTag(y) || y.intExp > 0.15 * debtBase(y, prev)));
 // גורמי הסיכון: השוואה רק כשהדוח של השנה הקודמת נקרא. אחרי דוח שלא נקרא, ההשוואה היא מול דוח ישן יותר, ולכן לא נספרת
 function riskSimAt(fm, Y) { const a = fm && fm[Y]; if (!a || !has(a.riskSim)) return null; const ys = Object.keys(fm).map(Number).filter(y => y < Y).sort((p, q) => q - p), b = ys.length ? fm[ys[0]] : null; return b && b.riskLen > 2000 && ys[0] === Y - 1 ? a.riskSim : null; }
 // המצב בסוף שנה Y. fm: מדידות מהדוחות לפי שנה (data/filings). tested: הבדיקות שרצו בפועל על השורה, כדי שבדיקה שלא רצה לא תיספר כעוברת
@@ -101,7 +103,7 @@ function evalAt(c, Y, prices, erp, fm) {
   if (L.ni > 0) test('pyears', py < 3);
   const net = debtOf(L) - cashOf(L);
   // חוב: לא בבנק ובקרן נדל״ן. חברה מפסידה עם חוב נכשלת כמו באתר (באתר חברת צמיחה נבדקת אחרת, ובבדיקה לאחור אין סוג חברה)
-  if (method === 'pe' && !debtUnknown(L)) { const f = L.ni > 0 ? net > 4 * L.ni : net > 0; test('lev', f); if (f) { r.must.push('lev'); if (!(L.ni > 0)) r.levLoss = true; } }
+  if (method === 'pe' && !debtUnknown(L, ys[ys.length - 2])) { const f = L.ni > 0 ? net > 4 * L.ni : net > 0; test('lev', f); if (f) { r.must.push('lev'); if (!(L.ni > 0)) r.levLoss = true; } }
   // השקעות הוניות שלא דווחו לא נחשבות אפס: בלעדיהן אין תזרים חופשי
   const f5 = ys.slice(-5).filter(y => has(y.ocf) && has(y.ni) && has(y.capex));
   const sn = f5.reduce((s, y) => s + y.ni, 0), sf = f5.reduce((s, y) => s + y.ocf - y.capex, 0);
@@ -112,7 +114,7 @@ function evalAt(c, Y, prices, erp, fm) {
   // מספר המניות, אחרי התאמה לפיצולים: גידול של יותר מ־2% בשנה נכשל
   const sa = splitAdjust(ys), A3 = sa[sa.length - 4], AL = sa[sa.length - 1];
   if (A3 && pos(A3.shA) && pos(AL.shA)) { r.dil = Math.pow(AL.shA / A3.shA, 1 / 3) - 1; test('shares', r.dil > 0.02); }
-  const roic = median(ys.slice(-5).map(y => { if (debtUnknown(y)) return null; const ic = (y.eq || 0) + debtOf(y) - cashOf(y); return has(y.opInc) && ic > 0 ? y.opInc * 0.79 / ic : null; }));
+  const roic = median(ys.slice(-5).map(y => { if (debtUnknown(y, ys[ys.indexOf(y) - 1])) return null; const ic = (y.eq || 0) + debtOf(y) - cashOf(y); return has(y.opInc) && ic > 0 ? y.opInc * 0.79 / ic : null; }));
   if (method === 'pe' && has(roic)) test('roic', roic < 0.08);
   if (method === 'bank') { const roe = median(ys.slice(-5).map(y => pos(y.eq) && has(y.ni) ? y.ni / y.eq : null)); if (has(roe)) test('roe', roe < 0.08); }
   if (method === 'pe' && pos(L.intExp) && has(L.opInc) && L.opInc / L.intExp < 3) r.notes.push('icov');

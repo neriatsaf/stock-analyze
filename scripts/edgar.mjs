@@ -24,14 +24,19 @@ async function get(url) {
 }
 // מושגים בדוחות, לפי סדר עדיפות
 const C = {
-  rev: ['Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax', 'RevenuesNetOfInterestExpense'],
+  rev: ['Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax', 'RevenuesNetOfInterestExpense', 'OperatingLeaseLeaseIncome'],
+  // בבנקים ההכנסות הן הכנסות ריבית נטו ועוד הכנסות שאינן מריבית. האתר מחבר אותן כשמושג ההכנסות חסר או קטן מהן בהרבה
+  nii: ['InterestIncomeExpenseNet'], nonii: ['NoninterestIncome'],
   ni: ['NetIncomeLoss', 'ProfitLoss', 'NetIncomeLossAvailableToCommonStockholdersBasic'],
   ocf: ['NetCashProvidedByUsedInOperatingActivities', 'NetCashProvidedByUsedInOperatingActivitiesContinuingOperations'],
   capex: ['PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets', 'PaymentsForCapitalImprovements', 'PaymentsToAcquireRealEstate'],
   sbc: ['ShareBasedCompensation', 'AllocatedShareBasedCompensationExpense'],
   dna: ['DepreciationDepletionAndAmortization', 'DepreciationAndAmortization', 'DepreciationAmortizationAndAccretionNet', 'Depreciation'],
   opInc: ['OperatingIncomeLoss'],
-  intExp: ['InterestExpense', 'InterestExpenseNonoperating', 'InterestExpenseDebt', 'InterestAndDebtExpense', 'InterestExpenseOperating'],
+  intExp: ['InterestExpense', 'InterestExpenseNonoperating', 'InterestExpenseDebt', 'InterestAndDebtExpense', 'InterestExpenseOperating', 'InterestExpenseBorrowings'],
+  // סימנים שיש חוב גם כשאין סעיף חוב במאזן: גיוס או פירעון חוב בתזרים, וסכום נקוב של חוב בביאורים. לא נכנסים לחוב עצמו
+  debtEvF: ['ProceedsFromIssuanceOfLongTermDebt', 'RepaymentsOfLongTermDebt', 'ProceedsFromDebtMaturingInMoreThanThreeMonths', 'RepaymentsOfDebtMaturingInMoreThanThreeMonths', 'ProceedsFromConvertibleDebt', 'RepaymentsOfConvertibleDebt', 'ProceedsFromIssuanceOfSeniorLongTermDebt', 'RepaymentsOfSeniorDebt'],
+  debtEvI: ['DebtInstrumentFaceAmount', 'DebtInstrumentCarryingAmount'],
   eq: ['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'],
   // מניות בכורה: לא שייכות לבעלי המניות הרגילות (חשוב בהון של בנקים)
   pref: ['PreferredStockValue', 'PreferredStockValueOutstanding'],
@@ -39,7 +44,7 @@ const C = {
   ltd: ['LongTermDebt', 'LongTermDebtAndCapitalLeaseObligations', 'LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities'],
   // סך החוב כשהוא מדווח כסכום אחד שכולל גם חוב קצר. נשמר בנפרד, כי מושג חלקי (למשל LongTermDebt של הלוואה אחת) הסתיר אותו
   debtTot: ['DebtLongtermAndShorttermCombinedAmount', 'DebtAndCapitalLeaseObligations'],
-  ltdNc: ['LongTermDebtNoncurrent', 'LongTermNotesPayable', 'SeniorLongTermNotes', 'SeniorNotes', 'UnsecuredLongTermDebt', 'OtherLongTermDebtNoncurrent', 'ConvertibleNotesPayable', 'LongTermDebtAndCapitalLeaseObligationsNoncurrent', 'ConvertibleDebtNoncurrent', 'NotesPayable', 'SecuredDebt', 'ConvertibleLongTermNotesPayable', 'LongTermLoansPayable', 'NotesAndLoansPayable', 'UnsecuredDebt', 'SubordinatedDebt', 'JuniorSubordinatedNotes'],
+  ltdNc: ['LongTermDebtNoncurrent', 'LongTermNotesPayable', 'SeniorLongTermNotes', 'SeniorNotes', 'UnsecuredLongTermDebt', 'OtherLongTermDebtNoncurrent', 'ConvertibleNotesPayable', 'LongTermDebtAndCapitalLeaseObligationsNoncurrent', 'ConvertibleDebtNoncurrent', 'NotesPayable', 'SecuredDebt', 'ConvertibleLongTermNotesPayable', 'LongTermLoansPayable', 'NotesAndLoansPayable', 'UnsecuredDebt', 'SubordinatedDebt', 'JuniorSubordinatedNotes', 'LineOfCredit'],
   ltdCur: ['LongTermDebtCurrent', 'LongTermDebtAndCapitalLeaseObligationsCurrent', 'DebtCurrent', 'NotesPayableCurrent', 'LongTermNotesPayableCurrent', 'ConvertibleDebtCurrent', 'LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths', 'ConvertibleNotesPayableCurrent'],
   std: ['ShortTermBorrowings', 'CommercialPaper', 'OtherShortTermBorrowings', 'LinesOfCreditCurrent', 'ShortTermBankLoansAndNotesPayable'],
   cash: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents', 'Cash'],
@@ -50,7 +55,7 @@ const C = {
   sh: ['WeightedAverageNumberOfDilutedSharesOutstanding'],
   eps: ['EarningsPerShareDiluted', 'EarningsPerShareBasicAndDiluted']
 };
-const FLOW = new Set(['rev', 'ni', 'ocf', 'capex', 'sbc', 'dna', 'opInc', 'intExp', 'sh', 'eps', 'gp', 'cogs']);
+const FLOW = new Set(['rev', 'ni', 'ocf', 'capex', 'sbc', 'dna', 'opInc', 'intExp', 'sh', 'eps', 'gp', 'cogs', 'nii', 'nonii', 'debtEvF']);
 // בחוב, אפס במושג הראשון לא מסתיר ערך חיובי במושג אחר (למשל LongTermDebtNoncurrent=0 ואגרות חוב להמרה במושג משלהן)
 const ZERO_NOT_FINAL = new Set(['ltd', 'debtTot', 'ltdNc', 'ltdCur', 'std']);
 const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
