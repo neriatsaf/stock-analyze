@@ -28,6 +28,6 @@ ok(du && /יש שורת חוב/.test(du[1]) && !/אין שורת חוב/.test(du
 o = {}; w.mergeEdgar(o, { t: 'KKR', years: [Y(2024, { bsDebt: 49000, intExp: 2700 }), Y(2025, { bsDebt: 52900, intExp: 2700 })] });
 ok((o._est || []).some(e => e[0] === 'debt' && /גופים מאוחדים/.test(e[1])), 'consolidated entities limit stated for KKR');
 // 8. הסבר הציון: נתון חסר בבדיקה חיונית
-ok(/בדיקה חיונית שחסר לה נתון/.test(w.document.getElementById('scoreHow').textContent), 'score text names a missing must-check value');
+ok(/נתון חסר בבדיקה חיונית/.test(w.document.getElementById('scoreHow').textContent), 'score text names a missing must-check value');
 console.log(`v0915 tests: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
