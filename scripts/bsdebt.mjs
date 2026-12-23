@@ -56,7 +56,8 @@ function classify(f) {
   // חכירה לבד (״obligations under finance leases״) היא לא חוב באתר, כמו אצל הספק. שורה שמחברת חוב וחכירה נשארת, כי אי אפשר להפריד
   const lease = l => /\bleases?\b/i.test(l) && !/\b(debt|borrowings?|notes?|loans?|bonds?|debentures?)\b/i.test(l);
   // מה שבסוגריים (״includes debt issued by consolidated VIEs״) לא הופך שורת חוב רגילה לשורה שלא נספרת
-  const notOk = l0 => { const l = l0.replace(/\([^)]*\)/g, ' '); return !lease(l) && (!NOT.test(l) || /\bpromissory notes?\b/i.test(l) || (/\bborrowings?\b/i.test(l) && !NOT.test(l.replace(/receivables?|collateral\w*/ig, '')))); };
+  // ״net of deferred financing costs״ ו״net of unamortized discount״ לא הופכים שורת חוב לשורה שלא נספרת
+  const notOk = l0 => { const l = l0.replace(/\([^)]*\)/g, ' ').replace(/,?\s*net of\b.*$/i, ''); return !lease(l) && (!NOT.test(l) || /\bpromissory notes?\b/i.test(l) || (/\bborrowings?\b/i.test(l) && !NOT.test(l.replace(/receivables?|collateral\w*/ig, '')))); };
   const debt = liab.filter(r => DEBT.test(clean(r.label)) && notOk(r.label) && !leaseOnly(r.label) && !/^total (current|non-?current|long-term)? ?liabilit/i.test(r.label));
   // ״סך החוב״ מחליף רק את השורות שבאותו חלק של המאזן (למשל סך החוב לטווח ארוך), לא את החוב השוטף
   const secs = [...new Set(debt.map(r => r.sec))], use = [];
