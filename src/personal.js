@@ -3,12 +3,14 @@
    כל ערך שמגיע מבחוץ עובר esc לפני שהוא נכנס ל־HTML. */
 (function () {
   'use strict';
-  const VERSION = '0.2.0';
+  const VERSION = '0.3.0';
   const KEY = 'sa4.personal';
-  const MAX_HIST = 20;        // ניתוחים שמורים לכל מניה
-  const MAX_TICKERS = 150;    // מניות שמורות לכל היותר
+  // המגבלות תלויות במקום: בדפדפן (האתר בגיטהאב) יש כ־5 מיליון תווים לכל האתר, ובדף בקלוד עד 100 מגה
+  const LIM = { local: { hist: 20, full: 60, t: 150 }, memory: { hist: 20, full: 60, t: 150 }, claude: { hist: 100, full: 400, t: 1000 } };
+  const lim = () => LIM[(S.store && S.store.kind) || 'local'] || LIM.local;
   const DEDUPE_MS = 15 * 60e3; // ניתוח של אותה מניה תוך רבע שעה מחליף את הקודם
   const BIG_CHANGE = 0.10;    // שינוי של 10% בשווי ההוגן מסומן
+  const FKEY = 'sa4.full.';   // הפרטים המלאים של כל ניתוח: מפתח נפרד, כדי שמקום שנגמר לא יפגע ברשימה עצמה
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fin = v => typeof v === 'number' && isFinite(v);
@@ -26,13 +28,17 @@
   function localAdapter() {
     const read = () => { try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); return o && typeof o === 'object' ? (o.items || {}) : {}; } catch (e) { return {}; } };
     const write = items => { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, items })); return true; } catch (e) { return false; } };
+    const mem = {};
     let ok = true; try { localStorage.setItem(KEY + '.t', '1'); localStorage.removeItem(KEY + '.t'); } catch (e) { ok = false; }
     return {
       kind: ok ? 'local' : 'memory',
       async load() { return read(); },
       async put(e) { const it = read(); it[e.t] = e; if (!write(it)) throw new Error('save'); },
       async del(t) { const it = read(); delete it[t]; write(it); },
-      async clear() { write({}); }
+      async clear() { write({}); for (const k of Object.keys(mem)) delete mem[k]; try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith(FKEY)) localStorage.removeItem(k); } } catch (e) {} },
+      async putFull(id, o) { if (!ok) { mem[id] = o; return true; } try { localStorage.setItem(FKEY + id, JSON.stringify(o)); return true; } catch (e) { return false; } },
+      async getFull(id) { if (!ok) return mem[id] || null; try { return JSON.parse(localStorage.getItem(FKEY + id) || 'null'); } catch (e) { return null; } },
+      async delFull(id) { delete mem[id]; try { localStorage.removeItem(FKEY + id); } catch (e) {} }
     };
   }
   // לדף ב־Claude: מסמך פרטי לכל מניה תחת data/users/<id>. דורש הצהרה על db ו־user בדף.
@@ -43,18 +49,21 @@
     if (!db || !user) return null;
     const id = await wait(Promise.resolve(user.id()), 8000).catch(() => null);
     if (!id) return null;
-    const col = 'data/users/' + id;
+    const col = 'data/users/' + id, runs = col + '/lists/runs';
     return {
       kind: 'claude',
       async load() { const s = await db.collection(col).get(); const o = {}; for (const d of s.docs) { const v = d.data(); if (v && v.t) o[v.t] = JSON.parse(JSON.stringify(v)); } return o; },
       async put(e) { await db.doc(col + '/' + e.t).set(e); },
       async del(t) { await db.doc(col + '/' + t).delete(); },
-      async clear() { const s = await db.collection(col).get(); for (const d of s.docs) await db.doc(col + '/' + d.id).delete(); }
+      async clear() { const s = await db.collection(col).get(); for (const d of s.docs) await db.doc(col + '/' + d.id).delete(); const r = await db.collection(runs).get(); for (const d of r.docs) await db.doc(runs + '/' + d.id).delete(); },
+      async putFull(id, o) { await db.doc(runs + '/' + id).set(o); return true; },
+      async getFull(id) { const d = await db.doc(runs + '/' + id).get(); return d && d.exists ? JSON.parse(JSON.stringify(d.data())) : null; },
+      async delFull(id) { await db.doc(runs + '/' + id).delete(); }
     };
   }
 
   /* ---------- מצב ---------- */
-  const S = { items: {}, store: null, ready: false, ctx: null, last: null, clearArm: 0, open: null, opts: {}, panel: false };
+  const S = { items: {}, store: null, ready: false, ctx: null, last: null, clearArm: 0, open: null, opts: {}, panel: false, live: null, q: Promise.resolve() };
 
   function recordOf(res, ctx) {
     const d = res.d || {}, v = res.val || {};
@@ -73,9 +82,9 @@
   }
   function trim() {
     const ks = Object.keys(S.items);
-    if (ks.length <= MAX_TICKERS) return [];
+    const MAX_TICKERS = lim().t; if (ks.length <= MAX_TICKERS) return [];
     const drop = ks.filter(k => !S.items[k].watch).sort((a, b) => lastAt(S.items[a]) - lastAt(S.items[b])).slice(0, ks.length - MAX_TICKERS);
-    drop.forEach(k => delete S.items[k]);
+    drop.forEach(k => { dropFullOf(S.items[k].hist || []); delete S.items[k]; });
     return drop;
   }
   const lastAt = e => { const h = e.hist || []; return h.length ? Date.parse(h[h.length - 1].at) || 0 : 0; };
@@ -86,6 +95,59 @@
     for (let i = h.length - 1; i >= 0; i--) if (now - (Date.parse(h[i].at) || 0) > DEDUPE_MS) return h[i];
     return null;
   }
+
+  /* ---------- הפרטים המלאים של כל ניתוח ---------- */
+  const runId = (t, at) => t + '_' + (Date.parse(at) || Date.now()).toString(36);
+  // צילום של דף התוצאה כפי שהוצג, בלי כפתורים ובלי שורת המעקב. נשמר כמו שהוא, כדי שניתוח ישן יוצג עם המסקנה שלו גם אחרי שהכללים ישתנו
+  function snapshot() {
+    const rep = $('report'); if (!rep || !rep.querySelector('.hero')) return null;
+    const c = rep.cloneNode(true);
+    c.querySelectorAll('.deep').forEach(x => { if (x.querySelector('#deepStop')) x.remove(); });
+    c.querySelectorAll('.sap-bar, button, script, style, .actions:empty').forEach(x => x.remove());
+    c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+    const sl = $('srcList');
+    const one = h => String(h || '').replace(/\s*\n\s*/g, ' ');
+    const o = { v: 1, html: one(c.innerHTML), src: sl ? one(sl.innerHTML) : '', srcN: sl ? sl.children.length : 0 };
+    // בדף בקלוד: גם התשובות הגולמיות של החיפוש, כדי שאפשר יהיה להריץ את הניתוח שוב בדיוק. רק כשהן לא גדולות מדי
+    const raw = S.liveCtx && S.liveCtx.raw; if (raw) { try { const j = JSON.stringify(raw); if (j.length < 60000) o.raw = JSON.parse(j); } catch (e) {} }
+    return o;
+  }
+  // מה שנשמר מוצג רק אחרי ניקוי: בלי סקריפטים, בלי טפסים ובלי קישורים שאינם https
+  function clean(html) {
+    // ניתוחים שנשמרו לפני תיקון הכיוון: תאריך שנחתך לשני קטעים מתאחד, ונקודה בסוף שם באנגלית יוצאת מהקטע
+    const B0 = '<bdi dir="ltr" class="num">';
+    html = String(html || '').split(B0).join('\u0001')
+      .replace(/\u0001(\d{1,2}\.\d{1,2})<\/bdi>\.\u0001(\d{2,4})<\/bdi>/g, '\u0001$1.$2</bdi>')
+      .replace(/\u0001([^<\u0001]*[A-Za-z][^<\u0001]*?)([.,;:!?]+)<\/bdi>/g, '\u0001$1</bdi>$2')
+      .split('\u0001').join(B0);
+    const t = document.createElement('template'); t.innerHTML = html;
+    t.content.querySelectorAll('script,iframe,object,embed,form,input,textarea,select,button,link,meta,style,base').forEach(x => x.remove());
+    for (const el of t.content.querySelectorAll('*')) for (const a of [...el.attributes]) {
+      if (/^on/i.test(a.name) || (/^(href|src|xlink:href|action|formaction|srcset)$/i.test(a.name) && !/^(https:|#)/i.test(a.value.trim()))) el.removeAttribute(a.name);
+    }
+    return t.content;
+  }
+  const fullRuns = () => { const o = []; for (const e of Object.values(S.items)) for (const r of e.hist || []) if (r.full) o.push({ e, r }); return o.sort((a, b) => (Date.parse(a.r.at) || 0) - (Date.parse(b.r.at) || 0)); };
+  // משאירים פרטים מלאים רק לניתוחים האחרונים. בישנים נמחקים הפרטים, והמספרים העיקריים נשארים
+  async function pruneFull(keep) {
+    const all = fullRuns(), drop = all.slice(0, Math.max(0, all.length - keep)), touched = new Set();
+    for (const x of drop) { const id = x.r.full; x.r.full = ''; x.r.gone = 1; touched.add(x.e); try { await S.store.delFull(id); } catch (e) {} }
+    return touched;
+  }
+  async function saveFull(rec, t, snap) {
+    if (!snap) { rec.miss = 1; return new Set(); }
+    const id = rec.full || runId(t, rec.at);
+    snap.at = rec.at; snap.t = t;
+    let ok = await S.store.putFull(id, snap).catch(() => false), touched = new Set();
+    // אין מקום: מפנים את הפרטים של עשרת הניתוחים הישנים ביותר ומנסים שוב
+    if (!ok) { touched = await pruneFull(Math.max(0, fullRuns().length - 10)); ok = await S.store.putFull(id, snap).catch(() => false); }
+    rec.full = ok ? id : ''; delete rec.gone; if (ok) delete rec.miss; else rec.miss = 1;
+    S.fullFailed = !ok;
+    for (const e of await pruneFull(lim().full)) touched.add(e);
+    return touched;
+  }
+  async function dropFullOf(recs) { for (const r of recs) if (r && r.full) { try { await S.store.delFull(r.full); } catch (e) {} } }
+  const queue = fn => (S.q = S.q.then(fn, fn).catch(() => {}));
 
   /* ---------- ממשק ציבורי ---------- */
   // נקרא אחרי ניתוח חדש מנתונים שנאספו אוטומטית (לא אחרי כל שינוי ידני)
@@ -99,20 +161,41 @@
     e.name = String((res.d && res.d.name) || e.name || '').slice(0, 80);
     S.prevForReport = { t, rec: previous(e, Date.now()) };
     const last = latest(e);
-    if (last && Date.now() - (Date.parse(last.at) || 0) < DEDUPE_MS) e.hist[e.hist.length - 1] = rec; else e.hist.push(rec);
-    if (e.hist.length > MAX_HIST) e.hist = e.hist.slice(-MAX_HIST);
+    if (last && Date.now() - (Date.parse(last.at) || 0) < DEDUPE_MS) { rec.full = last.full || ''; e.hist[e.hist.length - 1] = rec; } else e.hist.push(rec);
+    const H = lim().hist, old = e.hist.length > H ? e.hist.slice(0, e.hist.length - H) : [];
+    // ניתוח שנמחק בגלל המגבלה נספר, כדי שחלון ההיסטוריה יגיד כמה נמחקו
+    if (old.length) { e.hist = e.hist.slice(-H); e.dropped = (e.dropped || 0) + old.length; }
     S.items[t] = e;
-    for (const k of trim()) S.store.del(k).catch(() => {});
-    await persist(e);
-    S.current = t; S.lastRes = res;
+    S.current = t; S.lastRes = res; S.live = t; S.liveAt = rec.at; S.liveCtx = ctx;
+    const snap = snapshot();
+    await queue(async () => {
+      for (const k of trim()) { S.store.del(k).catch(() => {}); }
+      await dropFullOf(old);
+      const touched = await saveFull(rec, t, snap);
+      await persist(e);
+      for (const x of touched) if (x !== e) await persist(x);
+    });
     decorate(); drawPanel(); drawQuick();
+  }
+  // נקרא כשהתוצאה של אותו ניתוח מתעדכנת בלי חיפוש חדש (התשובות של Claude הגיעו, או הניתוח הכתוב הסתיים)
+  async function refresh(res, ctx) {
+    if (!S.ready || !res || !res.type || !S.live) return;
+    const t = S.live, e = S.items[t], last = latest(e);
+    if (normT(res.d && res.d.ticker) !== t || !last || last.at !== S.liveAt) return;
+    const rec = recordOf(res, Object.assign({}, S.liveCtx, ctx || {}));
+    rec.at = last.at; rec.full = last.full || '';
+    e.hist[e.hist.length - 1] = rec; S.lastRes = res;
+    if (ctx && ctx.raw) S.liveCtx = Object.assign({}, S.liveCtx, { raw: ctx.raw });
+    const snap = snapshot();
+    await queue(async () => { const touched = await saveFull(rec, t, snap); await persist(e); for (const x of touched) if (x !== e) await persist(x); });
+    drawMore(Object.values(S.items));
   }
   // נקרא בסוף כל run(): מוסיף לדוח את שורת המעקב ואת ההשוואה לניתוח הקודם
   function decorate(res) {
     const rep = $('report');
     if (!rep) return;
     const old = rep.querySelector('.sap-bar'); if (old) old.remove();
-    if (res !== undefined) S.lastRes = res;
+    if (res !== undefined) { S.lastRes = res; if (document.body.classList.contains('sap-viewing')) { S.before = null; document.body.classList.remove('sap-viewing'); } }
     const r = S.lastRes, t = S.current;
     if (!r || !r.type || !t || !S.ready) return;
     const rt = normT(r.d && r.d.ticker);
@@ -204,16 +287,75 @@
     drawMore(all, recent);
   }
   // ניתוחים אחרונים והורדה: בחלון המידע (בדף בלי חלון כזה, בתחתית לוח המעקב)
-  function drawMore(all, recent) {
+  function drawMore(all) {
+    all = all || Object.values(S.items);
     const host = $('infoDlg') || $('sapPanel'); if (!host) return;
     let m = $('sapMore');
     if (!m) { m = document.createElement('div'); m.id = 'sapMore'; m.className = 'sap-more'; const ver = $('ver'); const at = ver && host.contains(ver) ? ver.closest('p') : null; at ? host.insertBefore(m, at) : host.appendChild(m); m.addEventListener('click', onClick); }
     let h = '';
     if (all.length) {
-      h += `<details class="more"><summary><span>ניתוחים אחרונים</span><span class="small">${ltr(String(recent.length))}</span></summary><div class="in"><ul class="sap-rec">${recent.map(e => { const r = latest(e); return `<li><button type="button" class="link" data-sap="again" data-t="${esc(e.t)}">${ltr(e.t)}</button> <bdi>${esc(e.name)}</bdi>: ${esc(r.verdict || '—')}, שווי הוגן ${money(r.fair)}, ${dateS(r.at)}${e.watch ? '' : ` <button type="button" class="link" data-sap="watch" data-t="${esc(e.t)}">הוספה למעקב</button>`}</li>`; }).join('')}</ul></div></details>`;
+      h += `<button type="button" class="sap-hbtn" data-sap="history"><span>היסטוריה</span><span class="small">${ltr(String(Object.values(S.items).reduce((a, e) => a + (e.hist || []).length, 0)))}</span></button>`;
       h += `<details class="more"><summary>עוד</summary><div class="in"><div class="actions" style="margin-top:0"><button type="button" class="sm" data-sap="csv">הורדת ההיסטוריה כקובץ טבלה</button><button type="button" class="sm" data-sap="alerts">העתקת הרשימה להתראה</button><button type="button" class="sm" data-sap="clear">${Date.now() < S.clearArm ? 'לחצו שוב כדי למחוק הכול' : 'מחיקת הכול'}</button></div></div></details><div class="msg" data-sap-pmsg role="status"></div>`;
     }
     m.innerHTML = h;
+  }
+  /* ---------- היסטוריה: כל הניתוחים של כל המניות ---------- */
+  function ensureHist() {
+    let d = $('sapHist');
+    if (d) return d;
+    d = document.createElement('dialog'); d.id = 'sapHist'; d.setAttribute('aria-labelledby', 'sapHistT');
+    d.innerHTML = '<div class="dlg-head"><h2 id="sapHistT">היסטוריה</h2><button type="button" class="ibtn" data-sap="histClose" aria-label="סגירה">✕</button></div><div id="sapHistIn"></div>';
+    document.body.appendChild(d);
+    d.addEventListener('click', ev => { if (ev.target === d) closeDlg(d); else onClick(ev); });
+    return d;
+  }
+  const closeDlg = d => { if (!d) return; if (d.close && d.open) d.close(); else d.removeAttribute('open'); };
+  const gapTxt = r => { const g = fin(r.price) && fin(r.fair) && r.fair > 0 ? r.price / r.fair - 1 : null; return g == null ? '' : Math.abs(g) < 0.005 ? 'שווה לשווי' : `${g > 0 ? 'גבוה' : 'נמוך'} ב־${pctS(Math.abs(g))} מהשווי`; };
+  function drawHist() {
+    const box = $('sapHistIn'); if (!box) return;
+    const all = Object.values(S.items).filter(e => latest(e)).sort((a, b) => lastAt(b) - lastAt(a));
+    if (!all.length) { box.innerHTML = '<p class="small">עוד אין ניתוחים שמורים.</p>'; return; }
+    const L = lim(), gone = Object.values(S.items).reduce((a, e) => a + (e.hist || []).filter(r => r.gone).length, 0);
+    box.innerHTML = `<p class="small">כל ניתוח נפתח כפי שהיה ביום שנעשה, בלי חיפוש חדש. נשמרים עד ${L.t} מניות (מניות במעקב לא נמחקות) ועד ${L.hist} ניתוחים לכל מניה, ו־${L.full} הניתוחים האחרונים נשמרים עם כל הפרטים. ניתוח ישן יותר נשאר עם המספרים העיקריים.${gone ? ` ב־${gone === 1 ? 'ניתוח אחד' : `${gone} ניתוחים`} נשארו רק המספרים העיקריים.` : ''}</p>` + all.map(e => `<section class="sap-hs"><h3>${ltr(e.t)} <bdi class="small">${esc(e.name)}</bdi>${e.watch ? ' <span class="small" aria-label="במעקב">★</span>' : ''}${e.dropped ? ` <span class="small">(${e.dropped === 1 ? 'ניתוח ישן אחד נמחק' : `${e.dropped} ניתוחים ישנים נמחקו`} בגלל המגבלה)</span>` : ''}</h3><ul class="sap-runs">${(e.hist || []).slice().reverse().map(r => `<li><button type="button" class="sap-run" data-sap="open" data-t="${esc(e.t)}" data-at="${esc(r.at)}"><span class="sap-rd">${dateS(r.at)}</span><span class="sap-rv">${esc(r.verdict || '—')}</span><span class="small">${fin(r.score) ? `ציון ${ltr(String(Math.round(r.score)))}` : ''}${gapTxt(r) ? ` · ${gapTxt(r)}` : ''}${r.full ? '' : ' · בלי פרטים'}</span></button></li>`).join('')}</ul></section>`).join('');
+  }
+  function openHist() {
+    closeDlg($('infoDlg'));
+    const d = ensureHist(); drawHist();
+    if (d.showModal) { if (!d.open) d.showModal(); } else d.setAttribute('open', '');
+  }
+  const timeS = iso => { const d = new Date(iso); return isNaN(d) ? '' : ltr(d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })); };
+  // פותח ניתוח שמור במקום התוצאה, מהנתונים שנשמרו, בלי חיפוש ובלי מפתחות גישה
+  async function showSaved(t, at) {
+    const e = S.items[t], r = e && (e.hist || []).find(x => x.at === at); if (!r) return;
+    closeDlg($('sapHist')); closeDlg($('infoDlg'));
+    const rep = $('report'); if (!rep) return;
+    const snap = r.full ? await S.store.getFull(r.full).catch(() => null) : null;
+    const sl = $('srcList'), sd = $('srcDet'), sc = $('srcCount');
+    if (!document.body.classList.contains('sap-viewing')) S.before = { html: rep.innerHTML, src: sl ? sl.innerHTML : '', srcHidden: sd ? sd.hidden : true, srcN: sc ? sc.textContent : '' };
+    document.body.classList.add('sap-viewing');
+    const head = `<div class="sap-saved" role="note"><p><b>ניתוח שמור</b> מ־${dateS(r.at)} ${timeS(r.at)}${r.ver ? `, גרסה ${ltr(r.ver)}` : ''}. המסקנה והמספרים הם כפי שהיו אז.</p><div class="actions"><button type="button" class="sm" data-sap="again" data-t="${esc(t)}">ניתוח מחדש</button><button type="button" class="sm" data-sap="closeSaved">חזרה</button></div></div>`;
+    rep.innerHTML = head;
+    if (snap && snap.html) {
+      rep.appendChild(clean(snap.html));
+      if (sl) { sl.textContent = ''; sl.appendChild(clean(snap.src)); }
+      if (sd) sd.hidden = !snap.src;
+      if (sc) sc.textContent = String(sl ? sl.children.length : '');
+    } else {
+      const why = r.miss ? 'לא היה מקום לשמור את כל הפרטים של הניתוח הזה, ולכן נשמרו רק המספרים העיקריים.' : !r.full && !r.gone ? 'בניתוח הזה נשמרו רק המספרים העיקריים, כי הוא נעשה לפני שהאתר שמר את כל הפרטים.' : r.gone ? 'הפרטים של הניתוח הזה נמחקו כדי לפנות מקום לניתוחים חדשים יותר. המספרים העיקריים נשארו.' : 'לא הצלחתי לקרוא את הפרטים השמורים של הניתוח הזה.';
+      const row = (l, v) => v ? `<li><span>${l}</span><span class="val">${v}</span></li>` : '';
+      rep.insertAdjacentHTML('beforeend', `<div class="hero"><div><h2><bdi>${esc(e.name || t)}</bdi></h2><div class="tick">${ltr(t)}</div></div>${r.verdict ? `<span class="verdict ${/^v-[a-z]+$/.test(r.vc) ? r.vc : ''}">${esc(r.verdict)}</span>` : ''}</div><p class="small">${why}</p><ul class="ckl sap-sum">${row('מחיר', money(r.price))}${row('שווי הוגן', money(r.fair))}${row('מחיר מול שווי', esc(gapTxt(r)))}${row('ציון', fin(r.score) ? ltr(String(Math.round(r.score))) : '')}${row('מחיר יעד', fin(r.target) ? money(r.target) + (r.tYear ? ` ל־${ltr(String(r.tYear))}` : '') : '')}</ul>`);
+      if (sl) sl.textContent = ''; if (sd) sd.hidden = true;
+    }
+    if (rep.scrollIntoView) rep.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function closeSaved() {
+    const rep = $('report'), b = S.before; S.before = null;
+    document.body.classList.remove('sap-viewing');
+    if (!rep) return;
+    rep.innerHTML = b ? b.html : '';
+    const sl = $('srcList'), sd = $('srcDet'), sc = $('srcCount');
+    if (b && sl) sl.innerHTML = b.src; if (b && sd) sd.hidden = b.srcHidden; if (b && sc) sc.textContent = b.srcN;
+    if (!b && sd) sd.hidden = true;
   }
   function histHTML(e) {
     const rows = (e.hist || []).slice().reverse();
@@ -235,11 +377,15 @@
     } else if (a === 'again' && T_RE.test(t)) analyzeTicker(t);
     else if (a === 'panel') { S.panel = !S.panel; drawPanel(); drawQuick(); const p = $('sapPanel'); if (S.panel && p && p.scrollIntoView) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (a === 'hist') { S.open = S.open === t ? null : t; drawPanel(); }
+    else if (a === 'history') openHist();
+    else if (a === 'histClose') closeDlg($('sapHist'));
+    else if (a === 'open' && T_RE.test(t)) showSaved(t, b.dataset.at);
+    else if (a === 'closeSaved') closeSaved();
     else if (a === 'link' && T_RE.test(t)) copy(linkBase() + '?t=' + encodeURIComponent(t), b);
     else if (a === 'csv') exportCSV(b);
     else if (a === 'alerts') copy(alertText(), b, 'הועתק. אפשר להדביק את זה בצ׳אט ולבקש התראה.');
     else if (a === 'clear') {
-      if (Date.now() < S.clearArm) { S.clearArm = 0; S.items = {}; S.current = null; S.prevForReport = null; try { await S.store.clear(); } catch (e) {} decorate(); drawPanel(); drawQuick(); }
+      if (Date.now() < S.clearArm) { S.clearArm = 0; S.items = {}; S.current = null; S.prevForReport = null; try { await S.store.clear(); } catch (e) {} decorate(); drawPanel(); drawQuick(); drawHist(); }
       else { S.clearArm = Date.now() + 5000; drawPanel(); setTimeout(() => { if (S.clearArm && Date.now() >= S.clearArm) { S.clearArm = 0; drawPanel(); } }, 5100); }
     }
   }
@@ -254,6 +400,7 @@
     catch (e) { msg(b, 'הדפדפן חסם את ההעתקה.', false); }
   }
   function analyzeTicker(t) {
+    if (document.body.classList.contains('sap-viewing')) { closeDlg($('sapHist')); S.before = null; document.body.classList.remove('sap-viewing'); }
     const q = $('q'), f = $('goForm');
     if (!q || !f) return;
     q.value = t;
@@ -306,7 +453,7 @@
   function style() {
     if ($('sapStyle')) return;
     const st = document.createElement('style'); st.id = 'sapStyle';
-    st.textContent = '.sap-bar{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}.sap-diff{margin:12px 0 0}.sap-h{font-size:20px;margin:0 0 8px}.sap-t td{vertical-align:middle}.sap-act{white-space:nowrap}.sap-act .sm{margin-block:2px}.sap-rec{margin:6px 0;padding-inline-start:20px}.sap-rec li{margin:6px 0}.sap-hrow td{background:var(--card2)}#sapPanel{margin-top:16px}@media (max-width:600px){.sap-act{white-space:normal}}.sap-quick{margin-top:12px}.sap-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.sap-lbl{font-size:13px;color:var(--muted,#666);margin-inline-end:4px}.sap-chip{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card,#fff)}.sap-chip.on{border-color:#d4a017}.sap-chip button{border:0;background:transparent;padding:4px 10px;font:inherit;font-size:14px;cursor:pointer;color:inherit;min-height:32px}.sap-chip .sap-star{padding:4px 8px;border-inline-start:1px solid var(--line);color:#b8860b;font-size:16px}.sap-nm{font-size:12px;color:var(--muted,#666)}.sap-tip{margin-top:6px}';
+    st.textContent = '.sap-bar{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}.sap-diff{margin:12px 0 0}.sap-h{font-size:20px;margin:0 0 8px}.sap-t td{vertical-align:middle}.sap-act{white-space:nowrap}.sap-act .sm{margin-block:2px}.sap-rec{margin:6px 0;padding-inline-start:20px}.sap-rec li{margin:6px 0}.sap-hrow td{background:var(--card2)}#sapPanel{margin-top:16px}@media (max-width:600px){.sap-act{white-space:normal}}.sap-quick{margin-top:12px}.sap-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.sap-lbl{font-size:13px;color:var(--muted,#666);margin-inline-end:4px}.sap-chip{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card,#fff)}.sap-chip.on{border-color:#d4a017}.sap-chip button{border:0;background:transparent;padding:4px 10px;font:inherit;font-size:14px;cursor:pointer;color:inherit;min-height:32px}.sap-chip .sap-star{padding:4px 8px;border-inline-start:1px solid var(--line);color:#b8860b;font-size:16px}.sap-nm{font-size:12px;color:var(--muted,#666)}.sap-tip{margin-top:6px}.sap-hbtn{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border-top:1px solid var(--line);border-radius:0;padding:12px 2px;color:var(--ink);font-weight:600}.sap-hbtn:hover{background:none}#sapHist{max-width:min(560px,calc(100vw - 24px))}#sapHistIn{max-height:70vh;overflow:auto;margin-top:6px}.sap-hs{border-top:1px solid var(--line);padding:10px 0}.sap-hs h3{font-size:16px;margin:0 0 4px}.sap-runs{list-style:none;margin:0;padding:0}.sap-run{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;width:100%;text-align:start;background:none;border-radius:10px;padding:8px 6px;min-height:40px;color:var(--ink);font-weight:400}.sap-run:hover{background:var(--card2)}.sap-rd{color:var(--mute);min-width:64px}.sap-rv{font-weight:600}.sap-saved{background:var(--card2);border-radius:14px;padding:10px 14px;margin:0 0 16px}.sap-saved p{margin:0}.sap-saved .actions{margin-top:8px}body.sap-viewing #editDet,body.sap-viewing #goMsg{display:none}';
     document.head.appendChild(st);
   }
 
@@ -329,7 +476,7 @@
     return readyP;
   }
 
-  window.SAP = Object.freeze({ version: VERSION, init, saved, decorate, _state: S });
+  window.SAP = Object.freeze({ version: VERSION, init, saved, refresh, decorate, _state: S });
   // מציגים את רשימת המעקב והחיפושים האחרונים כבר בפתיחת הדף, לא רק אחרי הניתוח הראשון
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => whenReady()); else setTimeout(() => whenReady(), 0);
 })();

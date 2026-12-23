@@ -14,7 +14,7 @@ const numbers = { ticker: 'MSFT', name: 'Microsoft', sector: 'other', sectorName
     cash: { value: 75000 }, debt: { value: 60000 }, ni1: { value: 130000 }, ni2: { value: 150000 }, eps1: { value: 17.5 }, eps2: { value: 20.2 }, rev2: { value: 360000 }, niTTM: { value: 110000 }, revTTM: { value: 300000 } } };
 function claudeFake(dbStore) {
   const db = { collection: p => ({ get: async () => ({ docs: Object.entries(dbStore).filter(([k]) => k.startsWith(p + '/') && k.split('/').length === p.split('/').length + 1).map(([k, v]) => ({ id: k.split('/').pop(), data: () => v })) }) }),
-    doc: p => ({ set: async v => { dbStore[p] = JSON.parse(JSON.stringify(v)); }, delete: async () => { delete dbStore[p]; } }) };
+    doc: p => ({ set: async v => { dbStore[p] = JSON.parse(JSON.stringify(v)); }, get: async () => ({ exists: p in dbStore, data: () => dbStore[p] }), delete: async () => { delete dbStore[p]; } }) };
   const user = { id: async () => 'u1' };
   const sample = { limits: async () => ({ webSearch: true }), json: async p => /judge EVERY/i.test(p) ? { ticker: 'MSFT', answers: {} } : (/written analysis|deep/i.test(p) ? { sections: [] } : numbers) };
   return { use: async n => ({ db, user, sample, downloads: { save: async o => { globalThis.saved = o; } } })[n] || null };
@@ -63,7 +63,12 @@ async function analyze(w, t, ms = 8000) {
   await sleep(300);
   assert(Object.keys(store).some(k => /^data\/users\/u1\/MSFT$/.test(k)), 'saved to private db doc: ' + Object.keys(store).join(','));
   w = await page({}, { claude: claudeFake(store) }); await sleep(800);
-  assert(/MSFT/.test((w.document.getElementById('sapMore') || {}).textContent || '') && /MSFT/.test((w.document.getElementById('sapQuick') || {}).textContent || ''), 'history back after reopening Claude page');
+  assert(/MSFT/.test((w.document.getElementById('sapQuick') || {}).textContent || ''), 'history back after reopening Claude page');
+  assert(Object.keys(store).some(k => /^data\/users\/u1\/lists\/runs\/MSFT_/.test(k)), 'full result saved in private db: ' + Object.keys(store).join(','));
+  w.document.querySelector('#sapMore [data-sap="history"]').click(); await sleep(50);
+  assert(/MSFT/.test((w.document.getElementById('sapHist') || {}).textContent || ''), 'history dialog lists the Claude run');
+  w.document.querySelector('#sapHist [data-sap="open"]').click(); await sleep(100);
+  assert(/ניתוח שמור/.test(w.document.getElementById('report').textContent) && w.document.querySelector('#report .verdict'), 'saved Claude run opens in full after reopening');
   const P2 = w.document.getElementById('sapPanel'); const c2 = P2 && w.document.querySelector('[data-sap="csv"]');
   if (c2) { c2.click(); await sleep(100); assert(globalThis.saved && /MSFT/.test(String(globalThis.saved.data)), 'export via downloads on Claude page'); }
   // 5. רוחב טלפון: אין רוחב קבוע גדול מ־360 פיקסלים

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>מנתח מניות</title>
-<meta name="claude:search" content="כלי בעברית לניתוח פנדמנטלי של מניה: כותבים שם חברה או טיקר, והכלי אוסף את הנתונים, עונה על שאלות על העסק ומציג מסקנה של קנייה, מעקב, ניתוח מעמיק או פסילה, עם גרפים של מחיר מול שווי הוגן, תשואה צפויה מול נדרשת, הכנסות ורווח לאורך השנים ומצב הבדיקות. עיצוב נקי ומינימלי, מותאם לטלפון ולמצב כהה.">
+<meta name="claude:search" content="כלי בעברית לניתוח פנדמנטלי של מניה: כותבים שם חברה או טיקר, והכלי אוסף את הנתונים, עונה על שאלות על העסק ומציג מסקנה: עומדת בכללים, גבולית, דורשת בדיקה או לא עומדת בכללים, עם ציון, שווי הוגן בשלושה תרחישים, וגרפים של צמיחה והכנסות ורווח לאורך השנים. עיצוב נקי ומינימלי, מותאם לטלפון ולמצב כהה.">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#f5f5f7,#000);--card:light-dark(#fff,#1c1c1e);--card2:light-dark(#f5f5f7,#2c2c2e);--zone:var(--card2);
@@ -225,10 +225,6 @@ footer{padding-bottom:96px}
 .res.fresh>*:nth-child(2){animation-delay:.05s}.res.fresh>*:nth-child(3){animation-delay:.1s}.res.fresh>*:nth-child(4){animation-delay:.15s}.res.fresh>*:nth-child(5){animation-delay:.2s}.res.fresh>*:nth-child(6){animation-delay:.25s}.res.fresh>*:nth-child(7){animation-delay:.3s}.res.fresh>*:nth-child(n+8){animation-delay:.35s}
 .res.fresh .verdict{animation:pop .55s .2s cubic-bezier(.2,1.3,.4,1) both}
 .res.fresh .ring circle:last-child{animation:ringin 1.1s .25s cubic-bezier(.2,.8,.2,1) both}
-#report:has(.hero .v-buy){box-shadow:inset 0 4px 0 var(--pass),var(--shadow)}
-#report:has(.hero .v-watch){box-shadow:inset 0 4px 0 var(--border),var(--shadow)}
-#report:has(.hero .v-deep){box-shadow:inset 0 4px 0 var(--blue),var(--shadow)}
-#report:has(.hero .v-out){box-shadow:inset 0 4px 0 var(--fail),var(--shadow)}
 .hero .verdict{font-size:19px;padding:10px 22px}
 .kpi{transition:transform .2s ease,box-shadow .2s ease}
 .kpi:hover{transform:translateY(-2px);box-shadow:0 6px 18px light-dark(#0000001a,#0006)}
@@ -353,6 +349,7 @@ footer{padding-top:8px}
   <div class="dlg-head"><h2 id="infoTitle">מידע והגדרות</h2><button type="button" class="ibtn" id="infoClose" aria-label="סגירה">✕</button></div>
   <p id="goIntro"></p>
   <p class="small" id="keySaved" hidden>מפתחות שמורים בדפדפן הזה<span id="keyTail"></span>. <button type="button" class="link" id="keyEdit">החלפה</button> <button type="button" class="link" id="keyDel">מחיקה</button></p>
+  <details class="tip" id="scoreHow"><summary>איך נקבע הציון</summary><p class="small">כל בדיקה ושאלה שיש לה תשובה מקבלת נקודות לפי המשקל שלה: בדיקה חיונית או בדיקה במשקל גבוה 3, בדיקה רגילה 2 ותוספת 1. בדיקה שעוברת מקבלת את כל הנקודות, גבולית חצי ונכשלת אפס. תשובה בביטחון נמוך נספרת כגבולית. בדיקה או שאלה בלי נתון לא נספרת. הציון הוא אחוז הנקודות שהתקבלו מתוך מה שאפשר היה לקבל.</p><p class="small">המסקנה לא נקבעת לפי הציון אלא לפי הבדיקות עצמן: כישלון בבדיקה חיונית הוא ״לא עומדת בכללים״, כישלון בבדיקה אחרת הוא ״דורשת בדיקה״, ושאלה חשובה בלי תשובה בטוחה מגבילה את המסקנה ל״גבולית״.</p></details>
   <p class="small">חישוב אוטומטי לפי כללים קבועים, על נתונים שעלולים להיות חסרים או שגויים. לא ייעוץ השקעות.</p>
   <!--install-->
   <p class="small"><span id="ver"></span></p>

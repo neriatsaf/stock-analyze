@@ -51,7 +51,7 @@ async function run(f, q, edgar, filings) {
   ok(!a.errs.length, 'no errors', a.errs);
   ok(a.fv('industry') === 'תוכנה יישומית' && a.fv('method') === 'pe', 'industry mapped from provider', [a.fv('industry'), a.fv('method')]);
   ok(Math.abs(parseFloat(a.fv('sectorMult')) - 15.6) < 0.2, 'industry multiple = sector multiple x relative', a.fv('sectorMult'));
-  ok(a.calc.some(t => /המכפיל משלב 3 חישובים/.test(t)) && a.calc.some(t => /^מכפיל הענף:/.test(t)) && a.calc.some(t => /^המכפיל ההיסטורי של החברה:/.test(t)) && a.calc.some(t => /^התאמה לקצב הצמיחה:/.test(t)), 'three multiple parts shown', a.calc);
+  ok(a.calc.some(t => /ממוצע הנדסי משוקלל של 3 חישובים/.test(t)) && a.calc.some(t => /^מכפיל הענף:/.test(t)) && a.calc.some(t => /^המכפיל ההיסטורי של החברה:/.test(t)) && a.calc.some(t => /^התאמה לקצב הצמיחה:/.test(t)), 'three multiple parts shown', a.calc);
   ok(a.calc.some(t => /תשואת אג״ח ארה״ב ל־10 שנים \(4\.5%/.test(t)) && a.calc.some(t => /תשואה נדרשת לרמת סיכון בינוני: 9\.5%/.test(t)), 'required return = 10y yield + premium', a.calc.filter(t => /תשואה נדרשת/.test(t)));
   ok(a.scen.length === 3 && /^רע/.test(a.scen[0]) && /^טוב/.test(a.scen[2]), 'three scenarios', a.scen);
   const sv = a.scen.map(t => parseFloat((t.match(/\$([\d,.]+)/) || [])[1].replace(/,/g, '')));
