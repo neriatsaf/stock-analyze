@@ -66,7 +66,9 @@ function classify(f) {
   const notOk = l0 => { const l = l0.replace(/\([^)]*\)/g, ' ').replace(/,?\s*net of\b.*$/i, ''); return !lease(l) && (!NOT.test(l) || /\bpromissory notes?\b/i.test(l) || (/\b(borrowings?|notes? payable|loans?)\b/i.test(l) && !NOT.test(l.replace(/receivables?|collateral\w*/ig, '')))); };
   // ״Current portion of long-term obligations״ בטבלה שבה ההתחייבויות לטווח ארוך הן בעיקר חכירות (חלק ״Long-term obligations״ עם שורות חכירה): זה החלק השוטף של החכירות, לא חוב (ווטסקו 2022)
   const oblLease = liab.some(r => /long-term obligations/i.test(r.sec || '') && /lease liabilit/i.test(r.label));
-  const debt = liab.filter(r => DEBT.test(clean(r.label)) && notOk(r.label) && !leaseOnly(r.label) && !/^total (current|non-?current|long-term)? ?liabilit/i.test(r.label) && !(oblLease && /^current portion of long-term obligations\b/i.test(r.label.trim())));
+  // ״Long-term obligations״ לבד הוא חוב רק כשאין בטבלה שורת חוב אחרת (תרמו פישר). כשיש שורת ״Long-term debt״, אלה התחייבויות אחרות, למשל לפירוק מתקנים (אקסון מובייל)
+  const hasLtdRow = liab.some(r => /\blong-term debt\b/i.test(r.label));
+  const debt = liab.filter(r => DEBT.test(clean(r.label)) && notOk(r.label) && !leaseOnly(r.label) && !/^total (current|non-?current|long-term)? ?liabilit/i.test(r.label) && !(oblLease && /^current portion of long-term obligations\b/i.test(r.label.trim())) && !(hasLtdRow && /^(other )?long-term obligations$/i.test(r.label.trim())));
   // ״סך החוב״ מחליף רק את השורות שבאותו חלק של המאזן (למשל סך החוב לטווח ארוך), לא את החוב השוטף
   const secs = [...new Set(debt.map(r => r.sec))], use = [];
   for (const sc of secs) {
