@@ -63,7 +63,7 @@ function debtRaw(y) {
   // הסעיף הכולל כבר כולל את החוב הקצר
   if (has(y.ltd) && y.ltd >= parts && std > 0 && parts > 0 && Math.abs(y.ltd - parts - std) <= 0.03 * y.ltd) return pos(y.debtTot) ? Math.max(y.ltd, y.debtTot) : y.ltd;
   // החוב השוטף והחוב הקצר הם אותו מספר בשני מושגים
-  const dup = std > 0 && (((y.ltdCur || 0) > 0 && Math.abs(std - y.ltdCur) <= 0.005 * Math.max(std, y.ltdCur)) || (pos(y.ltd) && Math.abs(std - y.ltd) <= 0.005 * y.ltd)); // גם חוב קצר ששווה לכל החוב לטווח ארוך: אותן אגרות חוב שנפרעות השנה (ניו יורק טיימס 2018)
+  const dup = std > 0 && (((y.ltdCur || 0) > 0 && (Math.abs(std - y.ltdCur) <= 0.005 * Math.max(std, y.ltdCur) || (std >= y.ltdCur && std - y.ltdCur <= 0.03 * std))) || (pos(y.ltd) && Math.abs(std - y.ltd) <= 0.005 * y.ltd)); // גם חוב קצר ששווה לכל החוב לטווח ארוך: אותן אגרות חוב שנפרעות השנה (ניו יורק טיימס 2018)
   let d = lt + (dup ? 0 : std);
   if (!has(y.ltd) && (y.ltdCur || 0) > 0 && std > 0 && Math.abs(y.ltdCur - std) <= 0.03 * Math.max(y.ltdCur, std)) d = lt;
   // סך החוב כשהחברה מדווחת אותו כסכום אחד שכולל גם חוב קצר: לא פחות ממנו, ובלי להוסיף לו את החוב הקצר שוב
@@ -123,8 +123,8 @@ function debtPick(y, d0) {
     // הצירוף הקרוב ביותר מבין המותרים
     let c = debtCands(y, k !== 'tot').filter(x => dNear(x, v, k === 'bs' ? 0.015 : 0.02) && okRed(x)).sort((p, q) => Math.abs(p - v) - Math.abs(q - v))[0];
     // (סך חוב מתויג ששווה בדיוק לחוב לטווח ארוך הוא בעצם רק החוב לטווח ארוך, ולא מוכיח כפילות: קוואלקום ודובר 2018)
-    // מאזן שהחוב השוטף בו קטן בהרבה מהחלק השוטף בתגים: החלק השוטף כנראה בתוך שורה אחרת, ואז המאזן ועוד החלק השוטף מאשרים את החוב המתויג (אל־3 הריס)
-    if (k === 'bs' && pos(y.ltdCur) && (y.bsCurAmt || 0) < 0.5 * y.ltdCur && dNear(v + y.ltdCur, d0, 0.01)) c = d0;
+    // מאזן שהחוב השוטף בו קטן בהרבה מהחלק השוטף בתגים, ושווה לחוב לטווח ארוך בלבד: החלק השוטף כנראה בתוך שורה אחרת, ואז המאזן ועוד החלק השוטף מאשרים את החוב המתויג (אל־3 הריס)
+    if (k === 'bs' && pos(y.ltdCur) && (y.bsCurAmt || 0) < 0.5 * y.ltdCur && dNear(v + y.ltdCur, d0, 0.01) && [y.ltdNc, y.ltd].some(z => pos(z) && dNear(z, v, 0.005))) c = d0;
     // מאזן בלי שום שורת חוב שוטף: החוב השוטף שבתגים (חלק שוטף וחוב קצר) נמצא בשורה אחרת, ואז המאזן ועוד הוא מאשרים את החוב המתויג (FIS 2023)
     // (רק כשאין סך חוב מתויג או טבלת פירעון שיכריעו: אצל אלפבית הטבלה מראה שהחוב הקצר בתגים לא שייך)
     if (k === 'bs' && sup.length === 1 && !(y.bsCurAmt > 0) && (y.ltdCur || 0) + (y.std || 0) > 0 && dNear(v + (y.ltdCur || 0) + (y.std || 0), d0, 0.01)) c = d0;

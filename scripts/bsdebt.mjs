@@ -111,7 +111,7 @@ function classify(f) {
     const v = use.reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0);
     // בלי שורת חוב: אפס רק כשהמאזן נקרא שלם (עד 3% מסך ההתחייבויות, או 5% מהנכסים פחות ההון, בגלל זכויות מיעוט)
     if (!use.length && (multi || !complete(0.03, 0.05))) continue;
-    out.push({ end: d, debt: Math.round(v * 10) / 10, rows: use.map(r => r.label).slice(0, 6), acc: f.acc, ok: !f._seg && complete(0.03, 0.05), ...(use.some(r => /current|short-term|(due|maturing|payable) within one year|commercial paper|notes payable/i.test(lc(r.label))) ? { cur: true } : {}), curAmt: Math.round(use.filter(r => /current|short-term|(due|maturing|payable) within one year|commercial paper|notes payable/i.test(lc(r.label))).reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0) * 10) / 10, ...(use.some(r => /\bleases?\b/i.test(r.label)) ? { lease: true } : {}) });
+    out.push({ end: d, debt: Math.round(v * 10) / 10, rows: use.map(r => r.label).slice(0, 6), acc: f.acc, ok: !f._seg && complete(0.03, 0.05), ...(use.some(r => /current|short-term|(due|maturing|payable) within (one|1)[ -]?year|commercial paper|notes payable/i.test(lc(r.label))) ? { cur: true } : {}), curAmt: Math.round(use.filter(r => /current|short-term|(due|maturing|payable) within (one|1)[ -]?year|commercial paper|notes payable/i.test(lc(r.label))).reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0) * 10) / 10, ...(use.some(r => /\bleases?\b/i.test(r.label)) ? { lease: true } : {}) });
   }
   return out;
 }
