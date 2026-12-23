@@ -38,6 +38,7 @@ jobs:
           SEC_UA: ${{ secrets.SEC_UA }}
         run: |
           node scripts/inspect.mjs
+          node scripts/balance.mjs
           git config user.name "inspect-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/inspect
