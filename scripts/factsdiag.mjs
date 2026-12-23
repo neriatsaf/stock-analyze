@@ -31,6 +31,9 @@ for (const t of want) {
   out.push({ t, cik: x.cik, name: j.entityName || x.name, forms, tax, rev: ann(/revenue|sales/i), ni: ann(/^(NetIncomeLoss|ProfitLoss|NetIncomeLossAvailableToCommonStockholdersBasic|ProfitLossAttributableToOwnersOfParent)$/), fpOther });
   // הדוחות האחרונים שהוגשו (מהרשימה של הרשות), עם תאריך הדוח ואם יש בהם נתונים מתויגים, כדי לראות דוח שהוגש ולא נכנס לנתונים
   if (process.argv.length > 2) { const sub = await get(`https://data.sec.gov/submissions/CIK${x.cik}.json`); const r = sub && sub.filings && sub.filings.recent;
+    // השורות של הרווח הנקי מ־2026 והלאה, כפי שהן בנתונים המתויגים, כדי לראות אם הדוח השנתי האחרון נכנס אליהם
+    const nl = (((j.facts || {})['us-gaap'] || {}).NetIncomeLoss || { units: {} }).units.USD || [];
+    out[out.length - 1].ni26 = nl.filter(u => u.end >= '2026-01-01').map(u => ({ form: u.form, fp: u.fp, fy: u.fy, start: u.start, end: u.end, filed: u.filed, accn: u.accn })).slice(-12);
     if (r) out[out.length - 1].recent = r.form.map((f, i) => ({ f, filed: r.filingDate[i], rep: r.reportDate[i], xbrl: r.isXBRL[i], ixbrl: r.isInlineXBRL[i], acc: r.accessionNumber[i] })).filter(x => /^10-[KQ]/.test(x.f)).slice(0, 6); }
   console.log(t, JSON.stringify(forms).slice(0, 80));
 }
