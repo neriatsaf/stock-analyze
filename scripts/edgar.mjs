@@ -170,6 +170,7 @@ async function main() {
   const list = Object.values(map).map(x => ({ t: String(x.ticker).toUpperCase().replace(/-/g, '.'), cik: String(x.cik_str).padStart(10, '0') }));
   const byT = Object.fromEntries(list.map(x => [x.t, x]));
   const extra = fs.existsSync('data/edgar-extra.txt') ? fs.readFileSync('data/edgar-extra.txt', 'utf8').split(/\s+/).map(s => s.trim().toUpperCase()).filter(s => /^[A-Z.]{1,6}$/.test(s)) : [];
+  const PREV = fs.existsSync('data/edgar-cik-prev.json') ? JSON.parse(fs.readFileSync('data/edgar-cik-prev.json', 'utf8')) : {};
   const MISSING = fs.existsSync(MISS_FILE) ? JSON.parse(fs.readFileSync(MISS_FILE, 'utf8')) : {};
   let want = [...process.argv.slice(2), ...String(process.env.TICKERS || '').split(/[\s,]+/)].map(s => s.trim().toUpperCase()).filter(s => /^[A-Z.]{1,6}$/.test(s));
   if (!want.length) {
@@ -191,12 +192,13 @@ async function main() {
   for (const t of want) {
     const x = byT[t]; if (!x) { miss.push(t); continue; }
     try {
-      const j = await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${x.cik}.json`);
-      if (!j) { miss.push(t); continue; }
-      const c = compact(t, x.cik, j);
-      if (!c.years.length) { miss.push(t); continue; }
+      let j = await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${x.cik}.json`), cik = x.cik;
+      let c = j ? compact(t, cik, j) : null;
+      // חברת אחזקות חדשה שעוד לא הגישה דוח שנתי (אקסון מובייל, סיסקו): הנתונים מהחברה הקודמת שהגישה את הדוחות, עד שהחדשה תגיש
+      if ((!c || !c.years.length) && PREV[t] && PREV[t].cik) { const j2 = await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${PREV[t].cik}.json`); if (j2) { const c2 = compact(t, PREV[t].cik, j2); if (c2.years.length) { j = j2; cik = PREV[t].cik; c = c2; c.prevCik = true; } } }
+      if (!c || !c.years.length) { miss.push(t); continue; }
       // קוד הענף של הרשות (SIC), כדי לזהות בנקים, חברות ביטוח וקרנות נדל״ן כמו באתר
-      const sub = await get(`https://data.sec.gov/submissions/CIK${x.cik}.json`).catch(() => null);
+      const sub = await get(`https://data.sec.gov/submissions/CIK${cik}.json`).catch(() => null);
       if (sub && Number(sub.sic)) c.sic = Number(sub.sic);
       // חוב מטבלת המאזן בדוח (data/edgar-bs.json), לשנים בלי סעיף חוב מתויג
       const bs = (BS.t || {})[t] || {};

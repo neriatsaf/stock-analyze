@@ -40,6 +40,9 @@ function parseR(html) {
 }
 const map = await get('https://www.sec.gov/files/company_tickers.json');
 const cikOf = {}; for (const v of Object.values(map || {})) cikOf[String(v.ticker).toUpperCase().replace('-', '.')] = String(v.cik_str);
+// חברת אחזקות חדשה בלי דוח שנתי: המאזן מהדוחות של החברה הקודמת (data/edgar-cik-prev.json), כמו בנתוני הדוחות
+const PREVC = fs.existsSync('data/edgar-cik-prev.json') ? JSON.parse(fs.readFileSync('data/edgar-cik-prev.json', 'utf8')) : {};
+for (const [t, v] of Object.entries(PREVC)) if (v && v.cik && fs.existsSync(`data/edgar/${t}.json`) && JSON.parse(fs.readFileSync(`data/edgar/${t}.json`, 'utf8')).prevCik) cikOf[t] = String(Number(v.cik));
 fs.mkdirSync('data/inspect/bs', { recursive: true });
 for (const t of want) {
   const cik = cikOf[t]; if (!cik) { console.log('no cik', t); continue; }

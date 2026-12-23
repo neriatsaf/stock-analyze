@@ -1,0 +1,5 @@
+{
+  "note": "Tickers whose current SEC registrant is a new holding company with no annual report yet. Until it files one, the data comes from the predecessor registrant (the company that filed the annual reports until now). Checked against the entity name in the fetched filings.",
+  "XOM": { "cik": "0000034088", "name": "Exxon Mobil Corporation" },
+  "SYY": { "cik": "0000096021", "name": "Sysco Corporation" }
+}
