@@ -27,7 +27,8 @@ ok(o.debt === 1052, 'paydown: interest against average debt: ' + o.debt);
 o = mg([{ end: '2024-12-31', rev: 3000, ni: 100, eq: 1000, ltdNc: 1024, intExp: 200 }, { end: '2025-12-31', rev: 3700, ni: 100, eq: 1000, ltdNc: 1007, intExp: 252 }]);
 ok(o.debt === undefined, 'high interest even against average → unknown: ' + o.debt);
 // 8. הספק משמיט חלק מהחוב לאותו תאריך (כמו CAT): החוב מהדוח
-o = mg([{ end: '2024-12-31', rev: 64000, ni: 10000, eq: 19000 }, { end: '2025-12-31', rev: 67589, ni: 9000, eq: 20000, ltdNc: 30696, ltdCur: 7120, std: 5514, intExp: 1200, assets: 90000 }], { debt: 36210, _fyEndDate: '2025-12-31' });
+o = mg([{ end: '2024-12-31', rev: 64000, ni: 10000, eq: 19000 }, { end: '2025-12-31', rev: 67589, ni: 9000, eq: 20000, ltdNc: 30696, ltdCur: 7120, std: 5514, intExp: 1200, assets: 90000, bsDebt: 43330, bsOk: true }], { debt: 36210, _fyEndDate: '2025-12-31' });
+// מגרסה 0.9.17 ההחלפה דורשת מקור תומך (כאן המאזן). בלי מקור תומך החוב של הספק נשאר (בבדיקות של 0.9.17)
 ok(o.debt === 43330, 'filing debt when provider is lower for the same date: ' + o.debt);
 // 9. תאריך אחר: לא נוגעים בחוב של הספק
 o = mg([{ end: '2024-12-31', rev: 64000, ni: 10000, eq: 19000 }, { end: '2025-12-31', rev: 67589, ni: 9000, eq: 20000, ltdNc: 30696, ltdCur: 7120, std: 5514, intExp: 1200, assets: 90000 }], { debt: 36210, _fyEndDate: '2026-03-31' });

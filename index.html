@@ -525,7 +525,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.9.16', currency: '$' },
+  meta: { version: '0.9.17', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -1214,11 +1214,13 @@ function splitAdjust(ys) {
 // debtTot: סך החוב כשהחברה מדווחת אותו כסכום אחד שכולל גם חוב קצר (לא מוסיפים לו את החוב הקצר שוב)
 // חוב מתויג נמוך בהרבה מטבלת הפירעון: לא בבנק, והטבלה לא גדולה מכל ההתחייבויות (נכסים פחות הון)
 const matPart = (y, d) => !pos(y.nii) && pos(y.debtMat) && !(pos(y.assets) && has(y.eq) && y.debtMat > (y.assets - y.eq) * 1.02) && y.debtMat - d > 30 && d < 0.85 * y.debtMat;
-const edDebtOf = y => {
+const edDebtRaw = y => {
   // בלי סעיף חוב מתויג: החוב כפי שהוא מופיע בטבלת המאזן בדוח עצמו (bsDebt), אם נקרא
   if (!edDebtTag(y) && has(y.bsDebt)) return y.bsDebt;
   const parts = (y.ltdNc || 0) + (y.ltdCur || 0), std = y.std || 0, lt = Math.max(has(y.ltd) ? y.ltd : 0, parts);
-  let d = lt + std;
+  // חוב קצר שווה לחלק השוטף (בתוך 3%): זה אותו סעיף בשני תגים, ולא נספר פעמיים
+  const dup = std > 0 && (y.ltdCur || 0) > 0 && Math.abs(std - y.ltdCur) <= 0.03 * Math.max(std, y.ltdCur);
+  let d = lt + (dup ? 0 : std);
   if (has(y.ltd) && y.ltd >= parts && std > 0 && parts > 0 && Math.abs(y.ltd - parts - std) <= 0.03 * y.ltd) d = y.ltd;
   else if (!has(y.ltd) && (y.ltdCur || 0) > 0 && std > 0 && Math.abs(y.ltdCur - std) <= 0.03 * Math.max(y.ltdCur, std)) d = lt;
   if (pos(y.debtTot)) d = Math.max(d, y.debtTot);
@@ -1241,6 +1243,55 @@ const edDebtOf = y => {
   return d;
 };
 const edDebtTag = y => has(y.ltd) || has(y.ltdNc) || has(y.std) || has(y.debtTot);
+// בדיקה של החוב המתויג מול שאר המקורות באותו דוח: טבלת המאזן כשההתחייבויות בה מסתכמות (bsOk), סך החוב המתויג, וטבלת הפירעון בביאורים.
+// לכל מקור מחפשים את החוב המתויג או צירוף של אותם סעיפים שמתאים לו (חלק שוטף שנספר פעמיים, או חלק שנשאר בחוץ). שני מקורות שמסכימים הם התשובה.
+// כמה זוגות מסכימים: המאזן גובר כשיש בו שורת חוב שוטף (הוא שלם); בלי שורה כזו החלק השוטף כנראה בתוך שורה אחרת במאזן, ולוקחים את הגבוה.
+// מאזן מסתכם וגבוה מכל צירוף: בתגים חסר חלק, ולוקחים את המאזן. נמוך מכל צירוף ושום מקור לא תומך בתגים: החוב לא ידוע
+const dNear = (a, b, t) => Math.abs(a - b) <= t * Math.max(Math.abs(a), Math.abs(b));
+const debtSup = y => {
+  const s = [];
+  if (pos(y.bsDebt) && y.bsOk) s.push(['bs', y.bsDebt]);
+  if (pos(y.debtTot)) s.push(['tot', y.debtTot]);
+  if (pos(y.debtMat) && !(pos(y.assets) && has(y.eq) && y.debtMat > (y.assets - y.eq) * 1.02)) s.push(['mat', y.debtMat]);
+  return s;
+};
+const debtCands = y => {
+  const L = has(y.ltd) ? y.ltd : 0, N = y.ltdNc || 0, C = y.ltdCur || 0, S = y.std || 0, P = y.ltdPart || 0, M = y.curM || 0, T = pos(y.debtTot) ? y.debtTot : 0;
+  const out = new Set();
+  for (const base of [L, N]) { if (!(base > 0)) continue; for (const add of [0, C, S, C + S, P, C + P, M, T]) out.add(Math.round((base + add) * 10) / 10); }
+  if (C > 0 && S > 0) out.add(C + S);
+  if (T > 0) out.add(T);
+  return [...out].filter(v => v > 0);
+};
+function debtPick(y, d0) {
+  if (pos(y.nii) || !edDebtTag(y)) return { d: d0 };
+  const sup = debtSup(y);
+  if (!sup.length) return { d: d0 };
+  const bs = sup.find(s => s[0] === 'bs');
+  const pairs = [];
+  for (const [k, v] of sup) {
+    // הצירוף הקרוב ביותר למקור, והחוב המתויג עצמו כשאין צירוף קרוב ממנו
+    // סך החוב המתויג לא מאשר את עצמו כצירוף
+    let c = debtCands(y).filter(x => !(k === 'tot' && x === y.debtTot) && dNear(x, v, k === 'bs' ? 0.015 : 0.02)).sort((p, q) => Math.abs(p - v) - Math.abs(q - v))[0];
+    // בלי מאזן, הורדה לפי טבלת הפירעון רק כשמה שיורד הוא הפירעון של השנה הקרובה (אותו סעיף פעמיים). הטבלה לא כוללת לפעמים מסגרות אשראי
+    if (c !== undefined && !bs && k === 'mat' && c < d0 && !dNear(c, d0, 0.01) && !(pos(y.curM) && dNear(d0 - c, y.curM, 0.02))) c = undefined;
+    if (dNear(d0, v, k === 'bs' ? 0.03 : 0.05) && (c === undefined || Math.abs(d0 - v) <= Math.abs(c - v) || dNear(c, d0, 0.01))) c = d0;
+    if (c === undefined) continue;
+    pairs.push({ k, d: c });
+  }
+  if (bs && sup.some(s => s[0] !== 'bs' && dNear(s[1], bs[1], 0.015))) pairs.push({ k: 'bs', d: bs[1] });
+  if (pairs.length) {
+    const b = pairs.find(p => p.k === 'bs');
+    let d = b && y.bsCur ? b.d : Math.max(...pairs.map(p => p.d));
+    // מאזן מסתכם, בלי חכירות, שגבוה מהזוג שנבחר: במאזן יש שורות חוב שהתגים וטבלת הפירעון לא מכסים (למשל מסגרת אשראי)
+    if (bs && !b && !y.bsLease && bs[1] > d * 1.03) d = bs[1];
+    return { d, sup: true, how: d === d0 ? undefined : 'pick' };
+  }
+  if (bs && bs[1] > d0 && !y.bsLease) return { d: bs[1], sup: true, how: 'bs' };
+  if (bs && bs[1] < d0) return { d: d0, unk: true };
+  return { d: d0 };
+}
+const edDebtOf = y => debtPick(y, edDebtRaw(y)).d;
 // החוב לא ידוע כשאין מושג חוב (או רק החלק השוטף) ויש הוצאות ריבית, או כשהריבית גבוהה מ־15% מהחוב שנמצא: כנראה נמצא רק חלק ממנו.
 // ריבית זניחה (עד 0.2% מההכנסות) לא מעידה על חוב חסר: חברה בלי חוב משלמת לפעמים ריבית קטנה על חכירות או מסגרות.
 // רק החלק השוטף של החוב בלי שום הוצאת ריבית בדוח: גם כן לא ידוע, כי כנראה חסר החלק לטווח ארוך
@@ -1250,7 +1301,7 @@ const edDebtBase = (y, prev) => { const d = edDebtOf(y); return prev && edDebtTa
 const edDebtEv = y => (!edDebtTag(y) && (pos(y.debtEvF) || pos(y.debtEvI))) || (edDebtTag(y) && pos(y.debtEvI) && y.debtEvI > 2 * edDebtOf(y) && y.debtEvI - edDebtOf(y) > 50);
 // בלי סעיף חוב מתויג, החוב ידוע רק כשטבלת המאזן בדוח נקראה (bsDebt, גם אפס). אחרת הוא לא ידוע, ולא אפס
 // חוב שמתויג רק כחלק השוטף (למשל אגרות חוב להמרה שנפרעות השנה) ידוע כשהריבית מתאימה לו
-const edDebtUnk = (y, prev) => !edDebtTag(y) ? !(has(y.bsDebt) || (pos(y.ltdCur) && has(y.intExp) && y.intExp <= 0.15 * y.ltdCur)) : (edDebtEv(y) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && y.intExp > 0.15 * edDebtBase(y, prev)) || (matPart(y, edDebtOf(y)) && !has(y.bsDebt)));
+const edDebtUnk = (y, prev) => !edDebtTag(y) ? !(has(y.bsDebt) || (pos(y.ltdCur) && has(y.intExp) && y.intExp <= 0.15 * y.ltdCur)) : (edDebtEv(y) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && y.intExp > 0.15 * edDebtBase(y, prev)) || (matPart(y, edDebtOf(y)) && !has(y.bsDebt)) || !!debtPick(y, edDebtRaw(y)).unk);
 // שנים מהמאגר, מהישנה לחדשה, בלי הכנסות שלא יכולות להיות נכונות: רווח נקי גדול פי 3 מההכנסות בשתי שנים ומעלה
 // (כנראה נלקח מושג הכנסות חלקי, למשל בבנקים ובקרנות ריט), או שנה שההכנסות בה קופצות פי 30 מול שתי השנים הסמוכות
 function edYears(ed) {
@@ -1271,7 +1322,9 @@ const CIE_DEBT = {
 // אילו שנים נכנסו לתשואה על ההון מהספק, כשחלק מהשנים לא נכנסו (למשל השנה האחרונה בלי חוב ידוע)
 function roicNote(o, src) {
   const Y = o._roicY || [], used = Y.filter(r => has(r.v)).map(r => r.y), nU = Y.length - used.length;
-  if (used.length && nU) noteEst(o, 'roic', `מ־${src}, לפי השנים ${used.join(', ')}. ${nU === 1 ? 'שנה אחת לא נכנסה, כי חסר בה' : `${nU} שנים לא נכנסו, כי חסרים בהן`} חוב ידוע או רווח תפעולי`);
+  // הערה אחת בלבד לתשואה על ההון, ו״מהספק״ או ״מהדוחות״ בלי מקף (מקף רק לפני שם באנגלית)
+  if (o._est) o._est = o._est.filter(e => e[0] !== 'roic');
+  if (used.length && nU) noteEst(o, 'roic', `מ${/^[A-Za-z]/.test(src) ? '־' : ''}${src}, לפי השנים ${used.join(', ')}. ${nU === 1 ? 'שנה אחת לא נכנסה, כי חסר בה' : `${nU} שנים לא נכנסו, כי חסרים בהן`} חוב ידוע או רווח תפעולי`);
 }
 function mergeEdgar(o, ed) {
   const ys = splitAdjust(edYears(ed)).slice(-10);
@@ -1323,7 +1376,7 @@ function mergeEdgar(o, ed) {
   if (!has(o.debt) && debtUnk(last, prevY)) noteEst(o, 'debtUnk', edDebtTag(last) ? `החוב לא ידוע: בדוח השנתי האחרון (${last.end}) יש שורת חוב, אבל היא כנראה רק חלק מהחוב (הריבית גבוהה מדי בשבילה), ולכן בדיקת החוב לא חושבה, והתשואה על ההון לא חושבה עם החוב החלקי` : `החוב לא ידוע: בדוח השנתי האחרון (${last.end}) אין שורת חוב שאפשר לקרוא, ולכן בדיקת החוב לא חושבה, והתשואה על ההון לא חושבה עם חוב אפס`);
   if ((!has(o.debt) || o._debtFromEd) && !debtUnk(last, prevY)) { o.debt = debtOf(last); noteEst(o, 'debt', edDebtTag(last) ? `מהדוח השנתי האחרון (${last.end}) במאגר של רשות ניירות הערך, ולא מהרבעון האחרון` : o.debt === 0 ? `בטבלת המאזן בדוח השנתי (${last.end}) אין שורת חוב` : `מטבלת המאזן בדוח השנתי (${last.end})${CIE_DEBT[ed.t] ? `. ${CIE_DEBT[ed.t]}` : ''}`); }
   // הספק משמיט לפעמים חלק מהחוב (למשל חוב שנפרע השנה). כשהדוח השנתי במאגר הוא מאותו תאריך כמו המאזן של הספק, ושם החוב גדול ביותר מ־10%, לוקחים את החוב מהדוח
-  else if (has(o.debt) && o._fyEndDate && Math.abs(Date.parse(o._fyEndDate) - Date.parse(last.end)) <= 10 * 864e5 && edDebtTag(last) && !debtUnk(last, prevY) && debtOf(last) > o.debt * 1.1) {
+  else if (has(o.debt) && o._fyEndDate && Math.abs(Date.parse(o._fyEndDate) - Date.parse(last.end)) <= 10 * 864e5 && edDebtTag(last) && !debtUnk(last, prevY) && debtOf(last) > o.debt * 1.1 && debtPick(last, edDebtRaw(last)).sup) {
     const was = o.debt; o.debt = debtOf(last); noteEst(o, 'debt', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק החוב לאותו תאריך נמוך יותר (${Math.round(was).toLocaleString('en-US')} מיליון), כנראה בלי חלק ממנו`);
   }
   if (!has(o.cash) && (has(last.cash) || has(last.sti))) { o.cash = cashOf(last); noteEst(o, 'cash', `מהדוח השנתי האחרון (${last.end}) במאגר של רשות ניירות הערך, ולא מהרבעון האחרון`); }
@@ -1525,7 +1578,7 @@ async function fetchAV(t, key, base, ed) {
   if (pos(num(b.totalCurrentLiabilities)) && has(num(b.totalCurrentAssets))) o.curRatio = Math.round(num(b.totalCurrentAssets) / num(b.totalCurrentLiabilities) * 100) / 100;
   // שנה בלי חוב ידוע לא נכנסת לתשואה על ההון (ולא מחושבת עם חוב אפס)
   o._roicY = i.slice(0, 5).map((r, k) => ({ y: fy(r), v: (() => { const bb = bs[k]; if (!bb || num(bb.shortLongTermDebtTotal) == null) return null; const ic = (num(bb.totalShareholderEquity) || 0) + (num(bb.shortLongTermDebtTotal) || 0) - (num(bb.cashAndShortTermInvestments) || 0); return has(num(r.operatingIncome)) && ic > 0 ? num(r.operatingIncome) * 0.79 / ic : null; })() })).reverse();
-  o._roicH = o._roicY.filter(r => has(r.v)).map(r => r.v); roicNote(o, 'Alpha Vantage');
+  o._roicH = o._roicY.filter(r => has(r.v)).map(r => r.v); roicNote(o, fresh ? 'הדוחות השנתיים במאגר' : 'Alpha Vantage');
   o._roeH = i.slice(0, 5).map((r, k) => { const bb = bs[k]; return bb && pos(num(bb.totalShareholderEquity)) && has(num(r.netIncome)) ? num(r.netIncome) / num(bb.totalShareholderEquity) : null; }).filter(has);
   const dil = dilutionFrom(bs.map(r => ({ r, sh: num(r.commonStockSharesOutstanding) })));
   if (dil != null) { o.dilution = dil; noteEst(o, 'dilution', 'לפי מספר המניות במאזנים השנתיים'); }
