@@ -76,7 +76,7 @@ const runBtns = p => [...p.d.querySelectorAll('#sapHist [data-sap="open"]')];
   p = await page({ seed: { 'sa4.personal': { v: 1, items: seed } } });
   await openHist(p);
   ok(p.d.querySelectorAll('#sapHist .sap-hs').length === 13 && runBtns(p).length === 26, 'history shows every run of every stock', [p.d.querySelectorAll('#sapHist .sap-hs').length, runBtns(p).length]);
-  ok(/בלי פרטים/.test(p.d.getElementById('sapHist').textContent) && /ציון/.test(p.d.getElementById('sapHist').textContent) && /שווי ב/.test(p.d.getElementById('sapHist').textContent), 'rows show score, price against value and missing details');
+  ok(/בלי פרטים/.test(p.d.getElementById('sapHist').textContent) && /ציון/.test(p.d.getElementById('sapHist').textContent) && /(מהשווי|שווה לשווי)/.test(p.d.getElementById('sapHist').textContent), 'rows show score, price against value and missing details');
   runBtns(p)[0].click(); await wait(60);
   rep = p.d.getElementById('report');
   ok(/נשמרו רק המספרים העיקריים/.test(rep.textContent) && rep.querySelector('.verdict') && /\$/.test(rep.textContent), 'old run shows its saved figures and says details were not saved', rep.textContent.slice(0, 300));

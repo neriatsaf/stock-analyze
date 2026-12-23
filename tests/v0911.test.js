@@ -37,7 +37,8 @@ ok(md({ ltd: 23, ltdCur: 1209, intExp: 809, rev: 26186 }) === undefined, 'partia
 ok(md({ ltdCur: 5, ltdNc: 3000, rev: 14799 }) === 3005, 'with long-term part it is known');
 // 10. בלי מושגי חוב, עם ריבית זניחה בדוח: חוב אפס. בלי ריבית בדוח (כמו GM): חסר
 let o = {}; w.mergeEdgar(o, { years: [{ end: '2024-12-31', rev: 10000, ni: 1000, intExp: 5, eq: 5000 }, { end: '2025-12-31', rev: 11000, ni: 1100, intExp: 6, eq: 6000 }] });
-ok(o.debt === 0, 'no debt tags, tiny interest → 0: ' + o.debt);
+// מ־0.9.14: בלי מושג חוב ובלי טבלת מאזן החוב לא ידוע, גם עם ריבית זניחה (אפס רק לפי המאזן, ראו v0914)
+ok(o.debt === undefined, 'no debt tags and no balance sheet → unknown, not 0: ' + o.debt);
 o = {}; w.mergeEdgar(o, { years: [{ end: '2024-12-31', rev: 180000, ni: 6000, eq: 60000 }, { end: '2025-12-31', rev: 185000, ni: 6000, eq: 63000 }] });
 ok(o.debt === undefined, 'no debt tags and no interest → missing: ' + o.debt);
 o = {}; w.mergeEdgar(o, { years: [{ end: '2025-01-03', rev: 14000, ni: 900, ltdCur: 383, eq: 7000 }, { end: '2026-01-03', rev: 14799, ni: 900, ltdCur: 5, eq: 7200 }] });
