@@ -4,8 +4,8 @@
 // אפס: המאזן נקרא, יש בו שורות התחייבויות, ואין בו אף שורת חוב. לבדיקה ולתיקון חוב חסר באתר.
 import fs from 'node:fs';
 const DIR = 'data/inspect/bs', OUT = 'data/edgar-bs.json';
-const DEBT = /\b(debt|borrowings?|notes?(?! receivable)|bonds?|debentures?|loans?|credit (facility|facilities|agreement)|line of credit|revolv\w*|commercial paper|term loan|securiti[sz]ation|mortgages?|convertible|senior (unsecured|secured)|obligations? under|(long|short)-term obligations|current maturities of long-term obligations)\b/i;
-const NOT = /\bCLO\b|fund borrowings|letters? of credit|interest (payable|accrued)|accrued interest|receivable|deferred|tax|derivative|warrant|deposits?|customer|policyholder|of consolidated (funds|vies?|entities|variable)|consolidated (funds|vies?)|non-?recourse|due to (affiliat|related)|payable to|dividend|guarantee|asset retirement|pension|benefit|contingent|earn-?out|unearned|obligations? (to|for) (return|purchase)|repurchase agreements|securities sold|financial instruments|collateral/i;
+const DEBT = /\b(debt|borrowings?|notes?(?! receivable)|bonds?|debentures?|loans?|credit (facility|facilities|agreement)|line of credit|revolv\w*|commercial paper|term loan|securiti[sz]ation|mortgages?|convertible|senior (unsecured|secured)|obligations? under|current (maturities|portion) of long-term obligations)\b|^(long|short)-term obligations\b/i;
+const NOT = /\bCLO\b|fund borrowings|letters? of credit|interest (payable|accrued)|accrued interest|receivable|deferred|tax|derivative|warrant|deposits?|customer|policyholder|(of|issued by) consolidated (funds|vies?|entities|variable|investment|sponsored)|consolidated (funds|vies?|investment products)|\bCIP\b|floor ?plan|non-?recourse|due to (affiliat|related)|payable to|dividend|guarantee|asset retirement|pension|benefit|contingent|earn-?out|unearned|obligations? (to|for) (return|purchase)|repurchase agreements|securities sold|financial instruments|collateral/i;
 // תאריך מכותרת העמודה, גם כשאחריו כתובה היחידה (למשל ״Mar. 31, 2026 USD ($)״)
 const pd = s => { const m = String(s).replace(/\./g, '').match(/[A-Za-z]{3,9} \d{1,2}, \d{4}/); const t = m ? Date.parse(m[0] + ' UTC') : NaN; return isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
 // יחידת הסכומים בדוח: כשסך הנכסים בטבלה רחוק פי אלף או פי מיליון מסך הנכסים במאגר באותו תאריך, היחידה נקראה לא נכון
@@ -26,9 +26,25 @@ function classify(f) {
   const seen = new Set(), liab = [];
   // מאזן מכמה חלקים (החברה המאוחדת ועוד חברות בנות או מגזרים, כל אחד עם ״סך הנכסים״ משלו): שורה שחוזרת באותו שם ובאותו חלק
   // נלקחת פעם אחת, עם הערך הגדול (של החברה המאוחדת), כדי שהחוב לא ייספר כמה פעמים
-  const multi = (f.rows || []).filter(r => /^total assets$/i.test(r.label.trim())).length > 1;
-  let rowsIn = f.rows || [];
-  if (multi) { const by = new Map(); for (const r of rowsIn) { const k = (r.sec || '') + '|' + r.label; const o = by.get(k); if (!o || (r.vals[0] ?? -Infinity) > (o.vals[0] ?? -Infinity)) by.set(k, r); } rowsIn = [...by.values()]; }
+  const all = f.rows || [], isTA = r => /^total assets$/i.test(r.label.trim());
+  const multi = all.filter(isTA).length > 1;
+  let rowsIn = all;
+  if (multi) {
+    // כל חלק מתחיל אחרי ״סך הנכסים״ של החלק הקודם. החלק עם סך הנכסים הגדול הוא בדרך כלל המאוחד: כשיש בו שורות חוב לוקחים רק אותו.
+    // כשאין בו (למשל ברקשייר, שמציגה את החוב רק לפי מגזרים) והמגזרים מסתכמים אליו, מחברים את המגזרים
+    const parts = []; let cur = [];
+    for (const r of all) { if (isTA(r) && cur.some(isTA)) { parts.push(cur); cur = []; } cur.push(r); }
+    parts.push(cur);
+    const ta = p => { const r = p.find(isTA); return r && typeof r.vals[0] === 'number' ? r.vals[0] : -Infinity; };
+    const hasDebtRow = p => p.some(r => DEBT.test(r.label.replace(/\((see )?notes? [\d, and]+\)/ig, '')) && !NOT.test(r.label));
+    parts.sort((a, b) => ta(b) - ta(a));
+    const big = parts[0], rest = parts.slice(1), sumRest = rest.reduce((t, p) => t + Math.max(ta(p), 0), 0);
+    if (!hasDebtRow(big) && Math.abs(sumRest - ta(big)) <= 0.01 * ta(big)) { rowsIn = [].concat(...rest); f._seg = true; }
+    else {
+      // אחרת: שורה שחוזרת באותו שם ובאותו חלק נלקחת פעם אחת, עם הערך הגדול (של החברה המאוחדת). השורות לא תמיד מסודרות לפי החלקים
+      const by = new Map(); for (const r of all) { const k = (r.sec || '') + '|' + r.label; const o = by.get(k); if (!o || (r.vals[0] ?? -Infinity) > (o.vals[0] ?? -Infinity)) by.set(k, r); } rowsIn = [...by.values()];
+    }
+  }
   for (const r of rowsIn) {
     const key = r.label + '|' + JSON.stringify(r.vals); if (seen.has(key)) continue; seen.add(key);
     if (/liabilit|\bdebt\b|borrowings|long-term obligations/i.test(r.sec || '') && !EQ.test(r.label) && !/^total liabilities\b/i.test(r.label)) liab.push(r);
@@ -39,7 +55,8 @@ function classify(f) {
   // הלוואות שמובטחות בחייבים הן חוב (״borrowings ... receivables״), למרות המילה חייבים
   // חכירה לבד (״obligations under finance leases״) היא לא חוב באתר, כמו אצל הספק. שורה שמחברת חוב וחכירה נשארת, כי אי אפשר להפריד
   const lease = l => /\bleases?\b/i.test(l) && !/\b(debt|borrowings?|notes?|loans?|bonds?|debentures?)\b/i.test(l);
-  const notOk = l => !lease(l) && (!NOT.test(l) || /\bpromissory notes?\b/i.test(l) || (/\bborrowings?\b/i.test(l) && !NOT.test(l.replace(/receivables?|collateral\w*/ig, ''))));
+  // מה שבסוגריים (״includes debt issued by consolidated VIEs״) לא הופך שורת חוב רגילה לשורה שלא נספרת
+  const notOk = l0 => { const l = l0.replace(/\([^)]*\)/g, ' '); return !lease(l) && (!NOT.test(l) || /\bpromissory notes?\b/i.test(l) || (/\bborrowings?\b/i.test(l) && !NOT.test(l.replace(/receivables?|collateral\w*/ig, '')))); };
   const debt = liab.filter(r => DEBT.test(clean(r.label)) && notOk(r.label) && !leaseOnly(r.label) && !/^total (current|non-?current|long-term)? ?liabilit/i.test(r.label));
   // ״סך החוב״ מחליף רק את השורות שבאותו חלק של המאזן (למשל סך החוב לטווח ארוך), לא את החוב השוטף
   const secs = [...new Set(debt.map(r => r.sec))], use = [];
@@ -71,7 +88,7 @@ function classify(f) {
     const v = use.reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0);
     // בלי שורת חוב: אפס רק כשהמאזן נקרא שלם (עד 3% מסך ההתחייבויות, או 5% מהנכסים פחות ההון, בגלל זכויות מיעוט)
     if (!use.length && (multi || !complete(0.03, 0.05))) continue;
-    out.push({ end: d, debt: Math.round(v * 10) / 10, rows: use.map(r => r.label).slice(0, 6), acc: f.acc, ok: complete(0.03, 0.05) });
+    out.push({ end: d, debt: Math.round(v * 10) / 10, rows: use.map(r => r.label).slice(0, 6), acc: f.acc, ok: !f._seg && complete(0.03, 0.05) });
   }
   return out;
 }

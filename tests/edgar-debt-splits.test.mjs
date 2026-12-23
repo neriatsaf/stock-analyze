@@ -44,5 +44,10 @@ ok(y && y.debtMat === 39359 && y.ltdPart === 5503 && y.ltdNc === 5503 && !('m1' 
 r = compact('T7', 1, co([2025, 2026], { LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths: [F('2025-12-31', 100e6, '2026-02-15')] }));
 y = r.years.find(x => x.end === '2025-12-31');
 ok(y && !('debtMat' in y), 'no total from a single year: ' + JSON.stringify(y));
+// 8. הפירעון בשנה הקרובה לא נלקח כחלק השוטף (לרוב הוא כבר בתוך סך החוב), ונשמר לבד (0.9.17)
+r = compact('T8', 1, co([2025, 2026], { LongTermDebtNoncurrent: [F('2025-12-31', 6016.9e6, '2026-02-15')], LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths: [F('2025-12-31', 1940e6, '2026-02-15')],
+  LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo: [F('2025-12-31', 1500e6, '2026-02-15')], LongTermDebtMaturitiesRepaymentsOfPrincipalInYearThree: [F('2025-12-31', 1300e6, '2026-02-15')] }));
+y = r.years.find(x => x.end === '2025-12-31');
+ok(y && !('ltdCur' in y) && y.curM === 1940 && y.ltdNc === 6016.9, 'next-year repayment kept apart from the current part: ' + JSON.stringify(y));
 console.log(`edgar tests: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

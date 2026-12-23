@@ -100,6 +100,7 @@ const debtCands = y => {
   const out = new Set();
   for (const base of [L, N]) { if (!(base > 0)) continue; for (const add of [0, C, S, C + S, P, C + P, M, T]) out.add(Math.round((base + add) * 10) / 10); }
   if (C > 0 && S > 0) out.add(C + S);
+  if (T > 0) out.add(T);
   return [...out].filter(v => v > 0);
 };
 function debtPick(y, d0) {
@@ -113,6 +114,8 @@ function debtPick(y, d0) {
     const c = closest(bs[1], 0.015);
     if (c !== undefined) return { d: c, sup: true, how: 'bs' };
     if (bs[1] > d0) return { d: bs[1], sup: true, how: 'bs' };
+    // המאזן מתאים לסך החוב או לטבלת הפירעון: שני מקורות מסכימים
+    if (sup.some(s => s[0] !== 'bs' && dNear(s[1], bs[1], 0.015))) return { d: bs[1], sup: true, how: 'bs' };
     if (sup.some(s => s[0] !== 'bs' && dNear(d0, s[1], 0.05))) return { d: d0, sup: true };
     return { d: d0, unk: true };
   }
