@@ -5,7 +5,9 @@ const html = fs.readFileSync(process.argv[2] || process.env.SA_HTML, 'utf8');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const w = new JSDOM(html, { runScripts: 'dangerously', url: 'https://x.test/', beforeParse(w) { w.scrollTo = () => {}; w.fetch = async () => ({ ok: false, json: async () => ({}) }); } }).window;
 const B = { form: '10-K', rev: 20000, ni: 1500, opInc: 2500, cash: 300, assets: 100000, eq: 30000 };
-const mg = (ys, sic, o = {}) => { w.mergeEdgar(o, { t: 'ZZ', sic, years: ys.map((y, i) => Object.assign({ end: `${2024 + i}-12-31`, filed: `${2025 + i}-02-20` }, B, y)) }); return o; };
+// השנים יחסית להיום: מ־0.9.21 דוח שנתי בן יותר מ־470 יום לא נותן חוב של היום
+const Y0 = new Date().getFullYear() - 1;
+const mg = (ys, sic, o = {}) => { w.mergeEdgar(o, { t: 'ZZ', sic, years: ys.map((y, i) => Object.assign({ end: `${Y0 + i}-12-31`, filed: `${Y0 + 1 + i}-02-20` }, B, y)) }); return o; };
 const near = (a, b) => typeof a === 'number' && Math.abs(a - b) <= 0.01 * Math.max(b, 1);
 // 1. חברת ברוקרים עם הכנסות ריבית נטו (שוואב): המאזן נקרא כמו בכל חברה
 const sch = { ltd: 22199, std: 1900, debtMat: 22237, curM: 4124, bsDebt: 30962, bsOk: true, bsCur: true, bsCurAmt: 6913, intExp: 3754, assets: 490995, eq: 49425, nii: 11750 };

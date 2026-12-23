@@ -513,7 +513,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.9.20', currency: '$' },
+  meta: { version: '0.9.21', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -1389,13 +1389,16 @@ function mergeEdgar(o, ed) {
   if (eh.length >= 3) o._epsH = eh.slice(-6);
   // חוב ומזומן מהדוח השנתי האחרון, כשהספק או החיפוש לא נתנו
   const prevY = ys[ys.length - 2];
-  if (!has(o.debt) && debtUnk(last, prevY)) noteEst(o, 'debtUnk', edBsNeeded(last, prevY) ? `החוב לא ידוע: טבלת המאזן בדוח השנתי האחרון (${last.end}) עוד לא נקראה. היא נקראת בעדכון היומי של הנתונים, שעובר על כל החברות בערך פעם בשבוע, ולכן בדרך כלל תוך שבוע מהגשת הדוח. עד אז בדיקת החוב לא חושבה` : edDebtTag(last) ? `החוב לא ידוע: בדוח השנתי האחרון (${last.end}) יש שורת חוב, אבל היא כנראה רק חלק מהחוב (הריבית גבוהה מדי בשבילה), ולכן בדיקת החוב לא חושבה, והתשואה על ההון לא חושבה עם החוב החלקי` : `החוב לא ידוע: בדוח השנתי האחרון (${last.end}) אין שורת חוב שאפשר לקרוא, ולכן בדיקת החוב לא חושבה, והתשואה על ההון לא חושבה עם חוב אפס`);
-  if ((!has(o.debt) || o._debtFromEd) && !debtUnk(last, prevY)) { o.debt = debtOf(last); noteEst(o, 'debt', edDebtTag(last) ? `מהדוח השנתי האחרון (${last.end}) במאגר של רשות ניירות הערך, ולא מהרבעון האחרון` : o.debt === 0 ? `בטבלת המאזן בדוח השנתי (${last.end}) אין שורת חוב` : `מטבלת המאזן בדוח השנתי (${last.end})${CIE_DEBT[ed.t] ? `. ${CIE_DEBT[ed.t]}` : ''}`); }
+  // דוח שנתי בן יותר מ־470 יום (שנה ועוד ארבעה חודשים להגשה) ישן מדי בשביל חוב ומזומן של היום: אז הם לא ידועים
+  const edOld = has(Date.parse(last.end)) && (Date.now() - Date.parse(last.end)) / 864e5 > 470;
+  if (edOld && (!has(o.debt) || o._debtFromEd)) { if (o._debtFromEd) delete o.debt; noteEst(o, 'debtUnk', `החוב והמזומן לא ידועים: הספק לא החזיר מאזן, והדוח השנתי האחרון במאגר של רשות ניירות הערך (${last.end}) ישן מדי`); }
+  else if (!has(o.debt) && debtUnk(last, prevY)) noteEst(o, 'debtUnk', edBsNeeded(last, prevY) ? `החוב לא ידוע: טבלת המאזן בדוח השנתי האחרון (${last.end}) עוד לא נקראה. היא נקראת בעדכון היומי של הנתונים, שעובר על כל החברות בערך פעם בשבוע, ולכן בדרך כלל תוך שבוע מהגשת הדוח. עד אז בדיקת החוב לא חושבה` : edDebtTag(last) ? `החוב לא ידוע: בדוח השנתי האחרון (${last.end}) יש שורת חוב, אבל היא כנראה רק חלק מהחוב (הריבית גבוהה מדי בשבילה), ולכן בדיקת החוב לא חושבה, והתשואה על ההון לא חושבה עם החוב החלקי` : `החוב לא ידוע: בדוח השנתי האחרון (${last.end}) אין שורת חוב שאפשר לקרוא, ולכן בדיקת החוב לא חושבה, והתשואה על ההון לא חושבה עם חוב אפס`);
+  if (!edOld && (!has(o.debt) || o._debtFromEd) && !debtUnk(last, prevY)) { o.debt = debtOf(last); noteEst(o, 'debt', edDebtTag(last) ? `מהדוח השנתי האחרון (${last.end}) במאגר של רשות ניירות הערך, ולא מהרבעון האחרון` : o.debt === 0 ? `בטבלת המאזן בדוח השנתי (${last.end}) אין שורת חוב` : `מטבלת המאזן בדוח השנתי (${last.end})${CIE_DEBT[ed.t] ? `. ${CIE_DEBT[ed.t]}` : ''}`); }
   // הספק משמיט לפעמים חלק מהחוב (למשל חוב שנפרע השנה). כשהדוח השנתי במאגר הוא מאותו תאריך כמו המאזן של הספק, ושם החוב גדול ביותר מ־10%, לוקחים את החוב מהדוח
   else if (has(o.debt) && o._fyEndDate && Math.abs(Date.parse(o._fyEndDate) - Date.parse(last.end)) <= 10 * 864e5 && edDebtTag(last) && !debtUnk(last, prevY) && debtOf(last) > o.debt * 1.1 && debtPick(last, edDebtRaw(last)).sup) {
     const was = o.debt; o.debt = debtOf(last); noteEst(o, 'debt', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק החוב לאותו תאריך נמוך יותר (${Math.round(was).toLocaleString('en-US')} מיליון), כנראה בלי חלק ממנו`);
   }
-  if (!has(o.cash) && (has(last.cash) || has(last.sti))) { o.cash = cashOf(last); noteEst(o, 'cash', `מהדוח השנתי האחרון (${last.end}) במאגר של רשות ניירות הערך, ולא מהרבעון האחרון`); }
+  if (!edOld && !has(o.cash) && (has(last.cash) || has(last.sti))) { o.cash = cashOf(last); noteEst(o, 'cash', `מהדוח השנתי האחרון (${last.end}) במאגר של רשות ניירות הערך, ולא מהרבעון האחרון`); }
   // מכפיל בעבר: שווי הציבור (בלי בעלי עניין) חלקי הרווח בשנה של אותו תאריך. הערכה, כי אין במאגר מחירים
   if (!(o._peH && o._peH.filter(p => pos(p.pe)).length >= 3) && Array.isArray(ed.float)) {
     const ins = has(o.insiderPct) ? clamp(o.insiderPct / 100, 0, 0.6) : 0;

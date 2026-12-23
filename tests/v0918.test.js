@@ -4,7 +4,9 @@ const html = fs.readFileSync(process.argv[2] || process.env.SA_HTML, 'utf8');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const w = new JSDOM(html, { runScripts: 'dangerously', url: 'https://x.test/', beforeParse(w) { w.scrollTo = () => {}; w.fetch = async () => ({ ok: false, json: async () => ({}) }); } }).window;
 const B = { form: '10-K', rev: 20000, ni: 1500, opInc: 2500, cash: 300, assets: 30000, eq: 12000 };
-const mg = (ys, o = {}) => { w.mergeEdgar(o, { t: 'ZZ', years: ys.map((y, i) => Object.assign({ end: `${2024 + i}-12-31`, filed: `${2025 + i}-02-20` }, B, y)) }); return o; };
+const mg = (ys, o = {}) => { w.mergeEdgar(o, { t: 'ZZ', years: ys.map((y, i) => Object.assign({ end: `${Y0 + i}-12-31`, filed: `${Y0 + 1 + i}-02-20` }, B, y)) }); return o; };
+// השנים יחסית להיום: מ־0.9.21 דוח שנתי בן יותר מ־470 יום לא נותן חוב של היום
+const Y0 = new Date().getFullYear() - 1;
 const near = (a, b) => typeof a === 'number' && Math.abs(a - b) <= 0.01 * b;
 // 1. שנה חדשה עם חוב מתויג, בלי קריאת מאזן, אחרי שנה שנקראה: החוב לא ידוע עד הקריאה
 let o = mg([{ ltd: 9685, ltdCur: 550, debtMat: 9685, bsDebt: 6306, bsOk: true, bsCur: true, bsCurAmt: 550 }, { ltd: 9685, ltdCur: 550, debtMat: 9685 }]);

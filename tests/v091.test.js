@@ -24,10 +24,11 @@ setTimeout(() => {
   const spl = E(`splitAdjust([{ end: '2022-12-31', ni: 700, eps: 7, sh: 100e6, shF: 100e6, shR: 200e6, epsF: 7, epsR: 3.5 }, { end: '2023-12-31', ni: 800, eps: 4, sh: 200e6, shF: 200e6, epsF: 4 }]).map(y => y.epsA)`);
   ok(spl[0] === 3.5 && spl[1] === 4, 'a real 2:1 split is still adjusted', spl);
   // ריבית זניחה בחברה בלי חוב לא הופכת את החוב ללא ידוע, וריבית גבוהה מול חוב חלקי כן
+  // (השנים מוזזות קדימה מ־0.9.21: דוח שנתי בן יותר מ־470 יום לא נותן חוב של היום. המקרה עצמו לא השתנה)
   const panw = E(`(() => { const o = {}; mergeEdgar(o, { years: [
-    { end: '2023-07-31', rev: 6893, opInc: 387.3, ni: 439.7, eq: 1748, ltd: 1991.5, ltdCur: 1991.5, cash: 1135.3, sti: 1254.7, intExp: 27.2 },
-    { end: '2024-07-31', rev: 8028, opInc: 684, ni: 2578, eq: 5169, ltdCur: 963.9, cash: 1535, sti: 1043.6, intExp: 8.3 },
-    { end: '2025-07-31', rev: 9222, opInc: 1243, ni: 1134, eq: 7824, ltdNc: 0, ltdCur: 0, cash: 2269, sti: 635, intExp: 3 }] }); return [o.debt, (o._roicH || []).length, median(o._roicH || [])]; })()`);
+    { end: '2024-07-31', rev: 6893, opInc: 387.3, ni: 439.7, eq: 1748, ltd: 1991.5, ltdCur: 1991.5, cash: 1135.3, sti: 1254.7, intExp: 27.2 },
+    { end: '2025-07-31', rev: 8028, opInc: 684, ni: 2578, eq: 5169, ltdCur: 963.9, cash: 1535, sti: 1043.6, intExp: 8.3 },
+    { end: '2026-07-31', rev: 9222, opInc: 1243, ni: 1134, eq: 7824, ltdNc: 0, ltdCur: 0, cash: 2269, sti: 635, intExp: 3 }] }); return [o.debt, (o._roicH || []).length, median(o._roicH || [])]; })()`);
   ok(panw[0] === 0 && panw[1] === 3 && panw[2] > 0.15, 'tiny interest with no debt keeps debt known (zero)', panw);
   const part = E(`(() => { const o = {}; mergeEdgar(o, { years: [
     { end: '2024-12-31', rev: 5000, opInc: 1500, ni: 800, eq: 30000, ltdNc: 500, cash: 100, intExp: 900 },
