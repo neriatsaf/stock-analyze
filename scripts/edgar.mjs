@@ -24,7 +24,7 @@ async function get(url) {
 }
 // מושגים בדוחות, לפי סדר עדיפות
 const C = {
-  rev: ['Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax', 'RevenuesNetOfInterestExpense', 'OperatingLeaseLeaseIncome'],
+  rev: ['Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax', 'RevenuesNetOfInterestExpense', 'RegulatedAndUnregulatedOperatingRevenue', 'OperatingLeaseLeaseIncome'],
   // בבנקים ההכנסות הן הכנסות ריבית נטו ועוד הכנסות שאינן מריבית. האתר מחבר אותן כשמושג ההכנסות חסר או קטן מהן בהרבה
   nii: ['InterestIncomeExpenseNet'], nonii: ['NoninterestIncome'],
   ni: ['NetIncomeLoss', 'ProfitLoss', 'NetIncomeLossAvailableToCommonStockholdersBasic'],

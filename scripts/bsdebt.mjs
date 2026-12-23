@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 const DIR = 'data/inspect/bs', OUT = 'data/edgar-bs.json';
 const DEBT = /\b(debt|borrowings?|notes?(?! receivable)|bonds?|debentures?|loans?|credit (facility|facilities|agreement)|line of credit|revolv\w*|commercial paper|term loan|securiti[sz]ation|mortgages?|convertible|senior (unsecured|secured)|obligations? under)\b/i;
-const NOT = /\bCLO\b|fund borrowings|letters? of credit|lease|interest (payable|accrued)|accrued interest|receivable|deferred|tax|derivative|warrant|deposits?|customer|policyholder|of consolidated (funds|vies?|entities|variable)|consolidated (funds|vies?)|non-?recourse|due to (affiliat|related)|payable to|dividend|guarantee|asset retirement|pension|benefit|contingent|earn-?out|unearned|obligations? (to|for) (return|purchase)|repurchase agreements|securities sold|financial instruments|collateral/i;
+const NOT = /\bCLO\b|fund borrowings|letters? of credit|interest (payable|accrued)|accrued interest|receivable|deferred|tax|derivative|warrant|deposits?|customer|policyholder|of consolidated (funds|vies?|entities|variable)|consolidated (funds|vies?)|non-?recourse|due to (affiliat|related)|payable to|dividend|guarantee|asset retirement|pension|benefit|contingent|earn-?out|unearned|obligations? (to|for) (return|purchase)|repurchase agreements|securities sold|financial instruments|collateral/i;
 const pd = s => { const t = Date.parse(String(s).replace(/\./g, '')); return isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
 function classify(f) {
   // שורה היא התחייבות לפי הכותרת שמעליה (״התחייבויות״, ״התחייבויות שוטפות״), כי סדר השורות בקובץ לא תמיד נשמר
@@ -13,13 +13,15 @@ function classify(f) {
   const seen = new Set(), liab = [];
   for (const r of f.rows || []) {
     const key = r.label + '|' + JSON.stringify(r.vals); if (seen.has(key)) continue; seen.add(key);
-    if (/liabilit/i.test(r.sec || '') && !EQ.test(r.label) && !/^total liabilities\b/i.test(r.label)) liab.push(r);
+    if (/liabilit|\bdebt\b|borrowings|long-term obligations/i.test(r.sec || '') && !EQ.test(r.label) && !/^total liabilities\b/i.test(r.label)) liab.push(r);
   }
   if (liab.length < 2) return null;
   const clean = l => l.replace(/\((see )?notes? [\d, and]+\)/ig, '');
-  const debt = liab.filter(r => DEBT.test(clean(r.label)) && !NOT.test(r.label) && !/^total (current|non-?current|long-term)? ?liabilit/i.test(r.label));
-  const tot = debt.filter(r => /^total\b/i.test(r.label));
-  const use = tot.length ? tot : debt.filter(r => !/^total\b/i.test(r.label));
+  const leaseOnly = l => /lease/i.test(l) && !/\b(debt|borrowings?|notes|bonds|loans?)\b/i.test(l);
+  const debt = liab.filter(r => DEBT.test(clean(r.label)) && !NOT.test(r.label) && !leaseOnly(r.label) && !/^total (current|non-?current|long-term)? ?liabilit/i.test(r.label));
+  // ״סך החוב״ מחליף רק את השורות שבאותו חלק של המאזן (למשל סך החוב לטווח ארוך), לא את החוב השוטף
+  const secs = [...new Set(debt.map(r => r.sec))], use = [];
+  for (const sc of secs) { const ds = debt.filter(r => r.sec === sc), tt = ds.filter(r => /^total\b/i.test(r.label)); use.push(...(tt.length ? tt.slice(0, 1) : ds)); }
   const n = (f.dates || []).length || 1, out = [];
   for (let i = 0; i < n; i++) {
     const d = pd(f.dates[i]); if (!d) continue;
