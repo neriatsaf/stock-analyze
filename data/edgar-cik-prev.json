@@ -1,5 +1,1 @@
-{
-  "note": "Tickers whose current SEC registrant is a new holding company with no annual report yet. Until it files one, the data comes from the predecessor registrant (the company that filed the annual reports until now). Checked against the entity name in the fetched filings.",
-  "XOM": { "cik": "0000034088", "name": "Exxon Mobil Corporation" },
-  "SYY": { "cik": "0000096021", "name": "Sysco Corporation" }
-}
+{"note": "Tickers whose current SEC registrant is a new holding company with no annual report yet. Until it files one, the data comes from the predecessor registrant (the company that filed the annual reports until now). Checked against the entity name in the fetched filings.", "XOM": {"cik": "0000034088", "name": "Exxon Mobil Corporation"}, "SYY": {"cik": "0000096021", "name": "Sysco Corporation"}, "BLK": {"cik": "0001364742", "name": "BlackRock Finance, Inc. (the former BlackRock, Inc.)"}, "BG": {"cik": "0001144519", "name": "Bunge Limited (the former Bunge)"}}

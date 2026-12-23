@@ -256,7 +256,7 @@ async function main() {
           if (now !== was) { c.late10K = { rep: add.rep, filed: add.filed }; console.log('added a 10-K missing from companyfacts', t, add.rep); } else console.log('10-K missing from companyfacts has no full year', t, add.rep); } }
       // חברת אחזקות חדשה (אקסון מובייל, סיסקו): הדוחות הישנים נמצאים אצל החברה הקודמת. ממזגים: שנים שיש רק אצל הקודמת נשארות,
       // ובשנה שיש בשתיהן החדשה קובעת, ומהקודמת ממלאים רק נתונים שחסרים בחדשה. עד שהחדשה מגישה דוח שנתי, הכול מהקודמת
-      if (PREV[t] && PREV[t].cik) { const j2 = await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${PREV[t].cik}.json`); if (j2) { const c2 = compact(t, PREV[t].cik, j2); if (c2.years.length) { if (!c || !c.years.length) { j = j2; cik = PREV[t].cik; c = c2; c.prevCik = true; } else c = mergePrev(c, c2); } } }
+      if (PREV[t] && PREV[t].cik) { const j2 = await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${PREV[t].cik}.json`); if (j2) { const c2 = compact(t, PREV[t].cik, j2); if (c2.years.length) { if (!c || !c.years.length) { j = j2; cik = PREV[t].cik; c = c2; c.prevCik = true; } else { console.log('merged with predecessor', t, PREV[t].cik, j2.entityName || '', c2.years[0].end + '..' + c2.years[c2.years.length - 1].end); c = mergePrev(c, c2); } } } }
       if (!c || !c.years.length) { miss.push(t); continue; }
       // קוד הענף של הרשות (SIC), כדי לזהות בנקים, חברות ביטוח וקרנות נדל״ן כמו באתר
       const sub = sub0 && cik === x.cik ? sub0 : await get(`https://data.sec.gov/submissions/CIK${cik}.json`).catch(() => null);
