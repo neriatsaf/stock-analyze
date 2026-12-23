@@ -53,6 +53,8 @@ function floatAt(c, D, cut) {
 // תאריך בעשרת הימים הראשונים של חודש מותאם למחיר של סוף החודש הקודם
 const monthOf = d => Number(d.slice(8, 10)) <= 10 ? new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7) : d.slice(0, 7);
 // חוב: הסעיף הכולל, אבל לא פחות מסכום החלקים (לפעמים הסעיף הכולל הוא רק חלק), ובלי לספור חוב קצר פעמיים
+// חוב מתויג נמוך בהרבה מטבלת הפירעון: לא בבנק, והטבלה לא גדולה מכל ההתחייבויות (נכסים פחות הון)
+const matPart = (y, d) => !pos(y.nii) && pos(y.debtMat) && !(pos(y.assets) && has(y.eq) && y.debtMat > (y.assets - y.eq) * 1.02) && y.debtMat - d > 30 && d < 0.85 * y.debtMat;
 function debtOf(y) {
   // בלי סעיף חוב מתויג: החוב מטבלת המאזן בדוח (bsDebt), כמו באתר
   if (!debtTag(y) && has(y.bsDebt)) return y.bsDebt;
@@ -67,7 +69,8 @@ function debtOf(y) {
   if (pos(y.debtTot)) d = Math.max(d, y.debtTot); if (pos(y.bsDebt) && !pos(y.nii) && y.bsDebt > d * 1.5 && ((pos(y.intExp) && y.intExp > 0.15 * d && y.intExp <= 0.15 * y.bsDebt) || (pos(y.debtEvI) && y.debtEvI > 2 * d && y.bsDebt >= 0.5 * y.debtEvI))) d = y.bsDebt;
   // חוב מתויג נמוך בהרבה מטבלת הפירעון בביאורים (קרן בלבד): כנראה רק חלק מהחוב (למשל רק החוב המובטח). פער קטן לא נחשב, כי בטבלה יש לפעמים חכירות או ניכיון
   // אז לוקחים את החוב מטבלת המאזן כשהוא מתאים לטבלת הפירעון, ואחרת החוב לא ידוע (בכלל של החוב הלא ידוע)
-  if (pos(y.bsDebt) && !pos(y.nii) && pos(y.debtMat) && y.debtMat - d > 30 && d < 0.85 * y.debtMat && y.bsDebt >= 0.85 * y.debtMat) d = y.bsDebt;
+  // טבלה גדולה מכל ההתחייבויות היא טעות בנתונים, ולא נכנסת להשוואה
+  if (pos(y.bsDebt) && matPart(y, d) && y.bsDebt >= 0.85 * y.debtMat) d = y.bsDebt;
   // לא יותר מכל ההתחייבויות (נכסים פחות הון): סכום גדול מהן אומר שחלק נספר פעמיים. כמו באתר
   if (pos(y.assets) && has(y.eq) && y.assets - y.eq > 0) { const liab = (y.assets - y.eq) * 1.02; if (d > liab) {
     const big = Math.max(has(y.ltd) ? y.ltd : 0, y.ltdNc || 0, pos(y.debtTot) ? y.debtTot : 0);
@@ -84,7 +87,7 @@ const debtBase = (y, prev) => { const d = debtOf(y); return prev && debtTag(prev
 // סימן לחוב בלי סעיף חוב במאזן (גיוס או פירעון בתזרים, סכום נקוב בביאורים), או סכום נקוב גדול פי 2 מהחוב שנמצא. כמו באתר
 const debtEv = y => (!debtTag(y) && (pos(y.debtEvF) || pos(y.debtEvI))) || (debtTag(y) && pos(y.debtEvI) && y.debtEvI > 2 * debtOf(y) && y.debtEvI - debtOf(y) > 50);
 // בלי סעיף חוב מתויג, החוב ידוע רק מטבלת המאזן (bsDebt). אחרת הוא לא ידוע, ולא אפס, כמו באתר
-const debtUnknown = (y, prev) => !debtTag(y) ? !(has(y.bsDebt) || (pos(y.ltdCur) && has(y.intExp) && y.intExp <= 0.15 * y.ltdCur)) : (debtEv(y) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && y.intExp > 0.15 * debtBase(y, prev)) || (!pos(y.nii) && pos(y.debtMat) && y.debtMat - debtOf(y) > 30 && debtOf(y) < 0.85 * y.debtMat));
+const debtUnknown = (y, prev) => !debtTag(y) ? !(has(y.bsDebt) || (pos(y.ltdCur) && has(y.intExp) && y.intExp <= 0.15 * y.ltdCur)) : (debtEv(y) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && y.intExp > 0.15 * debtBase(y, prev)) || (matPart(y, debtOf(y)) && !has(y.bsDebt)));
 // גורמי הסיכון: השוואה רק כשהדוח של השנה הקודמת נקרא. אחרי דוח שלא נקרא, ההשוואה היא מול דוח ישן יותר, ולכן לא נספרת
 function riskSimAt(fm, Y) { const a = fm && fm[Y]; if (!a || !has(a.riskSim)) return null; const ys = Object.keys(fm).map(Number).filter(y => y < Y).sort((p, q) => q - p), b = ys.length ? fm[ys[0]] : null; return b && b.riskLen > 2000 && ys[0] === Y - 1 ? a.riskSim : null; }
 // המצב בסוף שנה Y. fm: מדידות מהדוחות לפי שנה (data/filings). tested: הבדיקות שרצו בפועל על השורה, כדי שבדיקה שלא רצה לא תיספר כעוברת

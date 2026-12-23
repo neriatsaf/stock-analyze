@@ -33,5 +33,16 @@ const a = splitAdjust(r.years);
 const y13 = a.find(x => x.end === '2013-12-31'), y14 = a.find(x => x.end === '2014-12-31');
 ok(y13 && Math.abs(y13.shA - 44.8) < 0.5 && Math.abs(y13.epsA - 0.535) < 0.01, 'split counted once in 2013: ' + JSON.stringify(y13 && { shA: y13.shA, epsA: y13.epsA }));
 ok(y14 && Math.abs(y14.shA - 46.2) < 0.5, 'split counted in 2014: ' + (y14 && y14.shA));
+// 6. טבלת הפירעון נשמרת כסכום אחד, ומושג חוב חלקי (חוב מובטח) נשמר גם לבד (0.9.16)
+r = compact('T6', 1, co([2025, 2026], { SecuredDebt: [F('2025-12-31', 5503e6, '2026-02-15')], LongTermDebtCurrent: [F('2025-12-31', 15102e6, '2026-02-15')],
+  LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths: [F('2025-12-31', 15102e6, '2026-02-15')], LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo: [F('2025-12-31', 9000e6, '2026-02-15')],
+  LongTermDebtMaturitiesRepaymentsOfPrincipalInYearThree: [F('2025-12-31', 7000e6, '2026-02-15')], LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFour: [F('2025-12-31', 5000e6, '2026-02-15')],
+  LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFive: [F('2025-12-31', 3257e6, '2026-02-15')] }));
+y = r.years.find(x => x.end === '2025-12-31');
+ok(y && y.debtMat === 39359 && y.ltdPart === 5503 && y.ltdNc === 5503 && !('m1' in y), 'repayment table total and part-only debt kept: ' + JSON.stringify(y));
+// 7. פחות משלוש שנים בטבלה: אין סכום
+r = compact('T7', 1, co([2025, 2026], { LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths: [F('2025-12-31', 100e6, '2026-02-15')] }));
+y = r.years.find(x => x.end === '2025-12-31');
+ok(y && !('debtMat' in y), 'no total from a single year: ' + JSON.stringify(y));
 console.log(`edgar tests: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

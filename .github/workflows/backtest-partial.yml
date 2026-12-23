@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       cache: { description: 'מזהה הריצה שהמחירים שלה ישמשו', required: true }
-      erp: { description: 'פרמיות לבדיקה, מופרדות בפסיק', required: false, default: '10,5,15' }
+      erp: { description: 'פרמיות לבדיקה, מופרדות בפסיק', required: false, default: '5,4,8' }
 permissions:
   contents: write
 jobs:
