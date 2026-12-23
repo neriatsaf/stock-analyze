@@ -101,7 +101,7 @@ function page({ now = '2026-12-17T10:00:00Z', mode, fmp, numbers, answers, width
     const fl = calc.find(t => /^שווי הוגן היום/.test(t));
     return { errs, msg: $('goMsg').textContent, verdict: (d.querySelector('#report .verdict') || {}).textContent, report, fx: (d.querySelector('#report .fx-note') || {}).textContent || '',
       shares: fv('shares'), niTTM: fv('niTTM'), ni1: fv('ni1'), eps1: $('f-eps1').value, rev2: fv('rev2'), cash: fv('cash'), price: fv('price'),
-      cols: [...d.querySelectorAll('#report .cols rect title')].map(x => x.textContent), fair: fl ? parseFloat(fl.replace(/,/g, '').match(/\$([\d.]+)/)[1]) : null, srcs: [...d.querySelectorAll('#srcList li')].map(x => x.textContent) };
+      cols: [...d.querySelectorAll('#report .cols title')].map(x => x.textContent), fair: fl ? parseFloat(fl.replace(/,/g, '').match(/\$([\d.]+)/)[1]) : null, srcs: [...d.querySelectorAll('#srcList li')].map(x => x.textContent) };
   };
   return { w, d, go };
 }

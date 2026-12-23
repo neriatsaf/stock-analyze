@@ -10,7 +10,7 @@
 --bg:light-dark(#f5f5f7,#000);--card:light-dark(#fff,#1c1c1e);--card2:light-dark(#f5f5f7,#2c2c2e);--zone:var(--card2);
 --ink:light-dark(#1d1d1f,#f5f5f7);--mute:light-dark(#6e6e73,#98989d);--line:light-dark(#e5e5ea,#38383a);
 --blue:light-dark(#0071e3,#0a84ff);--blue2:var(--blue);--pass:light-dark(#1e8e3e,#30d158);--border:light-dark(#b25000,#ff9f0a);--fail:light-dark(#d70015,#ff453a);--fix:light-dark(#8944ab,#bf5af2);
---rev:light-dark(#c7d6ee,#3a4a66);--shadow:0 1px 2px light-dark(#0000000d,#0000),0 10px 30px light-dark(#0000000f,#0000);--r:20px}
+--rev:light-dark(#c7d6ee,#3a4a66);--c-rev:var(--blue);--c-ni:light-dark(#008f72,#00b894);--shadow:0 1px 2px light-dark(#0000000d,#0000),0 10px 30px light-dark(#0000000f,#0000);--r:20px}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Noto Sans Hebrew",Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
@@ -136,22 +136,37 @@ button.sign{flex:none;min-width:44px;padding:0;font-size:20px;line-height:1;bord
 .kpi b{display:block;font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.02em;margin:4px 0 2px}
 .kpi span{font-size:13px;color:var(--mute);display:block}
 .kpi span.num{display:inline;font-size:inherit;color:inherit}
-.ring{display:flex;gap:12px;align-items:center}
+.ring{display:flex;gap:12px;align-items:center;height:100%}
 .ring svg{flex:none}
 .cons{font-size:14px;color:var(--mute);margin-top:12px}
 .charts{display:grid;gap:14px;margin-top:22px}
 .chart{background:var(--card2);border-radius:16px;padding:16px}
 .chart h3{font-size:16px;font-weight:600;margin-bottom:12px}
 .chart .cap{font-size:13px;color:var(--mute);margin-top:10px}
-.hb{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:8px 10px;align-items:center;font-size:14px;margin:8px 0}
+.hb{display:grid;grid-template-columns:11em minmax(0,1fr) auto;gap:8px 10px;align-items:center;font-size:14px;margin:8px 0}
 .hb .tr{height:12px;background:color-mix(in srgb,var(--mute) 16%,transparent);border-radius:999px;overflow:hidden}
 .hb .tr i{display:block;height:100%;border-radius:999px;background:var(--blue);transition:width .5s ease}
 .hb .v{font-weight:600;min-width:4.5em;text-align:end}
 .hb.alt .tr i{background:var(--mute)}.hb.ok .tr i{background:var(--pass)}.hb.bad .tr i{background:var(--fail)}.hb.mid .tr i{background:var(--border)}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-bottom:8px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px;vertical-align:-1px}
-.cols svg{display:block;width:100%;height:auto;direction:ltr}
-.cols text{font-size:11px;fill:var(--mute);font-family:inherit}
+.cols-plot{position:relative;direction:ltr;min-height:200px}
+.cols svg{display:block;max-width:100%;overflow:visible}
+/* גרף מניתוח שנשמר בגרסה קודמת: נשאר כפי שצויר אז */
+.cols svg:not([width]){width:100%;height:auto;direction:ltr}.cols svg:not([width]) text{font-size:11px;fill:var(--mute)}
+.cols text{font-family:inherit;font-variant-numeric:tabular-nums}
+.cols .c-y{font-size:12px;fill:var(--mute)}
+.cols .c-v{font-size:12px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--card2);stroke-width:3px;stroke-linejoin:round}
+.cols .c-base{stroke:var(--line);stroke-width:1}
+.cols path.c-rev{fill:var(--c-rev)}.cols path.c-ni{fill:var(--c-ni)}.cols path.c-loss{fill:var(--fail)}
+.cols path.c-f{fill-opacity:.36;stroke-width:1.5;stroke-dasharray:3 2}
+.cols path.c-rev.c-f{stroke:var(--c-rev)}.cols path.c-ni.c-f{stroke:var(--c-ni)}.cols path.c-loss.c-f{stroke:var(--fail)}
+.cols .c-hit{fill:transparent;cursor:default}
+.cols .c-hit.on{fill:color-mix(in srgb,var(--mute) 12%,transparent)}
+.legend i.c-rev{background:var(--c-rev)}.legend i.c-ni{background:var(--c-ni)}.legend i.c-loss{background:var(--fail)}
+.legend i.c-f{background:color-mix(in srgb,var(--c-rev) 32%,transparent);outline:1.5px dashed var(--c-rev);outline-offset:-1.5px}
+.ctip{position:absolute;top:0;direction:rtl;pointer-events:none;background:var(--card);color:var(--ink);border-radius:10px;padding:6px 10px;font-size:13px;line-height:1.45;box-shadow:0 4px 16px light-dark(#0000001f,#0008);white-space:nowrap;display:flex;flex-direction:column;z-index:2}
+.ctip b{font-weight:600}.ctip span{color:var(--mute)}
 .stbar{display:flex;height:14px;border-radius:999px;overflow:hidden;gap:2px;background:transparent}
 .stbar i{display:block;height:100%}
 .ckl{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:2px}
@@ -320,7 +335,8 @@ footer{padding-top:8px}
 .deep{margin-top:18px;padding:16px 18px;border-radius:18px;background:var(--card2,var(--card));border:1px solid var(--line)}
 .deep h3{margin:0 0 6px}.deep h4{margin:14px 0 4px;font-size:15px}.deep p{margin:0;line-height:1.65}.deep .small{margin-top:8px}
 .deep a{color:var(--blue)}
-.analysts{margin-top:18px;padding:16px 18px;border-radius:18px;background:var(--card2,var(--card));border:1px solid var(--line)}
+.analysts{margin-top:18px;padding:16px 18px;border-radius:16px;background:var(--card2,var(--card));border:0}
+.an-rng .num{white-space:nowrap}
 .an-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .an-head h3{font-size:17px;margin:0}
 .an-head .verdict{font-size:15px;padding:5px 12px}
@@ -525,7 +541,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.9.21', currency: '$' },
+  meta: { version: '0.9.22', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -2265,26 +2281,70 @@ function trendData(d) {
   while (rows.length > 6 && rows.length > 2 && !rows[0].f && !rows[1].f) rows.shift();
   return rows;
 }
-function colsSVG(rows) {
-  const W = 340, H = 190, top = 18, bot = 26, n = rows.length;
+// גרף הכנסות ורווח: נבנה ברוחב האמיתי של המקום (פיקסל לפיקסל), כדי שהטקסט יישאר באותו גודל בטלפון ובמחשב
+const barPath = (x, y, w, h, up) => { const r = Math.min(4, w / 2, h); if (h <= 0) return ''; return up
+  ? `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`
+  : `M${x},${y}V${y + h - r}Q${x},${y + h} ${x + r},${y + h}H${x + w - r}Q${x + w},${y + h} ${x + w},${y + h - r}V${y}Z`; };
+function colsSVG(rows, W = 340) {
   const vals = rows.flatMap(r => [r.rev, r.ni]).filter(has);
+  // כשיש הפסד, מקום מתחת לעמודות לתווית של ההפסד, כדי שלא תעלה על השנים
+  const n = rows.length, neg = vals.some(v => v < 0), H = neg ? 214 : 200, top = 22, bot = neg ? 44 : 28;
   if (!n || !vals.length) return '';
   const mx = Math.max(0, ...vals), mn = Math.min(0, ...vals), span = (mx - mn) || 1;
   const y0 = top + (mx / span) * (H - top - bot), sc = (H - top - bot) / span;
-  const gw = W / n, bw = Math.min(22, gw / 3);
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="הכנסות ורווח לפי שנים"><line x1="0" x2="${W}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" style="stroke:var(--line)"/>`;
+  const gw = W / n, bw = Math.max(6, Math.min(26, gw / 3.2)), gap = 2;
+  // תוויות מספר רק בשנה האחרונה שדווחה ובשנה האחרונה בגרף. בשאר השנים המספרים במעבר עם העכבר או בנגיעה
+  const lastAct = rows.reduce((k, r, i) => r.f ? k : i, -1);
+  const lab = new Set(n <= 3 ? rows.map((_, i) => i) : [lastAct, n - 1].filter(i => i >= 0));
+  const fmtY = r => r.y + (r.f ? '*' : '');
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc('הכנסות ורווח לפי שנים: ' + rows.map(r => `${fmtY(r)} הכנסות ${big(r.rev)}, רווח ${big(r.ni)}`).join('; '))}">`;
+  s += `<line x1="0" x2="${W}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" class="c-base"/>`;
   rows.forEach((r, i) => {
     const cx = gw * i + gw / 2;
-    [['rev', -bw / 2 - 2, 'var(--blue)'], ['ni', bw / 2 + 2, 'var(--pass)']].forEach(([k, dx, col]) => {
+    [['rev', -bw / 2 - gap / 2, 'c-rev'], ['ni', bw / 2 + gap / 2, 'c-ni']].forEach(([k, dx, cls]) => {
       const v = r[k]; if (!has(v)) return;
       const h = Math.max(1, Math.abs(v) * sc), x = cx + dx - bw / 2, y = v >= 0 ? y0 - h : y0;
-      const fill = k === 'ni' && v < 0 ? 'var(--fail)' : col;
-      s += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" style="fill:${fill};opacity:${r.f ? .45 : 1}"><title>${esc(r.y)} ${k === 'rev' ? 'הכנסות' : 'רווח'}: ${esc(big(v))}</title></rect>`;
-      if (n <= 6) s += `<text x="${(cx + dx).toFixed(1)}" y="${(v >= 0 ? y - 4 : y + h + 11).toFixed(1)}" text-anchor="middle">${esc(big(v))}</text>`;
+      const c = (k === 'ni' && v < 0 ? 'c-loss' : cls) + (r.f ? ' c-f' : '');
+      s += `<path d="${barPath(x, y, bw, h, v >= 0)}" class="${c}"><title>${esc(r.y)} ${k === 'rev' ? 'הכנסות' : 'רווח'}: ${esc(big(v))}</title></path>`;
+      if (lab.has(i)) {
+        // כשהעמודה השכנה גבוהה יותר, התווית זזה הצידה ולא נכנסת לתוכה
+        const o = r[k === 'rev' ? 'ni' : 'rev'], oh = has(o) && Math.sign(o) === Math.sign(v) ? Math.abs(o) * sc : 0;
+        const side = oh > h + 2, ax = side ? (k === 'ni' ? x : x + bw) : cx + dx, an = side ? (k === 'ni' ? 'start' : 'end') : 'middle';
+        s += `<text x="${ax.toFixed(1)}" y="${(v >= 0 ? y - 5 : y + h + 13).toFixed(1)}" text-anchor="${an}" class="c-v">${esc(big(v))}</text>`;
+      }
     });
-    s += `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(r.y)}${r.f ? '*' : ''}</text>`;
+    s += `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" class="c-y">${esc(fmtY(r))}</text>`;
+    s += `<rect x="${(gw * i).toFixed(1)}" y="0" width="${gw.toFixed(1)}" height="${H}" class="c-hit" data-t="${esc(`${r.y}${r.f ? ' (תחזית)' : ''}|הכנסות ${big(r.rev)}|${has(r.ni) && r.ni < 0 ? 'הפסד' : 'רווח'} ${big(has(r.ni) ? Math.abs(r.ni) : null)}`)}"/>`;
   });
   return s + '</svg>';
+}
+// מצייר מחדש כל גרף לפי הרוחב שלו, ומציג את המספרים של השנה שמתחת לאצבע או לעכבר
+function fitCols(root) {
+  for (const el of (root || document).querySelectorAll('.cols-plot[data-cr]')) {
+    const w = Math.round(el.clientWidth); if (!w || +el.dataset.w === w) continue;
+    let rows; try { rows = JSON.parse(el.dataset.cr); } catch (e) { continue; }
+    el.dataset.w = w; el.querySelector('svg')?.remove(); el.insertAdjacentHTML('afterbegin', colsSVG(rows, w));
+  }
+}
+if (typeof window !== 'undefined' && !window.__colsFit) {
+  window.__colsFit = true;
+  let raf = 0; const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; fitCols(); }); };
+  window.addEventListener('resize', later);
+  try { new MutationObserver(m => { if (m.some(x => x.addedNodes.length)) later(); }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+  const tip = (e, on) => {
+    const hit = e.target.closest && e.target.closest('.c-hit'); const box = hit && hit.closest('.cols-plot');
+    for (const t of document.querySelectorAll('.cols-plot .ctip')) if (!box || t.parentNode !== box) t.remove();
+    for (const h of document.querySelectorAll('.c-hit.on')) if (h !== hit) h.classList.remove('on');
+    if (!hit || !on) return;
+    hit.classList.add('on');
+    let t = box.querySelector('.ctip'); if (!t) { t = document.createElement('div'); t.className = 'ctip'; box.appendChild(t); }
+    const [h0, ...ln] = hit.dataset.t.split('|'); t.innerHTML = `<b>${esc(h0)}</b>${ln.map(x => `<span>${esc(x)}</span>`).join('')}`;
+    const bx = box.getBoundingClientRect(), hx = hit.getBoundingClientRect();
+    const mid = hx.left + hx.width / 2 - bx.left; t.style.left = Math.max(0, Math.min(bx.width - t.offsetWidth, mid - t.offsetWidth / 2)) + 'px';
+  };
+  document.addEventListener('pointerover', e => tip(e, true));
+  document.addEventListener('pointerdown', e => tip(e, true));
+  document.addEventListener('pointerleave', e => tip(e, false), true);
 }
 function chartsHTML(res) {
   const d = res.d, v = res.val;
@@ -2298,7 +2358,7 @@ function chartsHTML(res) {
   if (!groC && !svg) return '';
   return `<div class="charts">
     ${groC ? `<div class="chart"><h3>צמיחה בשנה, 5 שנים</h3>${groC}</div>` : ''}
-    ${svg ? `<div class="chart cols"><h3>הכנסות ורווח</h3><div class="legend"><span><i style="background:var(--blue)"></i>הכנסות</span><span><i style="background:var(--pass)"></i>רווח</span><span><i style="background:var(--fail)"></i>הפסד</span><span>* תחזית</span></div>${svg}</div>` : ''}
+    ${svg ? `<div class="chart cols"><h3>הכנסות ורווח</h3><div class="legend"><span><i class="c-rev"></i>הכנסות</span><span><i class="c-ni"></i>רווח</span>${tr.some(r => has(r.ni) && r.ni < 0) ? '<span><i class="c-loss"></i>הפסד</span>' : ''}${tr.some(r => r.f) ? '<span><i class="c-rev c-f"></i>* תחזית</span>' : ''}</div><div class="cols-plot" data-cr="${esc(JSON.stringify(tr))}">${svg}</div></div>` : ''}
   </div>`;
 }
 // הבדיקות: פס מצב ורשימה קצרה, הנכשלות קודם. הסף וההסבר בלחיצה. שאלות בלי נתונים בשורה מקופלת אחת
@@ -2362,7 +2422,7 @@ function analystHTML(d) {
   const tot = a.counts.reduce((t, v) => t + v, 0);
   const bar = tot ? `<div class="an-bar" role="img" aria-label="${esc(segs.map(([k], i) => `${AN_HE[k]} ${a.counts[i]}`).join(', '))}">${segs.map(([k, c], i) => a.counts[i] ? `<i style="flex:${a.counts[i]};background:${c}"></i>` : '').join('')}</div>
     <p class="an-sum">${anSplit(a)}</p>` : '';
-  const tgt = a.target ? `<div class="an-t"><div><span>מחיר יעד ממוצע</span><b>${money(a.target)}</b></div>${up != null ? `<div><span>מול המחיר היום</span><b class="${up >= 0 ? 's-pass' : 's-fail'}">${up >= 0 ? '+' : ''}${pct(up)}</b></div>` : ''}${a.low && a.high ? `<div><span>טווח היעדים</span><b>${money(a.low)} עד ${money(a.high)}</b></div>` : ''}</div>` : '';
+  const tgt = a.target ? `<div class="an-t"><div><span>מחיר יעד ממוצע</span><b>${N(money(a.target))}</b></div>${up != null ? `<div><span>מול המחיר היום</span><b class="${up >= 0 ? 's-pass' : 's-fail'}">${N((up >= 0 ? '+' : '') + pct(up))}</b></div>` : ''}${a.low && a.high ? `<div><span>טווח היעדים</span><b class="an-rng">${N(money(a.low))} עד ${N(money(a.high))}</b></div>` : ''}</div>` : '';
   const who = a.srcName || (a.src ? (() => { try { return new URL(a.src).hostname.replace(/^www\./, ''); } catch (e) { return ''; } })() : '');
   return `<section class="analysts">
     <div class="an-head"><h3>המלצות אנליסטים</h3>${a.cons ? `<span class="verdict ${AN_CLS[a.cons]}">${AN_HE[a.cons]}</span>` : ''}</div>
@@ -4039,7 +4099,7 @@ run();
       for (const e of w) {
         const r = latest(e) || {};
         const gap = fin(r.price) && fin(r.fair) && r.fair > 0 ? r.price / r.fair - 1 : null;
-        h += `<tr><td data-l="מניה"><b>${ltr(e.t)}</b> <bdi class="small">${esc(e.name)}</bdi></td><td data-l="מסקנה">${esc(r.verdict || '—')}</td><td data-l="מחיר">${money(r.price)}</td><td data-l="שווי הוגן">${money(r.fair)}</td><td data-l="מחיר מול שווי">${gap == null ? '—' : Math.abs(gap) < 0.005 ? 'שווה לשווי' : gap < 0 ? `נמוך ב־${pctS(-gap)}` : `גבוה ב־${pctS(gap)}`}</td><td data-l="תאריך">${r.at ? dateS(r.at) : '—'}</td><td class="sap-act"><button type="button" class="sm" data-sap="again" data-t="${esc(e.t)}">נתח שוב</button> <button type="button" class="sm" data-sap="hist" data-t="${esc(e.t)}" aria-expanded="${S.open === e.t}">היסטוריה</button> <button type="button" class="sm" data-sap="watch" data-t="${esc(e.t)}">הסרה</button></td></tr>`;
+        h += `<tr><td data-l="מניה"><b>${ltr(e.t)}</b> <bdi class="small">${esc(e.name)}</bdi></td><td data-l="מסקנה"><span class="sap-rv ${vCls(r.verdict)}">${esc(r.verdict || '—')}</span></td><td data-l="מחיר">${money(r.price)}</td><td data-l="שווי הוגן">${money(r.fair)}</td><td data-l="מחיר מול שווי">${gap == null ? '—' : Math.abs(gap) < 0.005 ? 'שווה לשווי' : gap < 0 ? `נמוך ב־${pctS(-gap)}` : `גבוה ב־${pctS(gap)}`}</td><td data-l="תאריך">${r.at ? dateS(r.at) : '—'}</td><td class="sap-act"><button type="button" class="sm" data-sap="again" data-t="${esc(e.t)}">נתח שוב</button> <button type="button" class="sm" data-sap="hist" data-t="${esc(e.t)}" aria-expanded="${S.open === e.t}">היסטוריה</button> <button type="button" class="sm" data-sap="watch" data-t="${esc(e.t)}">הסרה</button></td></tr>`;
         if (S.open === e.t) h += `<tr class="sap-hrow"><td colspan="7">${histHTML(e)}</td></tr>`;
       }
       h += `</tbody></table></div>`;
@@ -4078,13 +4138,15 @@ run();
     const all = Object.values(S.items).filter(e => latest(e)).sort((a, b) => lastAt(b) - lastAt(a));
     if (!all.length) { box.innerHTML = '<p class="small">עוד אין ניתוחים שמורים.</p>'; return; }
     const L = lim(), gone = Object.values(S.items).reduce((a, e) => a + (e.hist || []).filter(r => r.gone).length, 0);
-    box.innerHTML = `<p class="small">כל ניתוח נפתח כפי שהיה ביום שנעשה, בלי חיפוש חדש. נשמרים עד ${L.t} מניות (מניות במעקב לא נמחקות) ועד ${L.hist} ניתוחים לכל מניה, ו־${L.full} הניתוחים האחרונים נשמרים עם כל הפרטים. ניתוח ישן יותר נשאר עם המספרים העיקריים.${gone ? ` ב־${gone === 1 ? 'ניתוח אחד' : `${gone} ניתוחים`} נשארו רק המספרים העיקריים.` : ''}</p>` + all.map(e => `<section class="sap-hs"><h3>${ltr(e.t)} <bdi class="small">${esc(e.name)}</bdi>${e.watch ? ' <span class="small" aria-label="במעקב">★</span>' : ''}${e.dropped ? ` <span class="small">(${e.dropped === 1 ? 'ניתוח ישן אחד נמחק' : `${e.dropped} ניתוחים ישנים נמחקו`} בגלל המגבלה)</span>` : ''}</h3><ul class="sap-runs">${(e.hist || []).slice().reverse().map(r => `<li><button type="button" class="sap-run" data-sap="open" data-t="${esc(e.t)}" data-at="${esc(r.at)}"><span class="sap-rd">${dateS(r.at)}</span><span class="sap-rv">${esc(r.verdict || '—')}</span><span class="small">${fin(r.score) ? `ציון ${ltr(String(Math.round(r.score)))}` : ''}${gapTxt(r) ? ` · ${gapTxt(r)}` : ''}${r.full ? '' : ' · בלי פרטים'}</span></button></li>`).join('')}</ul></section>`).join('');
+    box.innerHTML = `<p class="small">כל ניתוח נפתח כפי שהיה ביום שנעשה, בלי חיפוש חדש. נשמרים עד ${L.t} מניות (מניות במעקב לא נמחקות) ועד ${L.hist} ניתוחים לכל מניה, ו־${L.full} הניתוחים האחרונים נשמרים עם כל הפרטים. ניתוח ישן יותר נשאר עם המספרים העיקריים.${gone ? ` ב־${gone === 1 ? 'ניתוח אחד' : `${gone} ניתוחים`} נשארו רק המספרים העיקריים.` : ''}</p>` + all.map(e => `<section class="sap-hs"><h3>${ltr(e.t)} <bdi class="small">${esc(e.name)}</bdi>${e.watch ? ' <span class="small" aria-label="במעקב">★</span>' : ''}${e.dropped ? ` <span class="small">(${e.dropped === 1 ? 'ניתוח ישן אחד נמחק' : `${e.dropped} ניתוחים ישנים נמחקו`} בגלל המגבלה)</span>` : ''}</h3><ul class="sap-runs">${(e.hist || []).slice().reverse().map(r => `<li><button type="button" class="sap-run" data-sap="open" data-t="${esc(e.t)}" data-at="${esc(r.at)}"><span class="sap-rd">${dateS(r.at)}</span><span class="sap-rv ${vCls(r.verdict)}">${esc(r.verdict || '—')}</span><span class="small">${fin(r.score) ? `ציון ${ltr(String(Math.round(r.score)))}` : ''}${gapTxt(r) ? ` · ${gapTxt(r)}` : ''}${r.full ? '' : ' · בלי פרטים'}</span></button></li>`).join('')}</ul></section>`).join('');
   }
   function openHist() {
     closeDlg($('infoDlg'));
     const d = ensureHist(); drawHist();
     if (d.showModal) { if (!d.open) d.showModal(); } else d.setAttribute('open', '');
   }
+  // צבע המסקנה כמו בתוצאה עצמה
+  const vCls = v => ({ 'עומדת בכללים': 'v-buy', 'לא עומדת בכללים': 'v-out', 'דורשת בדיקה': 'v-deep', 'גבולית': 'v-watch' })[v] || '';
   const timeS = iso => { const d = new Date(iso); return isNaN(d) ? '' : ltr(d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })); };
   // פותח ניתוח שמור במקום התוצאה, מהנתונים שנשמרו, בלי חיפוש ובלי מפתחות גישה
   async function showSaved(t, at) {
@@ -4215,7 +4277,7 @@ run();
   function style() {
     if ($('sapStyle')) return;
     const st = document.createElement('style'); st.id = 'sapStyle';
-    st.textContent = '.sap-bar{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}.sap-diff{margin:12px 0 0}.sap-h{font-size:20px;margin:0 0 8px}.sap-t td{vertical-align:middle}.sap-act{white-space:nowrap}.sap-act .sm{margin-block:2px}.sap-rec{margin:6px 0;padding-inline-start:20px}.sap-rec li{margin:6px 0}.sap-hrow td{background:var(--card2)}#sapPanel{margin-top:16px}@media (max-width:600px){.sap-act{white-space:normal}}.sap-quick{margin-top:12px}.sap-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.sap-lbl{font-size:13px;color:var(--muted,#666);margin-inline-end:4px}.sap-chip{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card,#fff)}.sap-chip.on{border-color:#d4a017}.sap-chip button{border:0;background:transparent;padding:4px 10px;font:inherit;font-size:14px;cursor:pointer;color:inherit;min-height:32px}.sap-chip .sap-star{padding:4px 8px;border-inline-start:1px solid var(--line);color:#b8860b;font-size:16px}.sap-nm{font-size:12px;color:var(--muted,#666)}.sap-tip{margin-top:6px}.sap-hbtn{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border-top:1px solid var(--line);border-radius:0;padding:12px 2px;color:var(--ink);font-weight:600}.sap-hbtn:hover{background:none}#sapHist{max-width:min(560px,calc(100vw - 24px))}#sapHistIn{max-height:70vh;overflow:auto;margin-top:6px}.sap-hs{border-top:1px solid var(--line);padding:10px 0}.sap-hs h3{font-size:16px;margin:0 0 4px}.sap-runs{list-style:none;margin:0;padding:0}.sap-run{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;width:100%;text-align:start;background:none;border-radius:10px;padding:8px 6px;min-height:40px;color:var(--ink);font-weight:400}.sap-run:hover{background:var(--card2)}.sap-rd{color:var(--mute);min-width:64px}.sap-rv{font-weight:600}.sap-saved{background:var(--card2);border-radius:14px;padding:10px 14px;margin:0 0 16px}.sap-saved p{margin:0}.sap-saved .actions{margin-top:8px}body.sap-viewing #editDet,body.sap-viewing #goMsg{display:none}';
+    st.textContent = '.sap-bar{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}.sap-diff{margin:12px 0 0}.sap-h{font-size:20px;margin:0 0 8px}.sap-t td{vertical-align:middle}.sap-act{white-space:nowrap}.sap-act .sm{margin-block:2px}.sap-rec{margin:6px 0;padding-inline-start:20px}.sap-rec li{margin:6px 0}.sap-hrow td{background:var(--card2)}#sapPanel{margin-top:16px}@media (max-width:600px){.sap-act{white-space:normal}}.sap-quick{margin-top:12px}.sap-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.sap-lbl{font-size:13px;color:var(--muted,#666);margin-inline-end:4px}.sap-chip{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card,#fff)}.sap-chip.on{border-color:#d4a017}.sap-chip button{border:0;background:transparent;padding:4px 10px;font:inherit;font-size:14px;cursor:pointer;color:inherit;min-height:32px}.sap-chip .sap-star{padding:4px 8px;border-inline-start:1px solid var(--line);color:#b8860b;font-size:16px}.sap-nm{font-size:12px;color:var(--muted,#666)}.sap-tip{margin-top:6px}.sap-hbtn{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border-top:1px solid var(--line);border-radius:0;padding:12px 2px;color:var(--ink);font-weight:600}.sap-hbtn:hover{background:none}#sapHist{max-width:min(560px,calc(100vw - 24px))}#sapHistIn{max-height:70vh;overflow:auto;margin-top:6px}.sap-hs{border-top:1px solid var(--line);padding:10px 0}.sap-hs h3{font-size:16px;margin:0 0 4px}.sap-runs{list-style:none;margin:0;padding:0}.sap-run{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;width:100%;text-align:start;background:none;border-radius:10px;padding:8px 6px;min-height:40px;color:var(--ink);font-weight:400}.sap-run:hover{background:var(--card2)}.sap-rd{color:var(--mute);min-width:64px}.sap-rv{font-weight:600}.sap-rv[class*=" v-"]{padding:1px 10px;border-radius:999px;font-size:14px}.sap-saved{background:var(--card2);border-radius:14px;padding:10px 14px;margin:0 0 16px}.sap-saved p{margin:0}.sap-saved .actions{margin-top:8px}body.sap-viewing #editDet,body.sap-viewing #goMsg{display:none}';
     document.head.appendChild(st);
   }
 

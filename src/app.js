@@ -1814,26 +1814,70 @@ function trendData(d) {
   while (rows.length > 6 && rows.length > 2 && !rows[0].f && !rows[1].f) rows.shift();
   return rows;
 }
-function colsSVG(rows) {
-  const W = 340, H = 190, top = 18, bot = 26, n = rows.length;
+// גרף הכנסות ורווח: נבנה ברוחב האמיתי של המקום (פיקסל לפיקסל), כדי שהטקסט יישאר באותו גודל בטלפון ובמחשב
+const barPath = (x, y, w, h, up) => { const r = Math.min(4, w / 2, h); if (h <= 0) return ''; return up
+  ? `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`
+  : `M${x},${y}V${y + h - r}Q${x},${y + h} ${x + r},${y + h}H${x + w - r}Q${x + w},${y + h} ${x + w},${y + h - r}V${y}Z`; };
+function colsSVG(rows, W = 340) {
   const vals = rows.flatMap(r => [r.rev, r.ni]).filter(has);
+  // כשיש הפסד, מקום מתחת לעמודות לתווית של ההפסד, כדי שלא תעלה על השנים
+  const n = rows.length, neg = vals.some(v => v < 0), H = neg ? 214 : 200, top = 22, bot = neg ? 44 : 28;
   if (!n || !vals.length) return '';
   const mx = Math.max(0, ...vals), mn = Math.min(0, ...vals), span = (mx - mn) || 1;
   const y0 = top + (mx / span) * (H - top - bot), sc = (H - top - bot) / span;
-  const gw = W / n, bw = Math.min(22, gw / 3);
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="הכנסות ורווח לפי שנים"><line x1="0" x2="${W}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" style="stroke:var(--line)"/>`;
+  const gw = W / n, bw = Math.max(6, Math.min(26, gw / 3.2)), gap = 2;
+  // תוויות מספר רק בשנה האחרונה שדווחה ובשנה האחרונה בגרף. בשאר השנים המספרים במעבר עם העכבר או בנגיעה
+  const lastAct = rows.reduce((k, r, i) => r.f ? k : i, -1);
+  const lab = new Set(n <= 3 ? rows.map((_, i) => i) : [lastAct, n - 1].filter(i => i >= 0));
+  const fmtY = r => r.y + (r.f ? '*' : '');
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc('הכנסות ורווח לפי שנים: ' + rows.map(r => `${fmtY(r)} הכנסות ${big(r.rev)}, רווח ${big(r.ni)}`).join('; '))}">`;
+  s += `<line x1="0" x2="${W}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" class="c-base"/>`;
   rows.forEach((r, i) => {
     const cx = gw * i + gw / 2;
-    [['rev', -bw / 2 - 2, 'var(--blue)'], ['ni', bw / 2 + 2, 'var(--pass)']].forEach(([k, dx, col]) => {
+    [['rev', -bw / 2 - gap / 2, 'c-rev'], ['ni', bw / 2 + gap / 2, 'c-ni']].forEach(([k, dx, cls]) => {
       const v = r[k]; if (!has(v)) return;
       const h = Math.max(1, Math.abs(v) * sc), x = cx + dx - bw / 2, y = v >= 0 ? y0 - h : y0;
-      const fill = k === 'ni' && v < 0 ? 'var(--fail)' : col;
-      s += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" style="fill:${fill};opacity:${r.f ? .45 : 1}"><title>${esc(r.y)} ${k === 'rev' ? 'הכנסות' : 'רווח'}: ${esc(big(v))}</title></rect>`;
-      if (n <= 6) s += `<text x="${(cx + dx).toFixed(1)}" y="${(v >= 0 ? y - 4 : y + h + 11).toFixed(1)}" text-anchor="middle">${esc(big(v))}</text>`;
+      const c = (k === 'ni' && v < 0 ? 'c-loss' : cls) + (r.f ? ' c-f' : '');
+      s += `<path d="${barPath(x, y, bw, h, v >= 0)}" class="${c}"><title>${esc(r.y)} ${k === 'rev' ? 'הכנסות' : 'רווח'}: ${esc(big(v))}</title></path>`;
+      if (lab.has(i)) {
+        // כשהעמודה השכנה גבוהה יותר, התווית זזה הצידה ולא נכנסת לתוכה
+        const o = r[k === 'rev' ? 'ni' : 'rev'], oh = has(o) && Math.sign(o) === Math.sign(v) ? Math.abs(o) * sc : 0;
+        const side = oh > h + 2, ax = side ? (k === 'ni' ? x : x + bw) : cx + dx, an = side ? (k === 'ni' ? 'start' : 'end') : 'middle';
+        s += `<text x="${ax.toFixed(1)}" y="${(v >= 0 ? y - 5 : y + h + 13).toFixed(1)}" text-anchor="${an}" class="c-v">${esc(big(v))}</text>`;
+      }
     });
-    s += `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(r.y)}${r.f ? '*' : ''}</text>`;
+    s += `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" class="c-y">${esc(fmtY(r))}</text>`;
+    s += `<rect x="${(gw * i).toFixed(1)}" y="0" width="${gw.toFixed(1)}" height="${H}" class="c-hit" data-t="${esc(`${r.y}${r.f ? ' (תחזית)' : ''}|הכנסות ${big(r.rev)}|${has(r.ni) && r.ni < 0 ? 'הפסד' : 'רווח'} ${big(has(r.ni) ? Math.abs(r.ni) : null)}`)}"/>`;
   });
   return s + '</svg>';
+}
+// מצייר מחדש כל גרף לפי הרוחב שלו, ומציג את המספרים של השנה שמתחת לאצבע או לעכבר
+function fitCols(root) {
+  for (const el of (root || document).querySelectorAll('.cols-plot[data-cr]')) {
+    const w = Math.round(el.clientWidth); if (!w || +el.dataset.w === w) continue;
+    let rows; try { rows = JSON.parse(el.dataset.cr); } catch (e) { continue; }
+    el.dataset.w = w; el.querySelector('svg')?.remove(); el.insertAdjacentHTML('afterbegin', colsSVG(rows, w));
+  }
+}
+if (typeof window !== 'undefined' && !window.__colsFit) {
+  window.__colsFit = true;
+  let raf = 0; const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; fitCols(); }); };
+  window.addEventListener('resize', later);
+  try { new MutationObserver(m => { if (m.some(x => x.addedNodes.length)) later(); }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+  const tip = (e, on) => {
+    const hit = e.target.closest && e.target.closest('.c-hit'); const box = hit && hit.closest('.cols-plot');
+    for (const t of document.querySelectorAll('.cols-plot .ctip')) if (!box || t.parentNode !== box) t.remove();
+    for (const h of document.querySelectorAll('.c-hit.on')) if (h !== hit) h.classList.remove('on');
+    if (!hit || !on) return;
+    hit.classList.add('on');
+    let t = box.querySelector('.ctip'); if (!t) { t = document.createElement('div'); t.className = 'ctip'; box.appendChild(t); }
+    const [h0, ...ln] = hit.dataset.t.split('|'); t.innerHTML = `<b>${esc(h0)}</b>${ln.map(x => `<span>${esc(x)}</span>`).join('')}`;
+    const bx = box.getBoundingClientRect(), hx = hit.getBoundingClientRect();
+    const mid = hx.left + hx.width / 2 - bx.left; t.style.left = Math.max(0, Math.min(bx.width - t.offsetWidth, mid - t.offsetWidth / 2)) + 'px';
+  };
+  document.addEventListener('pointerover', e => tip(e, true));
+  document.addEventListener('pointerdown', e => tip(e, true));
+  document.addEventListener('pointerleave', e => tip(e, false), true);
 }
 function chartsHTML(res) {
   const d = res.d, v = res.val;
@@ -1847,7 +1891,7 @@ function chartsHTML(res) {
   if (!groC && !svg) return '';
   return `<div class="charts">
     ${groC ? `<div class="chart"><h3>צמיחה בשנה, 5 שנים</h3>${groC}</div>` : ''}
-    ${svg ? `<div class="chart cols"><h3>הכנסות ורווח</h3><div class="legend"><span><i style="background:var(--blue)"></i>הכנסות</span><span><i style="background:var(--pass)"></i>רווח</span><span><i style="background:var(--fail)"></i>הפסד</span><span>* תחזית</span></div>${svg}</div>` : ''}
+    ${svg ? `<div class="chart cols"><h3>הכנסות ורווח</h3><div class="legend"><span><i class="c-rev"></i>הכנסות</span><span><i class="c-ni"></i>רווח</span>${tr.some(r => has(r.ni) && r.ni < 0) ? '<span><i class="c-loss"></i>הפסד</span>' : ''}${tr.some(r => r.f) ? '<span><i class="c-rev c-f"></i>* תחזית</span>' : ''}</div><div class="cols-plot" data-cr="${esc(JSON.stringify(tr))}">${svg}</div></div>` : ''}
   </div>`;
 }
 // הבדיקות: פס מצב ורשימה קצרה, הנכשלות קודם. הסף וההסבר בלחיצה. שאלות בלי נתונים בשורה מקופלת אחת
@@ -1911,7 +1955,7 @@ function analystHTML(d) {
   const tot = a.counts.reduce((t, v) => t + v, 0);
   const bar = tot ? `<div class="an-bar" role="img" aria-label="${esc(segs.map(([k], i) => `${AN_HE[k]} ${a.counts[i]}`).join(', '))}">${segs.map(([k, c], i) => a.counts[i] ? `<i style="flex:${a.counts[i]};background:${c}"></i>` : '').join('')}</div>
     <p class="an-sum">${anSplit(a)}</p>` : '';
-  const tgt = a.target ? `<div class="an-t"><div><span>מחיר יעד ממוצע</span><b>${money(a.target)}</b></div>${up != null ? `<div><span>מול המחיר היום</span><b class="${up >= 0 ? 's-pass' : 's-fail'}">${up >= 0 ? '+' : ''}${pct(up)}</b></div>` : ''}${a.low && a.high ? `<div><span>טווח היעדים</span><b>${money(a.low)} עד ${money(a.high)}</b></div>` : ''}</div>` : '';
+  const tgt = a.target ? `<div class="an-t"><div><span>מחיר יעד ממוצע</span><b>${N(money(a.target))}</b></div>${up != null ? `<div><span>מול המחיר היום</span><b class="${up >= 0 ? 's-pass' : 's-fail'}">${N((up >= 0 ? '+' : '') + pct(up))}</b></div>` : ''}${a.low && a.high ? `<div><span>טווח היעדים</span><b class="an-rng">${N(money(a.low))} עד ${N(money(a.high))}</b></div>` : ''}</div>` : '';
   const who = a.srcName || (a.src ? (() => { try { return new URL(a.src).hostname.replace(/^www\./, ''); } catch (e) { return ''; } })() : '');
   return `<section class="analysts">
     <div class="an-head"><h3>המלצות אנליסטים</h3>${a.cons ? `<span class="verdict ${AN_CLS[a.cons]}">${AN_HE[a.cons]}</span>` : ''}</div>
