@@ -21,7 +21,18 @@ function classify(f) {
   const debt = liab.filter(r => DEBT.test(clean(r.label)) && !NOT.test(r.label) && !leaseOnly(r.label) && !/^total (current|non-?current|long-term)? ?liabilit/i.test(r.label));
   // ״סך החוב״ מחליף רק את השורות שבאותו חלק של המאזן (למשל סך החוב לטווח ארוך), לא את החוב השוטף
   const secs = [...new Set(debt.map(r => r.sec))], use = [];
-  for (const sc of secs) { const ds = debt.filter(r => r.sec === sc), tt = ds.filter(r => /^total\b/i.test(r.label)); use.push(...(tt.length ? tt.slice(0, 1) : ds)); }
+  for (const sc of secs) {
+    const ds = debt.filter(r => r.sec === sc), tt = ds.filter(r => /^total\b/i.test(r.label));
+    if (tt.length) { use.push(tt[0]); continue; }
+    // שורה שהיא סכום של השורות שלפניה (למשל ״חוב״ אחרי ״חלק שוטף״ ו״חוב לטווח ארוך״) מחליפה אותן, כדי לא לספור פעמיים
+    const keep = [];
+    for (const r of ds) {
+      const v = r.vals[0]; let s = 0, k = 0;
+      for (let i = keep.length - 1; i >= 0; i--) { s += keep[i].vals[0] || 0; k++; if (k >= 2 && typeof v === 'number' && v > 0 && Math.abs(s - v) <= 0.005 * v + 0.5) { keep.splice(i, k); break; } }
+      keep.push(r);
+    }
+    use.push(...keep);
+  }
   const n = (f.dates || []).length || 1, out = [];
   for (let i = 0; i < n; i++) {
     const d = pd(f.dates[i]); if (!d) continue;
