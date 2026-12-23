@@ -18,7 +18,7 @@ function classify(f) {
   if (liab.length < 2) return null;
   const clean = l => l.replace(/\((see )?notes? [\d, and]+\)/ig, '');
   const leaseOnly = l => /lease/i.test(l) && !/\b(debt|borrowings?|notes|bonds|loans?)\b/i.test(l);
-  const debt = liab.filter(r => DEBT.test(clean(r.label)) && !NOT.test(r.label) && !leaseOnly(r.label) && !/^total (current|non-?current|long-term)? ?liabilit/i.test(r.label));
+  const debt = liab.filter(r => DEBT.test(clean(r.label)) && (!NOT.test(r.label) || /\bpromissory notes?\b/i.test(r.label)) && !leaseOnly(r.label) && !/^total (current|non-?current|long-term)? ?liabilit/i.test(r.label));
   // ״סך החוב״ מחליף רק את השורות שבאותו חלק של המאזן (למשל סך החוב לטווח ארוך), לא את החוב השוטף
   const secs = [...new Set(debt.map(r => r.sec))], use = [];
   for (const sc of secs) {
@@ -68,10 +68,11 @@ console.log(Object.keys(res).length, 'companies');
 // APPLY=1: מוסיף את החוב מהמאזן גם לקבצים הקיימים ב־data/edgar, בלי למשוך את הדוחות מחדש
 if (process.env.APPLY) {
   let n = 0;
-  for (const [t, bs] of Object.entries(res)) {
-    const p = `data/edgar/${t}.json`; if (!fs.existsSync(p)) continue;
+  // כל הקבצים, גם של חברה שכבר אין לה ערך מהמאזן: ערך ישן שכבר לא נמצא בטבלה נמחק (למשל ערך שזז לשנה הלא נכונה)
+  for (const f of fs.readdirSync('data/edgar').filter(f => f.endsWith('.json'))) {
+    const t = f.slice(0, -5), bs = res[t] || {}, p = `data/edgar/${f}`;
     const c = JSON.parse(fs.readFileSync(p, 'utf8')); let ch = false;
-    for (const y of c.years || []) { const k = Object.keys(bs).find(e => Math.abs(Date.parse(e) - Date.parse(y.end)) <= 10 * 864e5); if (k && y.bsDebt !== bs[k].debt) { y.bsDebt = bs[k].debt; ch = true; } }
+    for (const y of c.years || []) { const k = Object.keys(bs).find(e => Math.abs(Date.parse(e) - Date.parse(y.end)) <= 10 * 864e5); if (k && y.bsDebt !== bs[k].debt) { y.bsDebt = bs[k].debt; ch = true; } else if (!k && 'bsDebt' in y) { delete y.bsDebt; ch = true; } }
     if (ch) { fs.writeFileSync(p, JSON.stringify(c)); n++; }
   }
   console.log('applied to', n, 'files');
