@@ -64,7 +64,7 @@ function debtOf(y) {
   let d = lt + std;
   if (!has(y.ltd) && (y.ltdCur || 0) > 0 && std > 0 && Math.abs(y.ltdCur - std) <= 0.03 * Math.max(y.ltdCur, std)) d = lt;
   // סך החוב כשהחברה מדווחת אותו כסכום אחד שכולל גם חוב קצר: לא פחות ממנו, ובלי להוסיף לו את החוב הקצר שוב
-  if (pos(y.debtTot)) d = Math.max(d, y.debtTot); if (pos(y.bsDebt) && y.bsDebt > d * 1.5) d = y.bsDebt;
+  if (pos(y.debtTot)) d = Math.max(d, y.debtTot); if (pos(y.bsDebt) && y.bsDebt > d * 1.5 && ((pos(y.intExp) && y.intExp > 0.15 * d && y.intExp <= 0.15 * y.bsDebt) || (pos(y.debtEvI) && y.debtEvI > 2 * d && y.bsDebt >= 0.5 * y.debtEvI))) d = y.bsDebt;
   // לא יותר מכל ההתחייבויות (נכסים פחות הון): סכום גדול מהן אומר שחלק נספר פעמיים. כמו באתר
   if (pos(y.assets) && has(y.eq) && y.assets - y.eq > 0) { const liab = (y.assets - y.eq) * 1.02; if (d > liab) {
     const big = Math.max(has(y.ltd) ? y.ltd : 0, y.ltdNc || 0, pos(y.debtTot) ? y.debtTot : 0);
