@@ -36,6 +36,7 @@ jobs:
         env:
           TICKERS: ${{ github.event.inputs.tickers }}
           SEC_UA: ${{ secrets.SEC_UA }}
+          YEARS: '11'
         run: |
           node scripts/inspect.mjs
           node scripts/balance.mjs
