@@ -165,6 +165,7 @@ async function main() {
     const ageOf = t => { try { return Date.now() - Date.parse(JSON.parse(fs.readFileSync(path.join(OUT, t + '.json'), 'utf8')).upd); } catch { return Infinity; } };
     want = all.filter(t => process.env.FORCE || ageOf(t) > STALE || !fs.existsSync(path.join(PIT, t + '.json'))).slice(0, MAX);
   }
+  const BS = fs.existsSync('data/edgar-bs.json') ? JSON.parse(fs.readFileSync('data/edgar-bs.json', 'utf8')) : {};
   let ok = 0, miss = [];
   for (const t of want) {
     const x = byT[t]; if (!x) { miss.push(t); continue; }
@@ -176,6 +177,9 @@ async function main() {
       // קוד הענף של הרשות (SIC), כדי לזהות בנקים, חברות ביטוח וקרנות נדל״ן כמו באתר
       const sub = await get(`https://data.sec.gov/submissions/CIK${x.cik}.json`).catch(() => null);
       if (sub && Number(sub.sic)) c.sic = Number(sub.sic);
+      // חוב מטבלת המאזן בדוח (data/edgar-bs.json), לשנים בלי סעיף חוב מתויג
+      const bs = (BS.t || {})[t] || {};
+      for (const y of c.years) { const k = Object.keys(bs).find(e => Math.abs(Date.parse(e) - Date.parse(y.end)) <= 10 * 864e5); if (k && typeof bs[k].debt === 'number') y.bsDebt = bs[k].debt; }
       const pit = c._pit; delete c._pit;
       fs.writeFileSync(path.join(OUT, t + '.json'), JSON.stringify(c));
       fs.writeFileSync(path.join(PIT, t + '.json'), JSON.stringify({ t, upd: c.upd, sic: c.sic, unit: c.unit, note: 'each value as first filed in a 10-K, choosing the concept filed first; filed = first filing date of revenue or net income; fd = filing date of a field filed more than 30 days later, and of shR/epsR (prior-year values as restated in the next 10-K)', years: pit, float: c.float }));

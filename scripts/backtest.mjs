@@ -54,6 +54,8 @@ function floatAt(c, D, cut) {
 const monthOf = d => Number(d.slice(8, 10)) <= 10 ? new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7) : d.slice(0, 7);
 // חוב: הסעיף הכולל, אבל לא פחות מסכום החלקים (לפעמים הסעיף הכולל הוא רק חלק), ובלי לספור חוב קצר פעמיים
 function debtOf(y) {
+  // בלי סעיף חוב מתויג: החוב מטבלת המאזן בדוח (bsDebt), כמו באתר
+  if (!debtTag(y) && has(y.bsDebt)) return y.bsDebt;
   const parts = (y.ltdNc || 0) + (y.ltdCur || 0), std = y.std || 0;
   let lt = Math.max(has(y.ltd) ? y.ltd : 0, parts);
   // הסעיף הכולל כבר כולל את החוב הקצר
@@ -78,7 +80,8 @@ const debtTag = y => has(y.ltd) || has(y.ltdNc) || has(y.std) || has(y.debtTot);
 const debtBase = (y, prev) => { const d = debtOf(y); return prev && debtTag(prev) ? Math.max(d, (d + debtOf(prev)) / 2) : d; };
 // סימן לחוב בלי סעיף חוב במאזן (גיוס או פירעון בתזרים, סכום נקוב בביאורים), או סכום נקוב גדול פי 2 מהחוב שנמצא. כמו באתר
 const debtEv = y => (!debtTag(y) && (pos(y.debtEvF) || pos(y.debtEvI))) || (debtTag(y) && pos(y.debtEvI) && y.debtEvI > 2 * debtOf(y) && y.debtEvI - debtOf(y) > 50);
-const debtUnknown = (y, prev) => debtEv(y) || (pos(y.ltdCur) && !has(y.intExp) && !debtTag(y)) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && (!debtTag(y) || y.intExp > 0.15 * debtBase(y, prev)));
+// בלי סעיף חוב מתויג, החוב ידוע רק מטבלת המאזן (bsDebt). אחרת הוא לא ידוע, ולא אפס, כמו באתר
+const debtUnknown = (y, prev) => !debtTag(y) ? !has(y.bsDebt) : (debtEv(y) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && y.intExp > 0.15 * debtBase(y, prev)));
 // גורמי הסיכון: השוואה רק כשהדוח של השנה הקודמת נקרא. אחרי דוח שלא נקרא, ההשוואה היא מול דוח ישן יותר, ולכן לא נספרת
 function riskSimAt(fm, Y) { const a = fm && fm[Y]; if (!a || !has(a.riskSim)) return null; const ys = Object.keys(fm).map(Number).filter(y => y < Y).sort((p, q) => q - p), b = ys.length ? fm[ys[0]] : null; return b && b.riskLen > 2000 && ys[0] === Y - 1 ? a.riskSim : null; }
 // המצב בסוף שנה Y. fm: מדידות מהדוחות לפי שנה (data/filings). tested: הבדיקות שרצו בפועל על השורה, כדי שבדיקה שלא רצה לא תיספר כעוברת
