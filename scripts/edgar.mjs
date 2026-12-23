@@ -251,7 +251,9 @@ async function main() {
       if (j && c && c.years.length) { sub0 = await get(`https://data.sec.gov/submissions/CIK${cik}.json`).catch(() => null);
         const add = await missed10K(sub0, cik, c).catch(e => { console.log('missed 10-K read failed', t, e.message); return null; });
         if (add) { const g = (j.facts['us-gaap'] ||= {}); for (const [n, f] of Object.entries(add.facts)) for (const [u, rows] of Object.entries(f.units)) ((g[n] ||= { units: {} }).units[u] ||= []).push(...rows);
-          c = compact(t, cik, j); c.late10K = { rep: add.rep, filed: add.filed }; console.log('added a 10-K missing from companyfacts', t, add.rep); } }
+          const was = c.years[c.years.length - 1].end; c = compact(t, cik, j); const now = c.years[c.years.length - 1].end;
+          // רק כשנוספה שנה: דוח של תקופה קצרה (למשל אחרי מיזוג) לא נותן שנה שלמה, ואז הנתונים נשארים כמו שהיו
+          if (now !== was) { c.late10K = { rep: add.rep, filed: add.filed }; console.log('added a 10-K missing from companyfacts', t, add.rep); } else console.log('10-K missing from companyfacts has no full year', t, add.rep); } }
       // חברת אחזקות חדשה (אקסון מובייל, סיסקו): הדוחות הישנים נמצאים אצל החברה הקודמת. ממזגים: שנים שיש רק אצל הקודמת נשארות,
       // ובשנה שיש בשתיהן החדשה קובעת, ומהקודמת ממלאים רק נתונים שחסרים בחדשה. עד שהחדשה מגישה דוח שנתי, הכול מהקודמת
       if (PREV[t] && PREV[t].cik) { const j2 = await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${PREV[t].cik}.json`); if (j2) { const c2 = compact(t, PREV[t].cik, j2); if (c2.years.length) { if (!c || !c.years.length) { j = j2; cik = PREV[t].cik; c = c2; c.prevCik = true; } else c = mergePrev(c, c2); } } }
