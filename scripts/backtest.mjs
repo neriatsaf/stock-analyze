@@ -63,7 +63,7 @@ function debtRaw(y) {
   // הסעיף הכולל כבר כולל את החוב הקצר
   if (has(y.ltd) && y.ltd >= parts && std > 0 && parts > 0 && Math.abs(y.ltd - parts - std) <= 0.03 * y.ltd) return pos(y.debtTot) ? Math.max(y.ltd, y.debtTot) : y.ltd;
   // החוב השוטף והחוב הקצר הם אותו מספר בשני מושגים
-  const dup = std > 0 && (y.ltdCur || 0) > 0 && Math.abs(std - y.ltdCur) <= 0.03 * Math.max(std, y.ltdCur);
+  const dup = std > 0 && (((y.ltdCur || 0) > 0 && Math.abs(std - y.ltdCur) <= 0.005 * Math.max(std, y.ltdCur)) || (pos(y.ltd) && Math.abs(std - y.ltd) <= 0.005 * y.ltd)); // גם חוב קצר ששווה לכל החוב לטווח ארוך: אותן אגרות חוב שנפרעות השנה (ניו יורק טיימס 2018)
   let d = lt + (dup ? 0 : std);
   if (!has(y.ltd) && (y.ltdCur || 0) > 0 && std > 0 && Math.abs(y.ltdCur - std) <= 0.03 * Math.max(y.ltdCur, std)) d = lt;
   // סך החוב כשהחברה מדווחת אותו כסכום אחד שכולל גם חוב קצר: לא פחות ממנו, ובלי להוסיף לו את החוב הקצר שוב
@@ -96,12 +96,14 @@ const debtSup = y => {
   if (pos(y.debtMat) && !(pos(y.assets) && has(y.eq) && y.debtMat > (y.assets - y.eq) * 1.02)) s.push(['mat', y.debtMat]);
   return s;
 };
-const debtCands = y => {
-  const L = has(y.ltd) ? y.ltd : 0, N = y.ltdNc || 0, C = y.ltdCur || 0, S = y.std || 0, P = y.ltdPart || 0, M = y.curM || 0, T = pos(y.debtTot) ? y.debtTot : 0;
+// withT: סך החוב המתויג עצמו כצירוף (לא כשבודקים מול סך החוב, כי הוא לא מאשר את עצמו)
+const debtCands = (y, withT = true) => {
+  // ערך שלילי בתג נחשב חסר
+  const nn = v => pos(v) ? v : 0, L = nn(y.ltd), N = nn(y.ltdNc), C = nn(y.ltdCur), S = nn(y.std), P = nn(y.ltdPart), M = nn(y.curM), T = nn(y.debtTot);
   const out = new Set();
-  for (const base of [L, N]) { if (!(base > 0)) continue; for (const add of [0, C, S, C + S, P, C + P, M, T]) out.add(Math.round((base + add) * 10) / 10); }
+  for (const base of [L, N]) { if (!(base > 0)) continue; for (const add of [0, C, S, C + S, P, C + P, M, withT ? T : 0]) out.add(Math.round((base + add) * 10) / 10); }
   if (C > 0 && S > 0) out.add(C + S);
-  if (T > 0) out.add(T);
+  if (T > 0 && withT) out.add(T);
   return [...out].filter(v => v > 0);
 };
 function debtPick(y, d0) {
@@ -113,9 +115,19 @@ function debtPick(y, d0) {
   for (const [k, v] of sup) {
     // הצירוף הקרוב ביותר למקור, והחוב המתויג עצמו כשאין צירוף קרוב ממנו
     // סך החוב המתויג לא מאשר את עצמו כצירוף
-    let c = debtCands(y).filter(x => !(k === 'tot' && x === y.debtTot) && dNear(x, v, k === 'bs' ? 0.015 : 0.02)).sort((p, q) => Math.abs(p - v) - Math.abs(q - v))[0];
-    // בלי מאזן, הורדה לפי טבלת הפירעון רק כשמה שיורד הוא הפירעון של השנה הקרובה (אותו סעיף פעמיים). הטבלה לא כוללת לפעמים מסגרות אשראי
-    if (c !== undefined && !bs && k === 'mat' && c < d0 && !dNear(c, d0, 0.01) && !(pos(y.curM) && dNear(d0 - c, y.curM, 0.02))) c = undefined;
+    // בלי מאזן, הורדה לפי סך החוב או טבלת הפירעון רק כשמה שיורד הוא החלק השוטף או הפירעון של השנה הקרובה (אותו סעיף פעמיים).
+    // מקור קטן יותר לא מוכיח שחוב קצר נספר פעמיים: סך החוב המתויג או הטבלה לא כוללים לפעמים חוב קצר או מסגרות אשראי (פינקל וסט, בי־ג׳יי)
+    // בטבלת הפירעון רק הפירעון של השנה הקרובה מוכיח כפילות, כי לפעמים היא מכסה רק את החלק שאינו שוטף (אמטק)
+    // (והצירוף שמוריד צריך להתאים למקור: עד 1.5% כשמה שיורד הוא הפירעון של השנה הקרובה, ורק כשהחלק השוטף נוסף בנפרד לחוב, ועד אחוז בסך החוב המתויג)
+    const okRed = x => !!bs || !(x < d0) || dNear(x, d0, 0.01) || (dNear(x, v, 0.015) && pos(y.curM) && dNear(d0 - x, y.curM, 0.02) && !(pos(y.ltd) && y.ltd >= ((y.ltdNc > 0 ? y.ltdNc : 0) + (y.ltdCur > 0 ? y.ltdCur : 0)) * 0.995)) || (dNear(x, v, 0.01) && k === 'tot' && pos(y.ltdCur) && dNear(d0 - x, y.ltdCur, 0.02) && !dNear(v, has(y.ltd) ? y.ltd : 0, 0.005) && !dNear(v, y.ltdNc || 0, 0.005));
+    // הצירוף הקרוב ביותר מבין המותרים
+    let c = debtCands(y, k !== 'tot').filter(x => dNear(x, v, k === 'bs' ? 0.015 : 0.02) && okRed(x)).sort((p, q) => Math.abs(p - v) - Math.abs(q - v))[0];
+    // (סך חוב מתויג ששווה בדיוק לחוב לטווח ארוך הוא בעצם רק החוב לטווח ארוך, ולא מוכיח כפילות: קוואלקום ודובר 2018)
+    // מאזן שהחוב השוטף בו קטן בהרבה מהחלק השוטף בתגים: החלק השוטף כנראה בתוך שורה אחרת, ואז המאזן ועוד החלק השוטף מאשרים את החוב המתויג (אל־3 הריס)
+    if (k === 'bs' && pos(y.ltdCur) && (y.bsCurAmt || 0) < 0.5 * y.ltdCur && dNear(v + y.ltdCur, d0, 0.01)) c = d0;
+    // מאזן בלי שום שורת חוב שוטף: החוב השוטף שבתגים (חלק שוטף וחוב קצר) נמצא בשורה אחרת, ואז המאזן ועוד הוא מאשרים את החוב המתויג (FIS 2023)
+    // (רק כשאין סך חוב מתויג או טבלת פירעון שיכריעו: אצל אלפבית הטבלה מראה שהחוב הקצר בתגים לא שייך)
+    if (k === 'bs' && sup.length === 1 && !(y.bsCurAmt > 0) && (y.ltdCur || 0) + (y.std || 0) > 0 && dNear(v + (y.ltdCur || 0) + (y.std || 0), d0, 0.01)) c = d0;
     if (dNear(d0, v, k === 'bs' ? 0.03 : 0.05) && (c === undefined || Math.abs(d0 - v) <= Math.abs(c - v) || dNear(c, d0, 0.01))) c = d0;
     if (c === undefined) continue;
     pairs.push({ k, d: c });
@@ -123,7 +135,9 @@ function debtPick(y, d0) {
   if (bs && sup.some(s => s[0] !== 'bs' && dNear(s[1], bs[1], 0.015))) pairs.push({ k: 'bs', d: bs[1] });
   if (pairs.length) {
     const b = pairs.find(p => p.k === 'bs');
-    let d = b && y.bsCur ? b.d : Math.max(...pairs.map(p => p.d));
+    // המאזן גובר כשיש בו שורת חוב שוטף שמכסה את החלק השוטף שבתגים
+    // (מאזן שכולל חכירות לא גובר, כי החוב באתר הוא בלי חכירות)
+    let d = b && y.bsCur && !y.bsLease && (!pos(y.ltdCur) || (y.bsCurAmt || 0) >= 0.9 * y.ltdCur) ? bs[1] : Math.max(...pairs.map(p => p.d));
     // מאזן מסתכם, בלי חכירות, שגבוה מהזוג שנבחר: במאזן יש שורות חוב שהתגים וטבלת הפירעון לא מכסים (למשל מסגרת אשראי)
     if (bs && !b && !y.bsLease && bs[1] > d * 1.03) d = bs[1];
     return { d, sup: true, how: d === d0 ? undefined : 'pick' };

@@ -62,7 +62,7 @@ jobs:
       - if: ${{ !github.event.inputs.inspect }}
         env:
           SEC_UA: ${{ secrets.SEC_UA }}
-          MAX_BS: ${{ github.event.inputs.max_bs || '40' }}
+          MAX_BS: ${{ github.event.inputs.max_bs || '150' }}
           BS_ALL: ${{ github.event.inputs.bs_all }}
         run: |
           T=$(node scripts/bsrefresh.mjs)

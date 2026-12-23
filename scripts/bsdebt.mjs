@@ -4,8 +4,8 @@
 // אפס: המאזן נקרא, יש בו שורות התחייבויות, ואין בו אף שורת חוב. לבדיקה ולתיקון חוב חסר באתר.
 import fs from 'node:fs';
 const DIR = 'data/inspect/bs', OUT = 'data/edgar-bs.json';
-const DEBT = /\b(debt|borrowings?|notes?(?! receivable)|bonds?|debentures?|loans?|credit (facility|facilities|agreement)|line of credit|revolv\w*|commercial paper|term loan|securiti[sz]ation|mortgages?|convertible|senior (unsecured|secured)|obligations? under|current (maturities|portion) of long-term obligations)\b|^(long|short)-term obligations\b/i;
-const NOT = /\bCLO\b|fund borrowings|letters? of credit|interest (payable|accrued)|accrued interest|receivable|deferred|tax|derivative|warrant|deposits?|customer|policyholder|(of|issued by) consolidated (funds|vies?|entities|variable|investment|sponsored)|consolidated (funds|vies?|investment products)|\bCIP\b|floor ?plan|non-?recourse|due to (affiliat|related)|payable to|dividend|guarantee|asset retirement|pension|benefit|contingent|earn-?out|unearned|obligations? (to|for) (return|purchase)|repurchase agreements|securities sold|financial instruments|collateral/i;
+const DEBT = /\b(debt|borrowings?|notes?(?! receivable)|bonds?|debentures?|loans?|credit (facility|facilities|agreement)|line of credit|revolv\w*|commercial paper|term loan|securiti[sz]ation|mortgages?|convertible|senior (unsecured|secured)|obligations? under|current (maturities|portion) of long-term obligations|(amounts? )?due to banks|bank (overdrafts?|loans?)|securities due within one year)\b|^(long|short)-term obligations\b/i;
+const NOT = /\bCLO\b|fund borrowings|letters? of credit|interest (payable|accrued)|accrued interest|receivable|deferred|tax|derivative|warrant|deposits?|customer|policyholder|(of|issued by) consolidated (funds|vies?|entities|variable|investment|sponsored)|consolidated (funds|vies?|investment products)|\bCIP\b|floor ?plan|performance bonds|guaranty fund|subject to repurchase|ginnie mae|affiliated|non-?recourse|due to (affiliat|related)|payable to|dividend|guarantee|asset retirement|pension|benefit|contingent|earn-?out|unearned|obligations? (to|for) (return|purchase)|repurchase agreements|securities sold|financial instruments|collateral/i;
 // תאריך מכותרת העמודה, גם כשאחריו כתובה היחידה (למשל ״Mar. 31, 2026 USD ($)״)
 const pd = s => { const m = String(s).replace(/\./g, '').match(/[A-Za-z]{3,9} \d{1,2}, \d{4}/); const t = m ? Date.parse(m[0] + ' UTC') : NaN; return isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
 // יחידת הסכומים בדוח: כשסך הנכסים בטבלה רחוק פי אלף או פי מיליון מסך הנכסים במאגר באותו תאריך, היחידה נקראה לא נכון
@@ -45,9 +45,15 @@ function classify(f) {
       const by = new Map(); for (const r of all) { const k = (r.sec || '') + '|' + r.label; const o = by.get(k); if (!o || (r.vals[0] ?? -Infinity) > (o.vals[0] ?? -Infinity)) by.set(k, r); } rowsIn = [...by.values()];
     }
   }
+  // שורות שחוזרות אחרי ״סך ההתחייבויות וההון״ בשם שכבר הופיע לפניו הן פירוט (למשל החלק של ישות מאוחדת, ״includes $17״), ולא נספרות שוב
+  { const iLE = rowsIn.map(r => /^total liabilities.*(equity|capital)/i.test(r.label.trim())).lastIndexOf(true);
+    if (iLE >= 0) { const before = new Set(rowsIn.slice(0, iLE).map(r => r.label.trim().toLowerCase())); rowsIn = rowsIn.filter((r, i) => i <= iLE || !before.has(r.label.trim().toLowerCase())); } }
   for (const r of rowsIn) {
-    const key = r.label + '|' + JSON.stringify(r.vals); if (seen.has(key)) continue; seen.add(key);
-    if (/liabilit|\bdebt\b|borrowings|long-term obligations/i.test(r.sec || '') && !EQ.test(r.label) && !/^total liabilities\b/i.test(r.label)) liab.push(r);
+    // שורה כפולה (אותו שם ואותם ערכים) נספרת פעם אחת, אבל שורה בהתחייבויות שזהה לשורה בנכסים (למשל ערבויות של מסלקה) נשארת
+    const side = /\bassets?\b/i.test(r.sec || '') && !/liabilit/i.test(r.sec || '') ? 'A' : 'L';
+    const key = side + '|' + r.label + '|' + JSON.stringify(r.vals); if (seen.has(key)) continue; seen.add(key);
+    // חוב לטווח ארוך שמופיע בחלק ״ההון״ של טבלת ״Capitalization״ (חברות תשתית כמו אטמוס) הוא חוב
+    if ((/liabilit|\bdebt\b|borrowings|long-term obligations|capitali[sz]ation/i.test(r.sec || '') || (/equity/i.test(r.sec || '') && /^(securitized )?long-term debt\b/i.test(r.label.trim()))) && !EQ.test(r.label) && !/^total liabilities\b/i.test(r.label)) liab.push(r);
   }
   if (liab.length < 2) return null;
   const clean = l => l.replace(/\((see )?notes? [\d, and]+\)/ig, '');
@@ -57,39 +63,55 @@ function classify(f) {
   const lease = l => /\bleases?\b/i.test(l) && !/\b(debt|borrowings?|notes?|loans?|bonds?|debentures?)\b/i.test(l);
   // מה שבסוגריים (״includes debt issued by consolidated VIEs״) לא הופך שורת חוב רגילה לשורה שלא נספרת
   // ״net of deferred financing costs״ ו״net of unamortized discount״ לא הופכים שורת חוב לשורה שלא נספרת
-  const notOk = l0 => { const l = l0.replace(/\([^)]*\)/g, ' ').replace(/,?\s*net of\b.*$/i, ''); return !lease(l) && (!NOT.test(l) || /\bpromissory notes?\b/i.test(l) || (/\bborrowings?\b/i.test(l) && !NOT.test(l.replace(/receivables?|collateral\w*/ig, '')))); };
+  const notOk = l0 => { const l = l0.replace(/\([^)]*\)/g, ' ').replace(/,?\s*net of\b.*$/i, ''); return !lease(l) && (!NOT.test(l) || /\bpromissory notes?\b/i.test(l) || (/\b(borrowings?|notes? payable|loans?)\b/i.test(l) && !NOT.test(l.replace(/receivables?|collateral\w*/ig, '')))); };
   const debt = liab.filter(r => DEBT.test(clean(r.label)) && notOk(r.label) && !leaseOnly(r.label) && !/^total (current|non-?current|long-term)? ?liabilit/i.test(r.label));
   // ״סך החוב״ מחליף רק את השורות שבאותו חלק של המאזן (למשל סך החוב לטווח ארוך), לא את החוב השוטף
   const secs = [...new Set(debt.map(r => r.sec))], use = [];
   for (const sc of secs) {
-    const ds = debt.filter(r => r.sec === sc), tt = ds.filter(r => /^total\b/i.test(r.label));
-    if (tt.length) { use.push(tt[0]); continue; }
+    const ds = debt.filter(r => r.sec === sc);
     // שורה שהיא סכום של השורות שלפניה (למשל ״חוב״ אחרי ״חלק שוטף״ ו״חוב לטווח ארוך״) מחליפה אותן, כדי לא לספור פעמיים
     const keep = [];
     for (const r of ds) {
       const v = r.vals[0]; let s = 0, k = 0;
-      for (let i = keep.length - 1; i >= 0; i--) { s += keep[i].vals[0] || 0; k++; if (k >= 2 && typeof v === 'number' && v > 0 && Math.abs(s - v) <= 0.005 * v + 0.5) { keep.splice(i, k); break; } }
+      let hit = false;
+      for (let i = keep.length - 1; i >= 0; i--) { s += keep[i].vals[0] || 0; k++; if (k >= 2 && typeof v === 'number' && v > 0 && Math.abs(s - v) <= 0.005 * v + 0.5) { keep.splice(i, k); hit = true; break; } }
+      // גם סכום של שורות ההתחייבויות שמעליה באותו חלק, כולל שורות שלא נספרות כחוב (למשל ״Debt, net״ אחרי משכנתאות ״non-recourse״): מחליפה את מה שמהן נספר
+      if (!hit && typeof v === 'number' && v > 0) { const ls = liab.filter(q => q.sec === r.sec), at = ls.indexOf(r); let s2 = 0;
+        // רק שורות שנראות כמו חוב (גם כאלה שלא נספרות, כמו משכנתאות non-recourse), ובלי לעבור שורת סיכום, כדי שסכום מקרי של שורות אחרות לא יתאים (הום דיפו)
+        for (let i = at - 1, k2 = 1; i >= 0; i--, k2++) { if (/^total\b/i.test(ls[i].label) || !DEBT.test(clean(ls[i].label))) break; s2 += ls[i].vals[0] || 0; if (k2 >= 2 && Math.abs(s2 - v) <= 0.005 * v + 0.5) { const part = new Set(ls.slice(i, at)); for (let q = keep.length - 1; q >= 0; q--) if (part.has(keep[q])) keep.splice(q, 1); break; } } }
+      // שורת ״סך״ שלא מסתכמת משתיים או יותר מהשורות שלפניה: מחליפה את כל השורות שלפניה בחלק הזה כשהיא לא קטנה מהן
+      if (/^total\b/i.test(r.label) && keep.length && keep[keep.length - 1] !== r) { const v2 = r.vals[0], sAll = keep.reduce((a, q) => a + (q.vals[0] || 0), 0); if (typeof v2 === 'number' && v2 >= sAll - 0.5) keep.length = 0; }
       keep.push(r);
     }
     use.push(...keep);
   }
+  // שם השורה בלי ״net of current portion״ ובלי מה שבסוגריים, כדי לדעת אם יש במאזן שורת חוב שוטף
+  const lc = l => l.replace(/,?\s*(net|less|excluding) (of )?(the )?current (portion|maturities|installments).*$/i, '').replace(/\([^)]*\)/g, '');
   const n = (f.dates || []).length || 1, out = [];
   for (let i = 0; i < n; i++) {
     const d = pd(f.dates[i]); if (!d) continue;
     // המאזן נקרא שלם: סכום שורות ההתחייבויות (בלי שורות סיכום) שווה לסך ההתחייבויות שבמאזן, או לנכסים פחות ההון במאגר
     const complete = (tolT, tolA) => {
       const tot = (f.rows || []).find(r => /^total liabilities$/i.test(r.label.trim()) && typeof r.vals[i] === 'number');
-      const sum = liab.filter(r => !/^total\b|\bbefore\b|subtotal/i.test(r.label)).reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0);
+      const sum = liab.filter(r => !/^total\b|\btotal$|\bbefore\b|subtotal/i.test(r.label.trim())).reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0);
       const y = (ED[f._t] || []).find(y => Math.abs(Date.parse(y.end) - Date.parse(d)) <= 10 * 864e5);
-      const alt = y && y.assets > 0 && typeof y.eq === 'number' ? y.assets - y.eq : null;
-      return (tot && tot.vals[i] > 0 && Math.abs(sum - tot.vals[i]) <= tolT * tot.vals[i]) || (!tot && alt > 0 && Math.abs(sum - alt) <= tolA * alt);
+      // בלי שורת ״סך ההתחייבויות״: הנכסים פחות ההון, לפי המאגר או לפי שורת ״סך ההון״ בטבלה עצמה (כולל זכויות מיעוט)
+      const ta = (f.rows || []).find(r => /^total assets$/i.test(r.label.trim()) && typeof r.vals[i] === 'number');
+      const teq = (f.rows || []).filter(r => /^total (shareholders'?|stockholders'?|share-?owners'?)?\s*equity$/i.test(r.label.trim()) && typeof r.vals[i] === 'number').sort((a, b) => b.vals[i] - a.vals[i])[0];
+      const alt0 = y && y.assets > 0 && typeof y.eq === 'number' ? y.assets - y.eq : null;
+      const altS = ta && teq ? ta.vals[i] - teq.vals[i] : null;
+      const alt = altS > 0 && !(alt0 > 0 && Math.abs(sum - alt0) <= tolA * alt0) ? altS : alt0;
+      const ok1 = (target, tol) => target > 0 && (Math.abs(sum - target) <= tol * target ||
+        // שורת סיכום ביניים בלי ״total״ בשם (״Current Liabilities״), או שורה כפולה: ההפרש שווה בדיוק לשורה אחת
+        liab.some(r => typeof r.vals[i] === 'number' && r.vals[i] > 0 && Math.abs(sum - r.vals[i] - target) <= Math.min(tol, 0.012) * target));
+      return (tot && ok1(tot.vals[i], tolT)) || (!tot && ok1(alt, tolA));
     };
     // שורת חוב בלי ערך לתאריך הזה: אפס רק כשסכום ההתחייבויות שווה לסך שלהן (עד חצי אחוז), כלומר שום דבר לא חסר. אחרת אין מסקנה
     if (use.length && use.every(r => typeof r.vals[i] !== 'number')) { if (!multi && complete(0.005, 0.005)) out.push({ end: d, debt: 0, rows: use.map(r => r.label).slice(0, 6), blank: true, acc: f.acc, ok: true }); continue; }
     const v = use.reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0);
     // בלי שורת חוב: אפס רק כשהמאזן נקרא שלם (עד 3% מסך ההתחייבויות, או 5% מהנכסים פחות ההון, בגלל זכויות מיעוט)
     if (!use.length && (multi || !complete(0.03, 0.05))) continue;
-    out.push({ end: d, debt: Math.round(v * 10) / 10, rows: use.map(r => r.label).slice(0, 6), acc: f.acc, ok: !f._seg && complete(0.03, 0.05), ...(use.some(r => /current|short-term|due within one year|commercial paper|loans and notes payable/i.test(r.label)) ? { cur: true } : {}), ...(use.some(r => /\bleases?\b/i.test(r.label)) ? { lease: true } : {}) });
+    out.push({ end: d, debt: Math.round(v * 10) / 10, rows: use.map(r => r.label).slice(0, 6), acc: f.acc, ok: !f._seg && complete(0.03, 0.05), ...(use.some(r => /current|short-term|(due|maturing|payable) within one year|commercial paper|notes payable/i.test(lc(r.label))) ? { cur: true } : {}), curAmt: Math.round(use.filter(r => /current|short-term|(due|maturing|payable) within one year|commercial paper|notes payable/i.test(lc(r.label))).reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0) * 10) / 10, ...(use.some(r => /\bleases?\b/i.test(r.label)) ? { lease: true } : {}) });
   }
   return out;
 }
@@ -111,7 +133,7 @@ if (process.env.APPLY) {
   for (const f of fs.readdirSync('data/edgar').filter(f => f.endsWith('.json'))) {
     const t = f.slice(0, -5), bs = res[t] || {}, p = `data/edgar/${f}`;
     const c = JSON.parse(fs.readFileSync(p, 'utf8')); let ch = false;
-    for (const y of c.years || []) { const k = Object.keys(bs).find(e => Math.abs(Date.parse(e) - Date.parse(y.end)) <= 10 * 864e5); if (k && (y.bsDebt !== bs[k].debt || !!y.bsOk !== !!bs[k].ok || !!y.bsCur !== !!bs[k].cur || !!y.bsLease !== !!bs[k].lease)) { y.bsDebt = bs[k].debt; if (bs[k].ok) y.bsOk = true; else delete y.bsOk; if (bs[k].cur) y.bsCur = true; else delete y.bsCur; if (bs[k].lease) y.bsLease = true; else delete y.bsLease; ch = true; } else if (!k && ('bsDebt' in y || 'bsOk' in y || 'bsCur' in y || 'bsLease' in y)) { delete y.bsDebt; delete y.bsOk; delete y.bsCur; delete y.bsLease; ch = true; } }
+    for (const y of c.years || []) { const k = Object.keys(bs).find(e => Math.abs(Date.parse(e) - Date.parse(y.end)) <= 10 * 864e5); if (k && (y.bsDebt !== bs[k].debt || !!y.bsOk !== !!bs[k].ok || !!y.bsCur !== !!bs[k].cur || !!y.bsLease !== !!bs[k].lease || y.bsCurAmt !== bs[k].curAmt || 'bsCurLtd' in y)) { y.bsDebt = bs[k].debt; if (bs[k].ok) y.bsOk = true; else delete y.bsOk; if (bs[k].cur) y.bsCur = true; else delete y.bsCur; if (bs[k].lease) y.bsLease = true; else delete y.bsLease; if (typeof bs[k].curAmt === 'number') y.bsCurAmt = bs[k].curAmt; else delete y.bsCurAmt; delete y.bsCurLtd; ch = true; } else if (!k && ('bsDebt' in y || 'bsOk' in y || 'bsCur' in y || 'bsLease' in y || 'bsCurLtd' in y || 'bsCurAmt' in y)) { delete y.bsDebt; delete y.bsOk; delete y.bsCur; delete y.bsLease; delete y.bsCurLtd; delete y.bsCurAmt; ch = true; } }
     if (ch) { fs.writeFileSync(p, JSON.stringify(c)); n++; }
   }
   console.log('applied to', n, 'files');
