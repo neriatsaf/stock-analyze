@@ -4,7 +4,7 @@
 // אפס: המאזן נקרא, יש בו שורות התחייבויות, ואין בו אף שורת חוב. לבדיקה ולתיקון חוב חסר באתר.
 import fs from 'node:fs';
 const DIR = 'data/inspect/bs', OUT = 'data/edgar-bs.json';
-const DEBT = /\b(debt|borrowings?|notes?(?! receivable)|bonds?|debentures?|loans?|credit (facility|facilities|agreement)|line of credit|revolv\w*|commercial paper|term loan|securiti[sz]ation|mortgages?|convertible|senior (unsecured|secured)|obligations? under)\b/i;
+const DEBT = /\b(debt|borrowings?|notes?(?! receivable)|bonds?|debentures?|loans?|credit (facility|facilities|agreement)|line of credit|revolv\w*|commercial paper|term loan|securiti[sz]ation|mortgages?|convertible|senior (unsecured|secured)|obligations? under|(long|short)-term obligations|current maturities of long-term obligations)\b/i;
 const NOT = /\bCLO\b|fund borrowings|letters? of credit|interest (payable|accrued)|accrued interest|receivable|deferred|tax|derivative|warrant|deposits?|customer|policyholder|of consolidated (funds|vies?|entities|variable)|consolidated (funds|vies?)|non-?recourse|due to (affiliat|related)|payable to|dividend|guarantee|asset retirement|pension|benefit|contingent|earn-?out|unearned|obligations? (to|for) (return|purchase)|repurchase agreements|securities sold|financial instruments|collateral/i;
 // תאריך מכותרת העמודה, גם כשאחריו כתובה היחידה (למשל ״Mar. 31, 2026 USD ($)״)
 const pd = s => { const m = String(s).replace(/\./g, '').match(/[A-Za-z]{3,9} \d{1,2}, \d{4}/); const t = m ? Date.parse(m[0] + ' UTC') : NaN; return isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
@@ -24,14 +24,23 @@ function classify(f) {
   // שורה היא התחייבות לפי הכותרת שמעליה (״התחייבויות״, ״התחייבויות שוטפות״), כי סדר השורות בקובץ לא תמיד נשמר
   const EQ = /\b(stock|capital|retained|earnings|deficit|comprehensive|treasury|non-?controlling|noncontrolling|equity|partners|members|redeemable|mezzanine)\b/i;
   const seen = new Set(), liab = [];
-  for (const r of f.rows || []) {
+  // מאזן מכמה חלקים (החברה המאוחדת ועוד חברות בנות או מגזרים, כל אחד עם ״סך הנכסים״ משלו): שורה שחוזרת באותו שם ובאותו חלק
+  // נלקחת פעם אחת, עם הערך הגדול (של החברה המאוחדת), כדי שהחוב לא ייספר כמה פעמים
+  const multi = (f.rows || []).filter(r => /^total assets$/i.test(r.label.trim())).length > 1;
+  let rowsIn = f.rows || [];
+  if (multi) { const by = new Map(); for (const r of rowsIn) { const k = (r.sec || '') + '|' + r.label; const o = by.get(k); if (!o || (r.vals[0] ?? -Infinity) > (o.vals[0] ?? -Infinity)) by.set(k, r); } rowsIn = [...by.values()]; }
+  for (const r of rowsIn) {
     const key = r.label + '|' + JSON.stringify(r.vals); if (seen.has(key)) continue; seen.add(key);
     if (/liabilit|\bdebt\b|borrowings|long-term obligations/i.test(r.sec || '') && !EQ.test(r.label) && !/^total liabilities\b/i.test(r.label)) liab.push(r);
   }
   if (liab.length < 2) return null;
   const clean = l => l.replace(/\((see )?notes? [\d, and]+\)/ig, '');
   const leaseOnly = l => /lease/i.test(l) && !/\b(debt|borrowings?|notes|bonds|loans?)\b/i.test(l);
-  const debt = liab.filter(r => DEBT.test(clean(r.label)) && (!NOT.test(r.label) || /\bpromissory notes?\b/i.test(r.label)) && !leaseOnly(r.label) && !/^total (current|non-?current|long-term)? ?liabilit/i.test(r.label));
+  // הלוואות שמובטחות בחייבים הן חוב (״borrowings ... receivables״), למרות המילה חייבים
+  // חכירה לבד (״obligations under finance leases״) היא לא חוב באתר, כמו אצל הספק. שורה שמחברת חוב וחכירה נשארת, כי אי אפשר להפריד
+  const lease = l => /\bleases?\b/i.test(l) && !/\b(debt|borrowings?|notes?|loans?|bonds?|debentures?)\b/i.test(l);
+  const notOk = l => !lease(l) && (!NOT.test(l) || /\bpromissory notes?\b/i.test(l) || (/\bborrowings?\b/i.test(l) && !NOT.test(l.replace(/receivables?|collateral\w*/ig, ''))));
+  const debt = liab.filter(r => DEBT.test(clean(r.label)) && notOk(r.label) && !leaseOnly(r.label) && !/^total (current|non-?current|long-term)? ?liabilit/i.test(r.label));
   // ״סך החוב״ מחליף רק את השורות שבאותו חלק של המאזן (למשל סך החוב לטווח ארוך), לא את החוב השוטף
   const secs = [...new Set(debt.map(r => r.sec))], use = [];
   for (const sc of secs) {
@@ -58,11 +67,11 @@ function classify(f) {
       return (tot && tot.vals[i] > 0 && Math.abs(sum - tot.vals[i]) <= tolT * tot.vals[i]) || (!tot && alt > 0 && Math.abs(sum - alt) <= tolA * alt);
     };
     // שורת חוב בלי ערך לתאריך הזה: אפס רק כשסכום ההתחייבויות שווה לסך שלהן (עד חצי אחוז), כלומר שום דבר לא חסר. אחרת אין מסקנה
-    if (use.length && use.every(r => typeof r.vals[i] !== 'number')) { if (complete(0.005, 0.005)) out.push({ end: d, debt: 0, rows: use.map(r => r.label).slice(0, 6), blank: true, acc: f.acc }); continue; }
+    if (use.length && use.every(r => typeof r.vals[i] !== 'number')) { if (!multi && complete(0.005, 0.005)) out.push({ end: d, debt: 0, rows: use.map(r => r.label).slice(0, 6), blank: true, acc: f.acc, ok: true }); continue; }
     const v = use.reduce((a, r) => a + (typeof r.vals[i] === 'number' ? r.vals[i] : 0), 0);
     // בלי שורת חוב: אפס רק כשהמאזן נקרא שלם (עד 3% מסך ההתחייבויות, או 5% מהנכסים פחות ההון, בגלל זכויות מיעוט)
-    if (!use.length && !complete(0.03, 0.05)) continue;
-    out.push({ end: d, debt: Math.round(v * 10) / 10, rows: use.map(r => r.label).slice(0, 6), acc: f.acc });
+    if (!use.length && (multi || !complete(0.03, 0.05))) continue;
+    out.push({ end: d, debt: Math.round(v * 10) / 10, rows: use.map(r => r.label).slice(0, 6), acc: f.acc, ok: complete(0.03, 0.05) });
   }
   return out;
 }
@@ -84,7 +93,7 @@ if (process.env.APPLY) {
   for (const f of fs.readdirSync('data/edgar').filter(f => f.endsWith('.json'))) {
     const t = f.slice(0, -5), bs = res[t] || {}, p = `data/edgar/${f}`;
     const c = JSON.parse(fs.readFileSync(p, 'utf8')); let ch = false;
-    for (const y of c.years || []) { const k = Object.keys(bs).find(e => Math.abs(Date.parse(e) - Date.parse(y.end)) <= 10 * 864e5); if (k && y.bsDebt !== bs[k].debt) { y.bsDebt = bs[k].debt; ch = true; } else if (!k && 'bsDebt' in y) { delete y.bsDebt; ch = true; } }
+    for (const y of c.years || []) { const k = Object.keys(bs).find(e => Math.abs(Date.parse(e) - Date.parse(y.end)) <= 10 * 864e5); if (k && (y.bsDebt !== bs[k].debt || !!y.bsOk !== !!bs[k].ok)) { y.bsDebt = bs[k].debt; if (bs[k].ok) y.bsOk = true; else delete y.bsOk; ch = true; } else if (!k && ('bsDebt' in y || 'bsOk' in y)) { delete y.bsDebt; delete y.bsOk; ch = true; } }
     if (ch) { fs.writeFileSync(p, JSON.stringify(c)); n++; }
   }
   console.log('applied to', n, 'files');

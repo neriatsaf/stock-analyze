@@ -17,6 +17,12 @@ on:
         description: 'לעדכן הכל גם אם עודכן השבוע (כן או ריק)'
         required: false
         default: ''
+      bs_all:
+        description: 'לקרוא שוב את טבלת המאזן של כל החברות (כן או ריק)'
+        required: false
+      max_bs:
+        description: 'כמה חברות לכל היותר בקריאת המאזן'
+        required: false
       inspect:
         description: 'רק בדיקת מושגים בדוחות למניות ברשימה, בענף עבודה (כן או ריק)'
         required: false
@@ -56,7 +62,8 @@ jobs:
       - if: ${{ !github.event.inputs.inspect }}
         env:
           SEC_UA: ${{ secrets.SEC_UA }}
-          MAX_BS: '40'
+          MAX_BS: ${{ github.event.inputs.max_bs || '40' }}
+          BS_ALL: ${{ github.event.inputs.bs_all }}
         run: |
           T=$(node scripts/bsrefresh.mjs)
           echo "balance sheets to read: $T"

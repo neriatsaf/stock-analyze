@@ -11,7 +11,8 @@ for (const f of fs.readdirSync('data/edgar').filter(f => /^[A-Z.]+\.json$/.test(
   const tag = has(L.ltd) || has(L.ltdNc) || has(L.std) || has(L.debtTot);
   const d = Math.max(has(L.debtTot) ? L.debtTot : 0, Math.max(has(L.ltd) ? L.ltd : 0, (L.ltdNc || 0) + (L.ltdCur || 0)) + (L.std || 0));
   const partial = tag && has(L.debtMat) && L.debtMat - d > 30 && d < 0.85 * L.debtMat;
-  if (tag && !partial) continue;
+  // BS_ALL=1: כל החברות שהדוח השנתי האחרון שלהן מהשנה וחצי האחרונות (קריאה מלאה פעם אחת)
+  if (tag && !partial && !process.env.BS_ALL) continue;
   const t = f.slice(0, -5), bp = `data/inspect/bs/${f}`;
   const B = fs.existsSync(bp) ? JSON.parse(fs.readFileSync(bp, 'utf8')) : null;
   const read = B && (B.filings || []).some(x => x.rows && (x.dates || []).some(s => { const q = pd(s); return q && near(q, L.end); }));

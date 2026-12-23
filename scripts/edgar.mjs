@@ -45,7 +45,7 @@ const C = {
   // סך החוב כשהוא מדווח כסכום אחד שכולל גם חוב קצר. נשמר בנפרד, כי מושג חלקי (למשל LongTermDebt של הלוואה אחת) הסתיר אותו
   debtTot: ['DebtLongtermAndShorttermCombinedAmount', 'DebtAndCapitalLeaseObligations'],
   ltdNc: ['LongTermDebtNoncurrent', 'LongTermNotesPayable', 'SeniorLongTermNotes', 'SeniorNotes', 'UnsecuredLongTermDebt', 'OtherLongTermDebtNoncurrent', 'ConvertibleNotesPayable', 'LongTermDebtAndCapitalLeaseObligationsNoncurrent', 'ConvertibleDebtNoncurrent', 'NotesPayable', 'SecuredDebt', 'ConvertibleLongTermNotesPayable', 'LongTermLoansPayable', 'NotesAndLoansPayable', 'UnsecuredDebt', 'SubordinatedDebt', 'JuniorSubordinatedNotes', 'LineOfCredit'],
-  ltdCur: ['LongTermDebtCurrent', 'LongTermDebtAndCapitalLeaseObligationsCurrent', 'DebtCurrent', 'NotesPayableCurrent', 'LongTermNotesPayableCurrent', 'ConvertibleDebtCurrent', 'LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths', 'ConvertibleNotesPayableCurrent'],
+  ltdCur: ['LongTermDebtCurrent', 'LongTermDebtAndCapitalLeaseObligationsCurrent', 'DebtCurrent', 'NotesPayableCurrent', 'LongTermNotesPayableCurrent', 'ConvertibleDebtCurrent', 'ConvertibleNotesPayableCurrent'],
   // טבלת פירעון החוב בביאורים (קרן בלבד, לפי שנים): מאפשרת לזהות חוב מתויג שהוא רק חלק מהחוב. נשמר כסכום אחד (debtMat)
   m1: ['LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths'], m2: ['LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo'], m3: ['LongTermDebtMaturitiesRepaymentsOfPrincipalInYearThree'],
   m4: ['LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFour'], m5: ['LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFive'], mA: ['LongTermDebtMaturitiesRepaymentsOfPrincipalAfterYearFive'],
@@ -151,6 +151,8 @@ function compact(t, cik, j) {
     // סכום טבלת הפירעון, רק כשיש בה לפחות שלוש שנים
     const ms = ['m1', 'm2', 'm3', 'm4', 'm5', 'mA'].filter(k => typeof r[k] === 'number');
     if (ms.length >= 3) r.debtMat = Math.round(ms.reduce((a, k) => a + r[k], 0) * 10) / 10;
+    // הפירעון בשנה הקרובה נשמר לבד (curM): הוא החלק השוטף רק כשהחוב הארוך לא כולל אותו, וזה נקבע באתר מול המאזן או טבלת הפירעון
+    if (typeof r.m1 === 'number') r.curM = r.m1;
     for (const k of ['m1', 'm2', 'm3', 'm4', 'm5', 'mA']) delete r[k];
     return r;
   });
@@ -190,7 +192,7 @@ async function main() {
       if (sub && Number(sub.sic)) c.sic = Number(sub.sic);
       // חוב מטבלת המאזן בדוח (data/edgar-bs.json), לשנים בלי סעיף חוב מתויג
       const bs = (BS.t || {})[t] || {};
-      for (const y of c.years) { const k = Object.keys(bs).find(e => Math.abs(Date.parse(e) - Date.parse(y.end)) <= 10 * 864e5); if (k && typeof bs[k].debt === 'number') y.bsDebt = bs[k].debt; }
+      for (const y of c.years) { const k = Object.keys(bs).find(e => Math.abs(Date.parse(e) - Date.parse(y.end)) <= 10 * 864e5); if (k && typeof bs[k].debt === 'number') { y.bsDebt = bs[k].debt; if (bs[k].ok) y.bsOk = true; } }
       const pit = c._pit; delete c._pit;
       fs.writeFileSync(path.join(OUT, t + '.json'), JSON.stringify(c));
       fs.writeFileSync(path.join(PIT, t + '.json'), JSON.stringify({ t, upd: c.upd, sic: c.sic, unit: c.unit, note: 'each value as first filed in a 10-K, choosing the concept filed first; filed = first filing date of revenue or net income; fd = filing date of a field filed more than 30 days later, and of shR/epsR (prior-year values as restated in the next 10-K)', years: pit, float: c.float }));

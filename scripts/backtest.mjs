@@ -55,7 +55,7 @@ const monthOf = d => Number(d.slice(8, 10)) <= 10 ? new Date(Date.UTC(Number(d.s
 // חוב: הסעיף הכולל, אבל לא פחות מסכום החלקים (לפעמים הסעיף הכולל הוא רק חלק), ובלי לספור חוב קצר פעמיים
 // חוב מתויג נמוך בהרבה מטבלת הפירעון: לא בבנק, והטבלה לא גדולה מכל ההתחייבויות (נכסים פחות הון)
 const matPart = (y, d) => !pos(y.nii) && pos(y.debtMat) && !(pos(y.assets) && has(y.eq) && y.debtMat > (y.assets - y.eq) * 1.02) && y.debtMat - d > 30 && d < 0.85 * y.debtMat;
-function debtOf(y) {
+function debtRaw(y) {
   // בלי סעיף חוב מתויג: החוב מטבלת המאזן בדוח (bsDebt), כמו באתר
   if (!debtTag(y) && has(y.bsDebt)) return y.bsDebt;
   const parts = (y.ltdNc || 0) + (y.ltdCur || 0), std = y.std || 0;
@@ -63,7 +63,8 @@ function debtOf(y) {
   // הסעיף הכולל כבר כולל את החוב הקצר
   if (has(y.ltd) && y.ltd >= parts && std > 0 && parts > 0 && Math.abs(y.ltd - parts - std) <= 0.03 * y.ltd) return pos(y.debtTot) ? Math.max(y.ltd, y.debtTot) : y.ltd;
   // החוב השוטף והחוב הקצר הם אותו מספר בשני מושגים
-  let d = lt + std;
+  const dup = std > 0 && (y.ltdCur || 0) > 0 && Math.abs(std - y.ltdCur) <= 0.03 * Math.max(std, y.ltdCur);
+  let d = lt + (dup ? 0 : std);
   if (!has(y.ltd) && (y.ltdCur || 0) > 0 && std > 0 && Math.abs(y.ltdCur - std) <= 0.03 * Math.max(y.ltdCur, std)) d = lt;
   // סך החוב כשהחברה מדווחת אותו כסכום אחד שכולל גם חוב קצר: לא פחות ממנו, ובלי להוסיף לו את החוב הקצר שוב
   if (pos(y.debtTot)) d = Math.max(d, y.debtTot); if (pos(y.bsDebt) && !pos(y.nii) && y.bsDebt > d * 1.5 && ((pos(y.intExp) && y.intExp > 0.15 * d && y.intExp <= 0.15 * y.bsDebt) || (pos(y.debtEvI) && y.debtEvI > 2 * d && y.bsDebt >= 0.5 * y.debtEvI))) d = y.bsDebt;
@@ -82,12 +83,56 @@ const hasDebt = y => has(y.ltd) || has(y.ltdNc) || has(y.ltdCur) || has(y.std) |
 // ואותו דבר כשנמצא רק החלק השוטף, או כשהריבית גבוהה מ־15% מהחוב שנמצא (כנראה נמצא רק חלק ממנו). כמו באתר
 // ורק החלק השוטף בלי שום הוצאת ריבית בדוח: גם כן לא ידוע, כי כנראה חסר החלק לטווח ארוך
 const debtTag = y => has(y.ltd) || has(y.ltdNc) || has(y.std) || has(y.debtTot);
+// כמו באתר: החוב המתויג מול שאר המקורות באותו דוח
+// בדיקה של החוב המתויג מול שאר המקורות באותו דוח: טבלת המאזן כשההתחייבויות בה מסתכמות (bsOk), סך החוב המתויג, וטבלת הפירעון בביאורים.
+// כשהחוב המתויג לא מתאים לאף אחד מהם, מחפשים צירוף של אותם סעיפים שמתאים (חלק שוטף שנספר פעמיים, או חלק שנשאר בחוץ).
+// מאזן שנקרא ומסתכם גובר: גבוה מכל צירוף, כי בתגים חסר חלק. נמוך מכל צירוף ומשום מקור לא תומך בחוב המתויג: החוב לא ידוע
+const dNear = (a, b, t) => Math.abs(a - b) <= t * Math.max(Math.abs(a), Math.abs(b));
+const debtSup = y => {
+  const s = [];
+  if (pos(y.bsDebt) && y.bsOk) s.push(['bs', y.bsDebt]);
+  if (pos(y.debtTot)) s.push(['tot', y.debtTot]);
+  if (pos(y.debtMat) && !(pos(y.assets) && has(y.eq) && y.debtMat > (y.assets - y.eq) * 1.02)) s.push(['mat', y.debtMat]);
+  return s;
+};
+const debtCands = y => {
+  const L = has(y.ltd) ? y.ltd : 0, N = y.ltdNc || 0, C = y.ltdCur || 0, S = y.std || 0, P = y.ltdPart || 0, M = y.curM || 0, T = pos(y.debtTot) ? y.debtTot : 0;
+  const out = new Set();
+  for (const base of [L, N]) { if (!(base > 0)) continue; for (const add of [0, C, S, C + S, P, C + P, M, T]) out.add(Math.round((base + add) * 10) / 10); }
+  if (C > 0 && S > 0) out.add(C + S);
+  return [...out].filter(v => v > 0);
+};
+function debtPick(y, d0) {
+  if (pos(y.nii) || !debtTag(y)) return { d: d0 };
+  const sup = debtSup(y);
+  if (!sup.length) return { d: d0 };
+  const closest = (v, t) => debtCands(y).filter(x => dNear(x, v, t)).sort((p, q) => Math.abs(p - v) - Math.abs(q - v))[0];
+  const bs = sup.find(s => s[0] === 'bs');
+  if (bs) {
+    if (dNear(d0, bs[1], 0.03)) return { d: d0, sup: true };
+    const c = closest(bs[1], 0.015);
+    if (c !== undefined) return { d: c, sup: true, how: 'bs' };
+    if (bs[1] > d0) return { d: bs[1], sup: true, how: 'bs' };
+    if (sup.some(s => s[0] !== 'bs' && dNear(d0, s[1], 0.05))) return { d: d0, sup: true };
+    return { d: d0, unk: true };
+  }
+  if (sup.some(s => dNear(d0, s[1], 0.05))) return { d: d0, sup: true };
+  for (const [k, v] of sup) {
+    const c = closest(v, 0.02);
+    if (c === undefined) continue;
+    if (c > d0) return { d: c, sup: true, how: k };
+    if (k === 'tot') return { d: c, sup: true, how: k };
+    if (k === 'mat' && pos(y.curM) && dNear(d0 - c, y.curM, 0.02)) return { d: c, sup: true, how: k };
+  }
+  return { d: d0 };
+}
+const debtOf = y => debtPick(y, debtRaw(y)).d;
 // prev: השנה הקודמת. אחרי החזר חוב באמצע השנה, הריבית מושווית לחוב הממוצע של שתי השנים. כמו באתר
 const debtBase = (y, prev) => { const d = debtOf(y); return prev && debtTag(prev) ? Math.max(d, (d + debtOf(prev)) / 2) : d; };
 // סימן לחוב בלי סעיף חוב במאזן (גיוס או פירעון בתזרים, סכום נקוב בביאורים), או סכום נקוב גדול פי 2 מהחוב שנמצא. כמו באתר
 const debtEv = y => (!debtTag(y) && (pos(y.debtEvF) || pos(y.debtEvI))) || (debtTag(y) && pos(y.debtEvI) && y.debtEvI > 2 * debtOf(y) && y.debtEvI - debtOf(y) > 50);
 // בלי סעיף חוב מתויג, החוב ידוע רק מטבלת המאזן (bsDebt). אחרת הוא לא ידוע, ולא אפס, כמו באתר
-const debtUnknown = (y, prev) => !debtTag(y) ? !(has(y.bsDebt) || (pos(y.ltdCur) && has(y.intExp) && y.intExp <= 0.15 * y.ltdCur)) : (debtEv(y) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && y.intExp > 0.15 * debtBase(y, prev)) || (matPart(y, debtOf(y)) && !has(y.bsDebt)));
+const debtUnknown = (y, prev) => !debtTag(y) ? !(has(y.bsDebt) || (pos(y.ltdCur) && has(y.intExp) && y.intExp <= 0.15 * y.ltdCur)) : (debtEv(y) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && y.intExp > 0.15 * debtBase(y, prev)) || (matPart(y, debtOf(y)) && !has(y.bsDebt)) || !!debtPick(y, debtRaw(y)).unk);
 // גורמי הסיכון: השוואה רק כשהדוח של השנה הקודמת נקרא. אחרי דוח שלא נקרא, ההשוואה היא מול דוח ישן יותר, ולכן לא נספרת
 function riskSimAt(fm, Y) { const a = fm && fm[Y]; if (!a || !has(a.riskSim)) return null; const ys = Object.keys(fm).map(Number).filter(y => y < Y).sort((p, q) => q - p), b = ys.length ? fm[ys[0]] : null; return b && b.riskLen > 2000 && ys[0] === Y - 1 ? a.riskSim : null; }
 // המצב בסוף שנה Y. fm: מדידות מהדוחות לפי שנה (data/filings). tested: הבדיקות שרצו בפועל על השורה, כדי שבדיקה שלא רצה לא תיספר כעוברת
