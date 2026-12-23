@@ -29,6 +29,9 @@ for (const t of want) {
   // גם עם הגבלה רק על סוג הטופס, בלי fp: אצל חלק מהחברות fp בדוח השנתי הוא לא FY
   const fpOther = (() => { const s = new Set(); for (const [tx, cs] of Object.entries(j.facts || {})) { if (tx === 'dei') continue; for (const n of ['Revenues', 'NetIncomeLoss']) { const f = cs[n]; if (!f) continue; for (const us of Object.values(f.units || {})) for (const u of us) if (/^10-K/.test(u.form || '') && u.fp && u.fp !== 'FY') s.add(u.fp); } } return [...s]; })();
   out.push({ t, cik: x.cik, name: j.entityName || x.name, forms, tax, rev: ann(/revenue|sales/i), ni: ann(/^(NetIncomeLoss|ProfitLoss|NetIncomeLossAvailableToCommonStockholdersBasic|ProfitLossAttributableToOwnersOfParent)$/), fpOther });
+  // הדוחות האחרונים שהוגשו (מהרשימה של הרשות), עם תאריך הדוח ואם יש בהם נתונים מתויגים, כדי לראות דוח שהוגש ולא נכנס לנתונים
+  if (process.argv.length > 2) { const sub = await get(`https://data.sec.gov/submissions/CIK${x.cik}.json`); const r = sub && sub.filings && sub.filings.recent;
+    if (r) out[out.length - 1].recent = r.form.map((f, i) => ({ f, filed: r.filingDate[i], rep: r.reportDate[i], xbrl: r.isXBRL[i], ixbrl: r.isInlineXBRL[i], acc: r.accessionNumber[i] })).filter(x => /^10-[KQ]/.test(x.f)).slice(0, 6); }
   console.log(t, JSON.stringify(forms).slice(0, 80));
 }
 fs.mkdirSync('data/inspect', { recursive: true });
