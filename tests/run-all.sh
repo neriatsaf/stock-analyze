@@ -19,10 +19,14 @@ node "$D/v0912.test.js"
 node "$D/v0913.test.js"
 node "$D/v0914.test.js"
 node "$D/v0914ui.test.js"
+node "$D/v0915.test.js"
 # גרסת האתר שאפשר להתקין: רק כשקובץ האפליקציה נמצא ליד הדף
-[ -f "$(dirname "$H")/manifest.webmanifest" ] && node "$D/web.test.js"
-node "$D/personal-unit.js" "$D/../src/personal.js" | tail -1
-node "$D/personal-integ.js" "$H" | tail -1
+# ב־"a && b" set -e לא עוצר כשהבדיקה נכשלת, לכן if
+if [ -f "$(dirname "$H")/manifest.webmanifest" ]; then node "$D/web.test.js"; fi
+# כל קבוצה צריכה לצאת בהצלחה וגם לכתוב ALL PASSED. צינור עם tail היה מסתיר קריסה
+grp() { n=$1; shift; out=$("$@" 2>&1); c=$?; echo "$out" | tail -1; [ $c -eq 0 ] && echo "$out" | grep -q "ALL PASSED" && ! echo "$out" | grep -q "^FAIL" || { echo "$out" | grep -E "^FAIL|ERROR" | head -5; echo "FAIL group $n (exit $c)"; exit 1; }; }
+grp personal-unit node "$D/personal-unit.js" "$D/../src/personal.js"
+grp personal-integ node "$D/personal-integ.js" "$H"
 for m in prov avgo2 avgoed p402 p402ovprem p402incprem migrate fail none; do node "$D/j26b.js" $m | grep -q "ERRORS \[\]" || { echo "FAIL provider $m"; exit 1; }; done
 for m in claude deepfail nf denied mismatch; do node "$D/j27b.js" $m | grep -q "ERRORS \[\]" || { echo "FAIL claude $m"; exit 1; }; done
 for m in stopclaude stopdeep stopprov; do node "$D/j28.js" $m | grep -q "ERRORS \[\]" || { echo "FAIL stop $m"; exit 1; }; done

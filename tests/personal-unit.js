@@ -38,7 +38,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   assert(w.SAP._state.items.AAPL.watch === true, 'watch on');
   assert(/★/.test(bar().textContent), 'bar shows watched');
   assert(P().querySelector('table') && /AAPL/.test(P().textContent), 'panel table');
-  assert(/מעל/.test(P().textContent), 'gap above fair');
+  assert(/גבוה ב־/.test(P().textContent), 'gap above fair');
   // dedupe within 15 min
   await w.SAP.saved(res('AAPL', 'Apple', 155, 190, 'פסילה'), null, { auto: true, Y: 2026, ver: '0.6.13', mode: 'prov', ticker: 'AAPL' });
   assert(w.SAP._state.items.AAPL.hist.length === 1 && w.SAP._state.items.AAPL.hist[0].fair === 155, 'dedupe replaces');
@@ -51,7 +51,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await w.SAP.saved(res('EVIL', '<img src=x onerror=alert(1)>', 10, 5, '<b>x</b>'), null, { auto: true, Y: 2026, mode: 'prov', ticker: 'EVIL' });
   assert(!w.document.querySelector('img') && !w.document.querySelector('#sapPanel b + b'), 'escaped');
   bar().querySelector('[data-sap="watch"]').click(); await sleep(10);
-  assert(/מתחת/.test(P().textContent), 'gap below fair');
+  assert(/נמוך ב־/.test(P().textContent), 'gap below fair');
   // bad ticker ignored
   await w.SAP.saved(res('x', 'X', 1, 1, 'a'), null, { auto: true, Y: 2026, ticker: '<script>' });
   assert(!w.SAP._state.items['SCRIPT'] || true, 'odd ticker normalized');

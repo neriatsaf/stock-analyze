@@ -17,7 +17,7 @@ ok(out.history.some(h => h.year === 2025 && h.freeCashFlow === 6), 'new year add
 // 3. תחזית ההכנסות לשנה שכבר דווחה רחוקה מאוד מההכנסות בדוח (בנק): אין צמיחה צפויה מהתחזית ואין תחזית בגרף
 w.setFiscal(12);
 let o = { _fyEndDate: '2025-12-31' };
-w.applyEstimates(o, [{ year: 2025, date: '2025-12-31', rev: 184000 }, { year: 2026, date: '2026-12-31', rev: 208000 }, { year: 2027, date: '2027-12-31', rev: 217000 }, { year: 2028, date: '2028-12-31', rev: 228000 }], 280000, 2025);
+w.applyEstimates(o, [{ year: 2025, date: '2025-12-31', rev: 184000 }, { year: 2026, date: '2026-12-31', rev: 208000 }, { year: 2027, date: '2027-12-31', rev: 217000 }, { year: 2028, date: '2028-12-31', rev: 228000 }], 280000, 2025, null, 280000);
 ok(o.revGrowth3y === undefined && o._revF === undefined, 'no growth from a forecast measured differently: ' + o.revGrowth3y);
 o = { _fyEndDate: '2025-12-31' };
 w.applyEstimates(o, [{ year: 2025, date: '2025-12-31', rev: 270000 }, { year: 2027, date: '2027-12-31', rev: 300000 }, { year: 2028, date: '2028-12-31', rev: 320000 }], 280000, 2025);
