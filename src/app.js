@@ -433,7 +433,7 @@ function noteEst(o, k, basis) { (o._est = o._est || []).push([k, basis]); }
 // תחזיות רווח של אנליסטים הן לרוב רווח מתואם (בלי הוצאות כמו הפחתות ותגמול במניות), גבוה מהרווח בדוחות.
 // משווים את התחזית לשנה שכבר דווחה מול הרווח בפועל, ומתאימים את התחזיות קדימה לאותו בסיס.
 // החוב של הספק כולל חכירות. החוב באפליקציה הוא בלי חכירות, כמו בדוחות, ולכן מורידים אותן כשהספק מפרט אותן
-const provDebt = b => { const t = num(b && b.totalDebt), l = num(b && b.capitalLeaseObligations); return has(t) && pos(l) && l < t ? t - l : t; };
+const provDebt = b => { const t = num(b && b.totalDebt), l = num(b && b.capitalLeaseObligations); return has(t) && pos(l) && l <= t ? t - l : t; };
 const dayDiff = (a, b) => { const x = Date.parse(a), y = Date.parse(b); return isFinite(x) && isFinite(y) ? Math.abs(x - y) / 864e5 : Infinity; };
 function basisAdjust(o, ests, actuals, fromAdj) {
   // מהשנה האחרונה שדווחה: הספקים לא תמיד מחזירים את התחזיות מהחדשה לישנה
@@ -457,7 +457,7 @@ function basisAdjust(o, ests, actuals, fromAdj) {
   }
   return null;
 }
-function applyEstimates(o, ests, lastRev, lastY, actuals) {
+function applyEstimates(o, ests, lastRev, lastY, actuals, annRev) {
   let best = null;
   const fm = ests.map(e => fyDate(e.date)).find(Boolean) || fyDate(o._fyEndDate);
   if (fm) { setFiscal(fm.m); o._fyM = fm.m; }
@@ -478,10 +478,11 @@ function applyEstimates(o, ests, lastRev, lastY, actuals) {
     if (pos(e.rev) && n >= 0.75 && n <= 3.25 && (!best || n > best.n)) best = { n, rev: e.rev, y: e.year };
   }
   // תחזית ההכנסות לשנה שכבר דווחה רחוקה מאוד מההכנסות שדווחו (למשל בבנק: הכנסות ברוטו בדוח, ונטו בתחזית). אז לא משווים ביניהן
-  const pastE = ests.find(e => e.year === lastY && pos(e.rev));
-  if (pastE && pos(lastRev) && (lastRev > 1.25 * pastE.rev || lastRev < 0.8 * pastE.rev)) {
+  // משווים להכנסות השנתיות של אותה שנת כספים (לא לארבעת הרבעונים האחרונים), ורק כשהדוחות בדולר, כמו התחזית
+  const pastE = ests.find(e => e.year === lastY && pos(e.rev)), usd = !o._cur || o._cur === 'USD';
+  if (pastE && usd && pos(annRev) && (annRev > 1.25 * pastE.rev || annRev < 0.8 * pastE.rev)) {
     best = null; delete o._revF; o._revBasis = true;
-    noteEst(o, 'revTTM', `תחזיות ההכנסות של האנליסטים לא מושוות להכנסות שדווחו, כי הן נמדדות אחרת (לשנת ${lastY}: ${Math.round(pastE.rev).toLocaleString('en-US')} מיליון בתחזית מול ${Math.round(lastRev).toLocaleString('en-US')} בדוח)`);
+    noteEst(o, 'revTTM', `תחזיות ההכנסות של האנליסטים לא מושוות להכנסות שדווחו, כי הן נמדדות אחרת (לשנת ${lastY}: ${Math.round(pastE.rev).toLocaleString('en-US')} מיליון בתחזית מול ${Math.round(annRev).toLocaleString('en-US')} בדוח)`);
   }
   if (best && pos(lastRev)) { o.revGrowth3y = cagrPct(lastRev, best.rev, best.n); noteEst(o, 'revGrowth3y', `לפי תחזית ההכנסות של האנליסטים ל־${best.y} מול ${o._ttm && lastRev === o.revTTM ? 'ארבעת הרבעונים האחרונים' : lastY}`); }
   // חברה שמדווחת במטבע אחר: ההתאמה רצה רק אחרי ההמרה לדולר, אחרת היא משווה רווח במטבע מקומי לתחזית בדולר
@@ -794,6 +795,11 @@ function edYears(ed) {
   return ys;
 }
 // ממיר את הדוחות מהמאגר לסדרות שנתיות, ומשלים את מה שהספק לא נתן
+// חברות שבמאזן שלהן חלק נפרד לגופים מאוחדים, ושורות החוב בו נכנסות לסכום (נבדק בדוח השנתי של 2025)
+const CIE_DEBT = {
+  AMP: 'הסכום כולל כנראה גם חוב של ישויות השקעה מאוחדות (כ־2.6 מיליארד בדוח של 2025), שהוא לא חוב של החברה עצמה',
+  KKR: 'הסכום כולל כנראה גם חוב של קרנות וגופים מאוחדים ושל חברת הביטוח, ולא רק חוב של החברה עצמה'
+};
 function mergeEdgar(o, ed) {
   const ys = splitAdjust(edYears(ed)).slice(-10);
   if (!ys.length) return false;
@@ -841,8 +847,8 @@ function mergeEdgar(o, ed) {
   if (eh.length >= 3) o._epsH = eh.slice(-6);
   // חוב ומזומן מהדוח השנתי האחרון, כשהספק או החיפוש לא נתנו
   const prevY = ys[ys.length - 2];
-  if (!has(o.debt) && debtUnk(last, prevY)) noteEst(o, 'debtUnk', `החוב לא ידוע: בדוח השנתי האחרון (${last.end}) אין שורת חוב שאפשר לקרוא, ולכן בדיקת החוב לא חושבה, והתשואה על ההון לא חושבה עם חוב אפס`);
-  if (!has(o.debt) && !debtUnk(last, prevY)) { o.debt = debtOf(last); noteEst(o, 'debt', edDebtTag(last) ? `מהדוח השנתי האחרון (${last.end}) במאגר של רשות ניירות הערך, ולא מהרבעון האחרון` : o.debt === 0 ? `בטבלת המאזן בדוח השנתי (${last.end}) אין שורת חוב` : `מטבלת המאזן בדוח השנתי (${last.end})`); }
+  if (!has(o.debt) && debtUnk(last, prevY)) noteEst(o, 'debtUnk', edDebtTag(last) ? `החוב לא ידוע: בדוח השנתי האחרון (${last.end}) יש שורת חוב, אבל היא כנראה רק חלק מהחוב (הריבית גבוהה מדי בשבילה), ולכן בדיקת החוב לא חושבה, והתשואה על ההון לא חושבה עם החוב החלקי` : `החוב לא ידוע: בדוח השנתי האחרון (${last.end}) אין שורת חוב שאפשר לקרוא, ולכן בדיקת החוב לא חושבה, והתשואה על ההון לא חושבה עם חוב אפס`);
+  if (!has(o.debt) && !debtUnk(last, prevY)) { o.debt = debtOf(last); noteEst(o, 'debt', edDebtTag(last) ? `מהדוח השנתי האחרון (${last.end}) במאגר של רשות ניירות הערך, ולא מהרבעון האחרון` : o.debt === 0 ? `בטבלת המאזן בדוח השנתי (${last.end}) אין שורת חוב` : `מטבלת המאזן בדוח השנתי (${last.end})${CIE_DEBT[ed.t] ? `. ${CIE_DEBT[ed.t]}` : ''}`); }
   // הספק משמיט לפעמים חלק מהחוב (למשל חוב שנפרע השנה). כשהדוח השנתי במאגר הוא מאותו תאריך כמו המאזן של הספק, ושם החוב גדול ביותר מ־10%, לוקחים את החוב מהדוח
   else if (has(o.debt) && o._fyEndDate && Math.abs(Date.parse(o._fyEndDate) - Date.parse(last.end)) <= 10 * 864e5 && edDebtTag(last) && !debtUnk(last, prevY) && debtOf(last) > o.debt * 1.1) {
     const was = o.debt; o.debt = debtOf(last); noteEst(o, 'debt', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק החוב לאותו תאריך נמוך יותר (${Math.round(was).toLocaleString('en-US')} מיליון), כנראה בלי חלק ממנו`);
@@ -945,7 +951,7 @@ async function fetchFMP(t, key) {
   const i0 = rows[0] || {};
   if (pos(num(i0.interestExpense)) && has(num(i0.operatingIncome))) o.intCov = r1(num(i0.operatingIncome) / num(i0.interestExpense));
   if (pos(num(b.totalCurrentLiabilities)) && has(num(b.totalCurrentAssets))) o.curRatio = Math.round(num(b.totalCurrentAssets) / num(b.totalCurrentLiabilities) * 100) / 100;
-  o._roicH = rows.slice(0, 5).map((r, i) => { const bb = bals[i]; if (!bb) return null; const ic = (num(bb.totalStockholdersEquity) || 0) + (num(provDebt(bb)) || 0) - (num(bb.cashAndShortTermInvestments ?? bb.cashAndCashEquivalents) || 0); return has(num(r.operatingIncome)) && ic > 0 ? num(r.operatingIncome) * 0.79 / ic : null; }).filter(has);
+  o._roicH = rows.slice(0, 5).map((r, i) => { const bb = bals[i]; if (!bb || num(bb.totalDebt) == null) return null; const ic = (num(bb.totalStockholdersEquity) || 0) + (num(provDebt(bb)) || 0) - (num(bb.cashAndShortTermInvestments ?? bb.cashAndCashEquivalents) || 0); return has(num(r.operatingIncome)) && ic > 0 ? num(r.operatingIncome) * 0.79 / ic : null; }).filter(has);
   o._roeH = rows.slice(0, 5).map((r, i) => { const bb = bals[i]; return bb && pos(num(bb.totalStockholdersEquity)) && has(num(r.netIncome)) ? num(r.netIncome) / num(bb.totalStockholdersEquity) : null; }).filter(has);
   o._epsH = rows.slice(0, 6).map(r => ({ y: fy(r), eps: num(r.epsDiluted ?? r.epsdiluted) })).filter(r => has(r.eps));
   const g = Array.isArray(gc) ? gc[0] : gc, p2 = Array.isArray(pt) ? pt[0] : pt;
@@ -953,7 +959,7 @@ async function fetchFMP(t, key) {
     target: p2 && (p2.targetConsensus ?? p2.targetMedian), low: p2 && p2.targetLow, high: p2 && p2.targetHigh, srcName: 'Financial Modeling Prep' });
   ttmFrom(qi, 'revenue', 'netIncome', o);
   if (Array.isArray(qi)) o._facts.qRev = qi.slice(0, 8).map(r => M(r.revenue));
-  if (Array.isArray(est)) applyEstimates(o, est.map(e => ({ year: effY(e.date, null), date: String(e.date || '').slice(0, 10), rev: M(e.revenueAvg), ni: M(e.netIncomeAvg), eps: num(e.epsAvg) })), o.revTTM, rows[0] ? fy(rows[0]) : Y, actualsOf(o, rows, 'netIncome'));
+  if (Array.isArray(est)) applyEstimates(o, est.map(e => ({ year: effY(e.date, null), date: String(e.date || '').slice(0, 10), rev: M(e.revenueAvg), ni: M(e.netIncomeAvg), eps: num(e.epsAvg) })), o.revTTM, rows[0] ? fy(rows[0]) : Y, actualsOf(o, rows, 'netIncome'), rows[0] ? M(rows[0].revenue) : null);
   const f = Array.isArray(flt) ? flt[0] : flt;
   if (f) {
     const ff = num(f.freeFloat), fs = num(f.floatShares), os = num(f.outstandingShares);
@@ -996,7 +1002,7 @@ async function fetchAV(t, key, base, ed) {
   const u = v => has(v) ? v * 1e6 : undefined;
   // חוב ומזומן רק כשהם מדווחים. בלי אף אחד מהמושגים הערך חסר, ולא אפס
   // אותו חישוב חוב כמו בשאר האפליקציה, וחוב שכנראה נמצא רק בחלקו נשאר חסר
-  const edDebt = y => { const p = eys[eys.indexOf(y) + 1]; return !(edDebtTag(y) || has(y.ltdCur)) || edDebtUnk(y, p) ? null : edDebtOf(y); };
+  const edDebt = y => { const p = eys[eys.indexOf(y) + 1]; return edDebtUnk(y, p) ? null : edDebtOf(y); };
   const edCash = y => !(has(y.cash) || has(y.sti)) ? null : (y.cash || 0) + (y.sti || 0);
   const ov = (await call('OVERVIEW', false)) || {};
   const inc = fresh ? { annualReports: eys.slice(0, 5).map(y => ({ fiscalDateEnding: y.end, reportedCurrency: 'USD', totalRevenue: u(y.rev), netIncome: u(y.ni), operatingIncome: u(y.opInc), interestExpense: u(y.intExp) })), quarterlyReports: [] } : await call('INCOME_STATEMENT', true);
@@ -1043,7 +1049,8 @@ async function fetchAV(t, key, base, ed) {
   o._eq = M(b.totalShareholderEquity);
   if (pos(num((i[0] || {}).interestExpense)) && has(num((i[0] || {}).operatingIncome))) o.intCov = r1(num(i[0].operatingIncome) / num(i[0].interestExpense));
   if (pos(num(b.totalCurrentLiabilities)) && has(num(b.totalCurrentAssets))) o.curRatio = Math.round(num(b.totalCurrentAssets) / num(b.totalCurrentLiabilities) * 100) / 100;
-  o._roicH = i.slice(0, 5).map((r, k) => { const bb = bs[k]; if (!bb) return null; const ic = (num(bb.totalShareholderEquity) || 0) + (num(bb.shortLongTermDebtTotal) || 0) - (num(bb.cashAndShortTermInvestments) || 0); return has(num(r.operatingIncome)) && ic > 0 ? num(r.operatingIncome) * 0.79 / ic : null; }).filter(has);
+  // שנה בלי חוב ידוע לא נכנסת לתשואה על ההון (ולא מחושבת עם חוב אפס)
+  o._roicH = i.slice(0, 5).map((r, k) => { const bb = bs[k]; if (!bb || num(bb.shortLongTermDebtTotal) == null) return null; const ic = (num(bb.totalShareholderEquity) || 0) + (num(bb.shortLongTermDebtTotal) || 0) - (num(bb.cashAndShortTermInvestments) || 0); return has(num(r.operatingIncome)) && ic > 0 ? num(r.operatingIncome) * 0.79 / ic : null; }).filter(has);
   o._roeH = i.slice(0, 5).map((r, k) => { const bb = bs[k]; return bb && pos(num(bb.totalShareholderEquity)) && has(num(r.netIncome)) ? num(r.netIncome) / num(bb.totalShareholderEquity) : null; }).filter(has);
   const dil = dilutionFrom(bs.map(r => ({ r, sh: num(r.commonStockSharesOutstanding) })));
   if (dil != null) { o.dilution = dil; noteEst(o, 'dilution', 'לפי מספר המניות במאזנים השנתיים'); }
@@ -1058,7 +1065,7 @@ async function fetchAV(t, key, base, ed) {
     if (ests.some(e => has(e.ni))) o._niPerSh = o.shares;
     if (ests.length) {
       if (ests.some(e => has(e.ni))) noteEst(o, 'ni1', 'רווח צפוי חושב מתחזית הרווח למניה כפול מספר המניות היום');
-      applyEstimates(o, ests, o.revTTM, i[0] ? fy(i[0]) : Y, actualsOf(o, i, 'netIncome'));
+      applyEstimates(o, ests, o.revTTM, i[0] ? fy(i[0]) : Y, actualsOf(o, i, 'netIncome'), i[0] ? M(i[0].totalRevenue) : null);
       // כשהשנה שכבר דווחה כבר לא ברשימת התחזיות, משווים את הרווח המתואם שדווח (כפי שהאנליסטים מודדים) לרווח שבדוחות
       if ((o._basisK == null || o._basisK === 'off') && !(o._cur && o._cur !== 'USD') && ests.some(e => pos(e.ni)) && pos(o.shares)) {
         const er = await softQ('EARNINGS');
@@ -2618,6 +2625,8 @@ function mergeFill(out, fill, need) {
       if (!h) { h = { year: c.year, fiscalYearEnd: c.fiscalYearEnd }; H.push(h); }
       for (const k of ['netIncome', 'operatingCashFlow', 'freeCashFlow', 'operatingIncome', 'equity']) if (num(h[k]) == null && num(c[k]) != null) { h[k] = num(c[k]); n++; }
     }
+    // השנים שנוספו נכנסות לפי הסדר, כי בהמשך השנה האחרונה ברשימה היא השנה האחרונה שדווחה
+    H.sort((a, b) => (effY(a && a.fiscalYearEnd, parseInt(a && a.year, 10)) || 0) - (effY(b && b.fiscalYearEnd, parseInt(b && b.year, 10)) || 0));
     if (n) got.push('cashHistory');
   }
   if (need.pe && Array.isArray(fill.pe)) {
@@ -2700,7 +2709,7 @@ async function goClaude(q0) {
     const f = out.fx && typeof out.fx === 'object' ? out.fx : {};
     const fx = pos(num(f.usdPerUnit)) ? { rate: num(f.usdPerUnit), date: typeof f.date === 'string' ? f.date.slice(0, 20) : today(), src: /^https:\/\//i.test(f.source || '') ? String(f.source).replace(/^https:\/\/(www\.)?([^/]+).*$/i, '$2').slice(0, 40) : 'חיפוש ברשת' } : null;
     // רווח למניה בעבר, לפני ההמרה: בעזרתו בודקים אם מספר המניות כבר ביחידות שנסחרות בארה״ב
-    const epsH0 = (Array.isArray(out.history) ? out.history : []).map(h => ({ y: effY(h && h.fiscalYearEnd, parseInt(h && h.year, 10)), eps: num(h && h.dilutedEps) })).filter(h => h.y > 1990 && has(h.eps));
+    const epsH0 = (Array.isArray(out.history) ? out.history : []).map(h => ({ y: effY(h && h.fiscalYearEnd, parseInt(h && h.year, 10)), eps: num(h && h.dilutedEps) })).filter(h => h.y > 1990 && has(h.eps)).sort((a, b) => a.y - b.y);
     const o = { ...data, _cur: cur, _hist: hist, _revF: revF, _niF: niF, _epsH: epsH0, marketCap: mcap, _ordSh: data.shares };
     delete o.shares;
     const cv = toUsd(o, fx, ticker, out.adrRatio && typeof out.adrRatio === 'object' ? out.adrRatio.value : null); cv0 = cv;
@@ -2715,7 +2724,7 @@ async function goClaude(q0) {
   const irC = indFind(typeof out.industry === 'string' ? out.industry : ''), imC = irC && indMult(irC);
   if (imC) { data.sectorMult = imC.m; data.industry = irC.he; data.cyc = irC.cyc ? 'yes' : 'no'; data.indGrowth = irC.g; }
   data.method = irC ? methodOf(irC) : secCode(out.sector, '', false) === 'realestate' ? 'reit' : 'pe';
-  const hx = (Array.isArray(out.history) ? out.history : []).map(h => ({ y: effY(h && h.fiscalYearEnd, parseInt(h && h.year, 10)), fcf: num(h && h.freeCashFlow), ocf: num(h && h.operatingCashFlow), ni: num(h && h.netIncome), op: num(h && h.operatingIncome), eq: num(h && h.equity), eps: num(h && h.dilutedEps), pe: num(h && h.pe) })).filter(h => h.y > 1990);
+  const hx = (Array.isArray(out.history) ? out.history : []).map(h => ({ y: effY(h && h.fiscalYearEnd, parseInt(h && h.year, 10)), fcf: num(h && h.freeCashFlow), ocf: num(h && h.operatingCashFlow), ni: num(h && h.netIncome), op: num(h && h.operatingIncome), eq: num(h && h.equity), eps: num(h && h.dilutedEps), pe: num(h && h.pe) })).filter(h => h.y > 1990).sort((a, b) => a.y - b.y);
   const kx = fxNote && cv0 ? cv0.rate : 1;
   if (hx.length) {
     data._fcfH = hx.map(h => ({ y: h.y, fcf: h.fcf, ocf: h.ocf, ni: h.ni }));

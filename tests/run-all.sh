@@ -24,7 +24,7 @@ node "$D/v0915.test.js"
 # ב־"a && b" set -e לא עוצר כשהבדיקה נכשלת, לכן if
 if [ -f "$(dirname "$H")/manifest.webmanifest" ]; then node "$D/web.test.js"; fi
 # כל קבוצה צריכה לצאת בהצלחה וגם לכתוב ALL PASSED. צינור עם tail היה מסתיר קריסה
-grp() { n=$1; shift; out=$("$@" 2>&1); c=$?; echo "$out" | tail -1; [ $c -eq 0 ] && echo "$out" | grep -q "ALL PASSED" && ! echo "$out" | grep -q "^FAIL" || { echo "$out" | grep -E "^FAIL|ERROR" | head -5; echo "FAIL group $n (exit $c)"; exit 1; }; }
+grp() { n=$1; shift; c=0; out=$("$@" 2>&1) || c=$?; echo "$out" | tail -1; [ $c -eq 0 ] && echo "$out" | grep -q "ALL PASSED" && ! echo "$out" | grep -q "^FAIL" || { echo "$out" | grep -E "^FAIL|ERROR" | head -5; echo "FAIL group $n (exit $c)"; exit 1; }; }
 grp personal-unit node "$D/personal-unit.js" "$D/../src/personal.js"
 grp personal-integ node "$D/personal-integ.js" "$H"
 for m in prov avgo2 avgoed p402 p402ovprem p402incprem migrate fail none; do node "$D/j26b.js" $m | grep -q "ERRORS \[\]" || { echo "FAIL provider $m"; exit 1; }; done

@@ -291,11 +291,12 @@
     all = all || Object.values(S.items);
     const host = $('infoDlg') || $('sapPanel'); if (!host) return;
     let m = $('sapMore');
-    if (!m) { m = document.createElement('div'); m.id = 'sapMore'; m.className = 'sap-more'; const ver = $('ver'); const at = ver && host.contains(ver) ? ver.closest('p') : null; at ? host.insertBefore(m, at) : host.appendChild(m); m.addEventListener('click', onClick); }
+    if (!m) { m = document.createElement('div'); m.id = 'sapMore'; m.className = 'sap-more'; const ver = $('ver'); const at = ver && host.contains(ver) ? ver.closest('p') : null; at ? host.insertBefore(m, at) : host.appendChild(m); m.addEventListener('click', ev => { ev.stopPropagation(); onClick(ev); }); }
     let h = '';
     if (all.length) {
       h += `<button type="button" class="sap-hbtn" data-sap="history"><span>היסטוריה</span><span class="small">${ltr(String(Object.values(S.items).reduce((a, e) => a + (e.hist || []).length, 0)))}</span></button>`;
-      h += `<details class="more"><summary>עוד</summary><div class="in"><div class="actions" style="margin-top:0"><button type="button" class="sm" data-sap="csv">הורדת ההיסטוריה כקובץ טבלה</button><button type="button" class="sm" data-sap="alerts">העתקת הרשימה להתראה</button><button type="button" class="sm" data-sap="clear">${Date.now() < S.clearArm ? 'לחצו שוב כדי למחוק הכול' : 'מחיקת הכול'}</button></div></div></details><div class="msg" data-sap-pmsg role="status"></div>`;
+      // אחרי הלחיצה הראשונה על ״מחיקת הכול״ התפריט נשאר פתוח, כדי שאפשר יהיה לראות ״לחצו שוב״
+      h += `<details class="more"${Date.now() < S.clearArm ? ' open' : ''}><summary>עוד</summary><div class="in"><div class="actions" style="margin-top:0"><button type="button" class="sm" data-sap="csv">הורדת ההיסטוריה כקובץ טבלה</button><button type="button" class="sm" data-sap="alerts">העתקת הרשימה להתראה</button><button type="button" class="sm" data-sap="clear">${Date.now() < S.clearArm ? 'לחצו שוב כדי למחוק הכול' : 'מחיקת הכול'}</button></div></div></details><div class="msg" data-sap-pmsg role="status"></div>`;
     }
     m.innerHTML = h;
   }
