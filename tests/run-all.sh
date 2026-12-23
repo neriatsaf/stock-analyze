@@ -23,6 +23,7 @@ node "$D/v0915.test.js"
 node "$D/v0916.test.js"
 node "$D/v0917.test.js"
 node "$D/v0918.test.js"
+node "$D/v0919.test.js"
 # גרסת האתר שאפשר להתקין: רק כשקובץ האפליקציה נמצא ליד הדף
 # ב־"a && b" set -e לא עוצר כשהבדיקה נכשלת, לכן if
 if [ -f "$(dirname "$H")/manifest.webmanifest" ]; then node "$D/web.test.js"; fi
@@ -37,6 +38,7 @@ node "$D/j29.js" claude | grep -q "ERRORS \[\]" || { echo "FAIL text"; exit 1; }
 node "$D/pretest.js" | grep -q "PRETEST PASSED" || { echo "FAIL pretest"; exit 1; }
 # בדיקות של סקריפטי הנתונים: רק כשהסקריפטים נמצאים ליד הבדיקות (במאגר בגיטהאב). בלעדיהם כתוב במפורש שהן לא רצו
 if [ -f "$D/../scripts/edgar.mjs" ]; then EDGAR_NO_RUN=1 node "$D/edgar-debt-splits.test.mjs"; else echo "SKIP edgar-debt-splits.test.mjs: אין כאן את סקריפטי הנתונים (הוא רץ בבדיקות במאגר)"; fi
+if [ -f "$D/../scripts/edgar.mjs" ]; then node "$D/edgar-refresh.test.mjs"; else echo "SKIP edgar-refresh.test.mjs: אין כאן את סקריפטי הנתונים (הוא רץ בבדיקות במאגר)"; fi
 # כל קובץ בדיקה בתיקייה חייב להיות מוזכר בקובץ הזה, כדי שבדיקה חדשה לא תישאר בלי הרצה
 for f in "$D"/*.test.js "$D"/*.test.mjs; do [ -e "$f" ] || continue; b=$(basename "$f"); grep -q "$b" "$0" || { echo "FAIL: $b לא מורץ ב־run-all.sh"; exit 1; }; done
 echo "all test groups passed"
