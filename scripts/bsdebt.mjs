@@ -64,7 +64,9 @@ function classify(f) {
   // מה שבסוגריים (״includes debt issued by consolidated VIEs״) לא הופך שורת חוב רגילה לשורה שלא נספרת
   // ״net of deferred financing costs״ ו״net of unamortized discount״ לא הופכים שורת חוב לשורה שלא נספרת
   const notOk = l0 => { const l = l0.replace(/\([^)]*\)/g, ' ').replace(/,?\s*net of\b.*$/i, ''); return !lease(l) && (!NOT.test(l) || /\bpromissory notes?\b/i.test(l) || (/\b(borrowings?|notes? payable|loans?)\b/i.test(l) && !NOT.test(l.replace(/receivables?|collateral\w*/ig, '')))); };
-  const debt = liab.filter(r => DEBT.test(clean(r.label)) && notOk(r.label) && !leaseOnly(r.label) && !/^total (current|non-?current|long-term)? ?liabilit/i.test(r.label));
+  // ״Current portion of long-term obligations״ בטבלה שבה ההתחייבויות לטווח ארוך הן בעיקר חכירות (חלק ״Long-term obligations״ עם שורות חכירה): זה החלק השוטף של החכירות, לא חוב (ווטסקו 2022)
+  const oblLease = liab.some(r => /long-term obligations/i.test(r.sec || '') && /lease liabilit/i.test(r.label));
+  const debt = liab.filter(r => DEBT.test(clean(r.label)) && notOk(r.label) && !leaseOnly(r.label) && !/^total (current|non-?current|long-term)? ?liabilit/i.test(r.label) && !(oblLease && /^current portion of long-term obligations\b/i.test(r.label.trim())));
   // ״סך החוב״ מחליף רק את השורות שבאותו חלק של המאזן (למשל סך החוב לטווח ארוך), לא את החוב השוטף
   const secs = [...new Set(debt.map(r => r.sec))], use = [];
   for (const sc of secs) {
@@ -81,6 +83,9 @@ function classify(f) {
         for (let i = at - 1, k2 = 1; i >= 0; i--, k2++) { if (/^total\b/i.test(ls[i].label) || !DEBT.test(clean(ls[i].label))) break; s2 += ls[i].vals[0] || 0; if (k2 >= 2 && Math.abs(s2 - v) <= 0.005 * v + 0.5) { const part = new Set(ls.slice(i, at)); for (let q = keep.length - 1; q >= 0; q--) if (part.has(keep[q])) keep.splice(q, 1); break; } } }
       // שורת ״סך״ שלא מסתכמת משתיים או יותר מהשורות שלפניה: מחליפה את כל השורות שלפניה בחלק הזה כשהיא לא קטנה מהן
       if (/^total\b/i.test(r.label) && keep.length && keep[keep.length - 1] !== r) { const v2 = r.vals[0], sAll = keep.reduce((a, q) => a + (q.vals[0] || 0), 0); if (typeof v2 === 'number' && v2 >= sAll - 0.5) keep.length = 0; }
+      // אותה שורה בסכום ברוטו ואחריה בסכום נטו (״Long-term debt, excluding current portion״ ואחר כך ״..., net of debt issuance costs״): רק הנטו נספר (אסנשל יוטיליטיז)
+      { const lr = r.label.trim().toLowerCase(), v3 = r.vals[0]; for (let q = keep.length - 1; q >= 0; q--) { const lq = keep[q].label.trim().toLowerCase(), u = keep[q].vals[0];
+        if (lr.startsWith(lq + ',') && typeof v3 === 'number' && typeof u === 'number' && u > 0 && v3 <= u && v3 >= 0.97 * u) { keep.splice(q, 1); break; } } }
       keep.push(r);
     }
     use.push(...keep);

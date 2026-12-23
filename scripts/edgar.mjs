@@ -7,7 +7,7 @@ import path from 'node:path';
 
 // המאגר מבקש בכל בקשה שם ודרך ליצור קשר. הערך נשמר כסוד בהגדרות המאגר בגיטהאב (SEC_UA), למשל: "Stock Analyze yourname@example.com"
 const UA = process.env.SEC_UA || '';
-const OUT = 'data/edgar', PIT = 'data/edgar-pit', TOP = Number(process.env.TOP || 1000), MAX = Math.min(1000, Number(process.env.MAX) || 150), STALE = 7 * 864e5;
+const OUT = 'data/edgar', PIT = 'data/edgar-pit', TOP = Number(process.env.TOP || 1000), MAX = Math.min(1000, Number(process.env.MAX) || 150), STALE = 7 * 864e5, MISS_FILE = 'data/edgar-missing.json', MISS_RETRY = 30 * 864e5;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let last = 0;
 async function get(url) {
@@ -170,13 +170,21 @@ async function main() {
   const list = Object.values(map).map(x => ({ t: String(x.ticker).toUpperCase().replace(/-/g, '.'), cik: String(x.cik_str).padStart(10, '0') }));
   const byT = Object.fromEntries(list.map(x => [x.t, x]));
   const extra = fs.existsSync('data/edgar-extra.txt') ? fs.readFileSync('data/edgar-extra.txt', 'utf8').split(/\s+/).map(s => s.trim().toUpperCase()).filter(s => /^[A-Z.]{1,6}$/.test(s)) : [];
+  const MISSING = fs.existsSync(MISS_FILE) ? JSON.parse(fs.readFileSync(MISS_FILE, 'utf8')) : {};
   let want = [...process.argv.slice(2), ...String(process.env.TICKERS || '').split(/[\s,]+/)].map(s => s.trim().toUpperCase()).filter(s => /^[A-Z.]{1,6}$/.test(s));
   if (!want.length) {
     const seen = new Set(), all = [];
     for (const x of [...extra.map(t => byT[t]).filter(Boolean), ...list.slice(0, TOP)]) if (!seen.has(x.t)) { seen.add(x.t); all.push(x.t); }
     const age = t => { try { return Date.now() - fs.statSync(path.join(OUT, t + '.json')).mtimeMs; } catch { return Infinity; } };
     const ageOf = t => { try { return Date.now() - Date.parse(JSON.parse(fs.readFileSync(path.join(OUT, t + '.json'), 'utf8')).upd); } catch { return Infinity; } };
-    want = all.filter(t => process.env.FORCE || ageOf(t) > STALE || !fs.existsSync(path.join(PIT, t + '.json'))).slice(0, MAX);
+    // שמות בלי נתונים שימושיים (בעיקר חברות זרות שלא מגישות דוחות שנתיים כאן) לא מקבלים קובץ, ולכן נראים ישנים בכל יום.
+    // הם נרשמים ב־data/edgar-missing.json ומנוסים שוב רק פעם בחודש, ובסוף התור, כדי שלא יתפסו את המקומות של חברות עם נתונים.
+    // שאר החברות נכנסות לפי הוותק של הקובץ, מהישן לחדש, כך שכל החברות מתעדכנות בסבב.
+    const tried = t => Date.parse(MISSING[t] || '') || 0;
+    const due = all.filter(t => process.env.FORCE || ageOf(t) > STALE || !fs.existsSync(path.join(PIT, t + '.json')));
+    const ag = t => Math.min(ageOf(t), 1e15), known = due.filter(t => !MISSING[t]).sort((p, q) => ag(q) - ag(p));
+    const retry = due.filter(t => MISSING[t] && (process.env.FORCE || Date.now() - tried(t) > MISS_RETRY)).sort((p, q) => tried(p) - tried(q));
+    want = [...known, ...retry].slice(0, MAX);
   }
   const BS = fs.existsSync('data/edgar-bs.json') ? JSON.parse(fs.readFileSync('data/edgar-bs.json', 'utf8')) : {};
   let ok = 0, miss = [];
@@ -199,6 +207,9 @@ async function main() {
       ok++;
     } catch (e) { console.log('error', t, e.message); miss.push(t); }
   }
+  // רישום השמות בלי נתונים, ומחיקה של מי שקיבל נתונים
+  { const now = new Date().toISOString(), m = { ...MISSING }; for (const t of miss) if (!fs.existsSync(path.join(OUT, t + '.json'))) m[t] = now; for (const t of want) if (!miss.includes(t)) delete m[t];
+    fs.writeFileSync(MISS_FILE, JSON.stringify(Object.fromEntries(Object.entries(m).sort()), null, 0)); }
   const have = fs.readdirSync(OUT).filter(f => /^[A-Z.]+\.json$/.test(f) && f !== 'index.json').map(f => f.replace(/\.json$/, '')).sort();
   fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify({ upd: new Date().toISOString(), count: have.length, tickers: have }));
   console.log('leak', JSON.stringify(LEAK));

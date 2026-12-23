@@ -54,20 +54,24 @@ function floatAt(c, D, cut) {
 const monthOf = d => Number(d.slice(8, 10)) <= 10 ? new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7) : d.slice(0, 7);
 // חוב: הסעיף הכולל, אבל לא פחות מסכום החלקים (לפעמים הסעיף הכולל הוא רק חלק), ובלי לספור חוב קצר פעמיים
 // חוב מתויג נמוך בהרבה מטבלת הפירעון: לא בבנק, והטבלה לא גדולה מכל ההתחייבויות (נכסים פחות הון)
-const matPart = (y, d) => !pos(y.nii) && pos(y.debtMat) && !(pos(y.assets) && has(y.eq) && y.debtMat > (y.assets - y.eq) * 1.02) && y.debtMat - d > 30 && d < 0.85 * y.debtMat;
+// בנק לעניין החוב: לפי קוד הענף של הרשות (בנקים, אשראי ומשכנתאות 6000 עד 6199, וקרן נדל״ן שמדווחת הכנסות ריבית נטו). חברות ביטוח נשארות כמו כל חברה, כמו קודם,
+// כמו שהדף מזהה בנקים. תג של הכנסות ריבית לבד לא הופך חברה לבנק (מדטרוניק, ווטסקו, קייסיז, שוואב). בלי קוד ענף: לפי התג, כמו קודם
+const bankSic = s => s >= 6000 && s <= 6199;
+const finY = y => typeof y._sic === 'number' ? (bankSic(y._sic) || (y._sic === 6798 && pos(y.nii))) : pos(y.nii);
+const matPart = (y, d) => !finY(y) && pos(y.debtMat) && !(pos(y.assets) && has(y.eq) && y.debtMat > (y.assets - y.eq) * 1.02) && y.debtMat - d > 30 && d < 0.85 * y.debtMat;
 function debtRaw(y) {
   // בלי סעיף חוב מתויג: החוב מטבלת המאזן בדוח (bsDebt), כמו באתר
   if (!debtTag(y) && has(y.bsDebt)) return y.bsDebt;
   const parts = (y.ltdNc || 0) + (y.ltdCur || 0), std = y.std || 0;
   let lt = Math.max(has(y.ltd) ? y.ltd : 0, parts);
   // הסעיף הכולל כבר כולל את החוב הקצר
-  if (has(y.ltd) && y.ltd >= parts && std > 0 && parts > 0 && Math.abs(y.ltd - parts - std) <= 0.03 * y.ltd) return pos(y.debtTot) ? Math.max(y.ltd, y.debtTot) : y.ltd;
+  if (has(y.ltd) && y.ltd >= parts && std > 0 && parts > 0 && Math.abs(y.ltd - parts - std) <= Math.min(0.03 * y.ltd, 0.1 * std)) return pos(y.debtTot) ? Math.max(y.ltd, y.debtTot) : y.ltd;
   // החוב השוטף והחוב הקצר הם אותו מספר בשני מושגים
   const dup = std > 0 && (((y.ltdCur || 0) > 0 && (Math.abs(std - y.ltdCur) <= 0.005 * Math.max(std, y.ltdCur) || (std >= y.ltdCur && std - y.ltdCur <= 0.03 * std))) || (pos(y.ltd) && Math.abs(std - y.ltd) <= 0.005 * y.ltd)); // גם חוב קצר ששווה לכל החוב לטווח ארוך: אותן אגרות חוב שנפרעות השנה (ניו יורק טיימס 2018)
   let d = lt + (dup ? 0 : std);
   if (!has(y.ltd) && (y.ltdCur || 0) > 0 && std > 0 && Math.abs(y.ltdCur - std) <= 0.03 * Math.max(y.ltdCur, std)) d = lt;
   // סך החוב כשהחברה מדווחת אותו כסכום אחד שכולל גם חוב קצר: לא פחות ממנו, ובלי להוסיף לו את החוב הקצר שוב
-  if (pos(y.debtTot)) d = Math.max(d, y.debtTot); if (pos(y.bsDebt) && !pos(y.nii) && y.bsDebt > d * 1.5 && ((pos(y.intExp) && y.intExp > 0.15 * d && y.intExp <= 0.15 * y.bsDebt) || (pos(y.debtEvI) && y.debtEvI > 2 * d && y.bsDebt >= 0.5 * y.debtEvI))) d = y.bsDebt;
+  if (pos(y.debtTot)) d = Math.max(d, y.debtTot); if (pos(y.bsDebt) && !finY(y) && y.bsDebt > d * 1.5 && ((pos(y.intExp) && y.intExp > 0.15 * d && y.intExp <= 0.15 * y.bsDebt) || (pos(y.debtEvI) && y.debtEvI > 2 * d && y.bsDebt >= 0.5 * y.debtEvI))) d = y.bsDebt;
   // חוב מתויג נמוך בהרבה מטבלת הפירעון בביאורים (קרן בלבד): כנראה רק חלק מהחוב (למשל רק החוב המובטח). פער קטן לא נחשב, כי בטבלה יש לפעמים חכירות או ניכיון
   // אז לוקחים את החוב מטבלת המאזן כשהוא מתאים לטבלת הפירעון, ואחרת החוב לא ידוע (בכלל של החוב הלא ידוע)
   // טבלה גדולה מכל ההתחייבויות היא טעות בנתונים, ולא נכנסת להשוואה
@@ -107,7 +111,9 @@ const debtCands = (y, withT = true) => {
   return [...out].filter(v => v > 0);
 };
 function debtPick(y, d0) {
-  if (pos(y.nii) || !debtTag(y)) return { d: d0 };
+  if (finY(y) || !debtTag(y)) return { d: d0 };
+  // מאזן שלם שהחוב בו פחות מחצי מהחוב המתויג, ובלי הוצאות ריבית בדוח: התגים הם בעיקר חכירות, והחוב הוא מה שבמאזן (ווטסקו: מסגרת אשראי או אפס)
+  if (y.bsOk && has(y.bsDebt) && y.bsDebt >= 0 && !has(y.intExp) && y.bsDebt < 0.5 * d0) return { d: y.bsDebt, sup: true, how: 'bs' };
   const sup = debtSup(y);
   if (!sup.length) return { d: d0 };
   const bs = sup.find(s => s[0] === 'bs');
@@ -119,7 +125,11 @@ function debtPick(y, d0) {
     // מקור קטן יותר לא מוכיח שחוב קצר נספר פעמיים: סך החוב המתויג או הטבלה לא כוללים לפעמים חוב קצר או מסגרות אשראי (פינקל וסט, בי־ג׳יי)
     // בטבלת הפירעון רק הפירעון של השנה הקרובה מוכיח כפילות, כי לפעמים היא מכסה רק את החלק שאינו שוטף (אמטק)
     // (והצירוף שמוריד צריך להתאים למקור: עד 1.5% כשמה שיורד הוא הפירעון של השנה הקרובה, ורק כשהחלק השוטף נוסף בנפרד לחוב, ועד אחוז בסך החוב המתויג)
-    const okRed = x => !!bs || !(x < d0) || dNear(x, d0, 0.01) || (dNear(x, v, 0.015) && pos(y.curM) && dNear(d0 - x, y.curM, 0.02) && !(pos(y.ltd) && y.ltd >= ((y.ltdNc > 0 ? y.ltdNc : 0) + (y.ltdCur > 0 ? y.ltdCur : 0)) * 0.995)) || (dNear(x, v, 0.01) && k === 'tot' && pos(y.ltdCur) && dNear(d0 - x, y.ltdCur, 0.02) && !dNear(v, has(y.ltd) ? y.ltd : 0, 0.005) && !dNear(v, y.ltdNc || 0, 0.005));
+    const okRed = x => !!bs || !(x < d0) || dNear(x, d0, 0.01) || (dNear(x, v, 0.015) && pos(y.curM) && dNear(d0 - x, y.curM, 0.02) && !(pos(y.ltd) && y.ltd >= ((y.ltdNc > 0 ? y.ltdNc : 0) + (y.ltdCur > 0 ? y.ltdCur : 0)) * 0.995)) || (dNear(x, v, 0.01) && k === 'tot' && pos(y.ltdCur) && dNear(d0 - x, y.ltdCur, 0.02) && !dNear(v, has(y.ltd) ? y.ltd : 0, 0.005) && !dNear(v, y.ltdNc || 0, 0.005))
+      // טבלת הפירעון שווה בדיוק לחוב לטווח ארוך המתויג, והחלקים (שאינו שוטף ושוטף) כוללים חכירות לפי המאזן: החוב בלי החכירות (קייסיז)
+      // סך החוב המתויג שווה בדיוק לחלק שאינו שוטף ועוד החלק השוטף, והחלק השוטף פחות החוב הקצר הוא הפירעון של השנה הקרובה: החוב הקצר כבר בתוך החלק השוטף (IFF 2021)
+      || (k === 'tot' && dNear(x, v, 0.002) && pos(y.ltdNc) && pos(y.ltdCur) && pos(y.std) && pos(y.curM) && y.std < y.ltdCur && dNear(v, y.ltdNc + y.ltdCur, 0.002) && dNear(y.ltdCur - y.std, y.curM, 0.03) && dNear(d0 - x, y.std, 0.02))
+      || (k === 'mat' && !!y.bsLease && pos(y.ltd) && dNear(x, y.ltd, 0.002) && dNear(x, v, 0.002));
     // הצירוף הקרוב ביותר מבין המותרים
     let c = debtCands(y, k !== 'tot').filter(x => dNear(x, v, k === 'bs' ? 0.015 : 0.02) && okRed(x)).sort((p, q) => Math.abs(p - v) - Math.abs(q - v))[0];
     // (סך חוב מתויג ששווה בדיוק לחוב לטווח ארוך הוא בעצם רק החוב לטווח ארוך, ולא מוכיח כפילות: קוואלקום ודובר 2018)
@@ -219,8 +229,10 @@ function evalAt(c, Y, prices, erp, fm) {
 // נתוני החברה: כפי שהוגשו לראשונה כשיש (בלי תיקונים מאוחרים), ואחרת הנתונים הרגילים
 function loadCo(t) {
   const fp = path.join('data/edgar-pit', t + '.json'), fe = path.join('data/edgar', t + '.json');
-  if (fs.existsSync(fp)) { const c = JSON.parse(fs.readFileSync(fp, 'utf8')); c.pit = true; return c; }
-  return fs.existsSync(fe) ? JSON.parse(fs.readFileSync(fe, 'utf8')) : null;
+  // קוד הענף עובר לכל שנה, כדי שהזיהוי של בנק בחישוב החוב יהיה כמו באתר
+  const sic = c => { if (c && typeof c.sic === 'number' && Array.isArray(c.years)) for (const y of c.years) y._sic = c.sic; return c; };
+  if (fs.existsSync(fp)) { const c = JSON.parse(fs.readFileSync(fp, 'utf8')); c.pit = true; return sic(c); }
+  return fs.existsSync(fe) ? sic(JSON.parse(fs.readFileSync(fe, 'utf8'))) : null;
 }
 const flOf = t => { const f = path.join('data/filings', t + '.json'); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).years || {} : null; };
 // מדד מובהקות לממוצע של סדרה שנתית: t רגיל, ובחפיפה של L שנים גם t מתוקן לחפיפה (tMA, לפי מקדם ניפוח של ברטלט)
