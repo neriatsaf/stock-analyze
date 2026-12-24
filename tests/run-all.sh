@@ -32,6 +32,8 @@ node "$D/v0927.test.js"
 node "$D/v0928.test.js"
 node "$D/v0929.test.js"
 node "$D/v0930.test.js"
+node "$D/v0931.test.js"
+node "$D/v0931c.test.js"
 # גרסת האתר שאפשר להתקין: רק כשקובץ האפליקציה נמצא ליד הדף
 # ב־"a && b" set -e לא עוצר כשהבדיקה נכשלת, לכן if
 if [ -f "$(dirname "$H")/manifest.webmanifest" ]; then node "$D/web.test.js"; fi

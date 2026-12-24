@@ -578,7 +578,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.9.30', currency: '$' },
+  meta: { version: '0.9.31', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -1447,7 +1447,8 @@ function mergeEdgar(o, ed) {
   const ys = splitAdjust(edYears(ed)).slice(-10);
   if (!ys.length) return false;
   const yOf = y => effY(y.end, parseInt(y.end, 10));
-  const fcfOf = y => has(y.ocf) ? y.ocf - (y.capex || 0) : null;
+  // בלי הוצאות השקעה בדוח התזרים החופשי לא ידוע, ולא שווה לתזרים מפעילות
+  const fcfOf = y => has(y.ocf) && has(y.capex) ? y.ocf - y.capex : null;
   // חוב לטווח ארוך כולל החלק השוטף כשהוא מדווח כסכום אחד, ואחרת שני החלקים
   // כמו בבדיקה לאחור: הסעיף הכולל, אבל לא פחות מסכום החלקים, ובלי לספור חוב קצר פעמיים
   const debtOf = edDebtOf;
@@ -1705,7 +1706,8 @@ async function fetchAV(t, key, base, ed) {
   const cfa = fresh ? eys.slice(0, 5).map(y => ({ fiscalDateEnding: y.end, operatingCashflow: u(y.ocf), capitalExpenditures: u(y.capex), netIncome: u(y.ni), depreciationDepletionAndAmortization: u(y.dna) }))
     : ((await softQ('CASH_FLOW')) || {}).annualReports || [];
   if (fresh) noteEst(o, 'revTTM', `מהדוח השנתי האחרון במאגר של רשות ניירות הערך (${eys[0].end}), כדי לחסוך בקשות מ־Alpha Vantage. בלי דוחות רבעוניים`);
-  const fcfAV = c => has(num(c.operatingCashflow)) ? num(c.operatingCashflow) - (num(c.capitalExpenditures) || 0) : null;
+  // בלי הוצאות השקעה התזרים החופשי לא ידוע, ולא שווה לתזרים מפעילות
+  const fcfAV = c => has(num(c.operatingCashflow)) && has(num(c.capitalExpenditures)) ? num(c.operatingCashflow) - num(c.capitalExpenditures) : null;
   const lagAV = d2 => !!(o._fyEndDate && d2 && Date.parse(o._fyEndDate) - Date.parse(d2) > 40 * 864e5);
   if (cfa.length && lagAV(cfa[0].fiscalDateEnding)) o._cfOld = String(cfa[0].fiscalDateEnding).slice(0, 10);
   if (cfa.length) { if (!o._cfOld) { o.fcfTTM = M(fcfAV(cfa[0])); o._fcfNi = M(cfa[0].netIncome); o._dna = M(cfa[0].depreciationDepletionAndAmortization); } o._fcfH = cfa.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfAV(c)), ocf: M(c.operatingCashflow), ni: M(c.netIncome) })); }
@@ -2239,7 +2241,9 @@ function analyze(d, q, S) {
   res.lightOpen = S.ignoreUnk ? res.qrows.filter(r => r.s === 'na' && r.light && !r.bonus).map(toCheck) : [];
   if (res.unknownKey && res.verdict.c === 'v-buy') {
     res.verdict = { v: 'גבולית', c: 'v-watch' };
-    res.lead = res.unknownKey === 1 ? 'המספרים עומדים בכללים, אבל שאלה חשובה אחת על העסק לא נבדקה או נענתה בביטחון נמוך. כדאי לבדוק אותה.' : `המספרים עומדים בכללים, אבל ${res.unknownKey} שאלות חשובות על העסק לא נבדקו או נענו בביטחון נמוך. כדאי לבדוק אותן.`;
+    // שם השאלה הפתוחה במשפט עצמו, כדי שיהיה ברור מה לבדוק
+    const kn = res.qrows.filter(r => (r.must || r.red) && (r.s === 'na' || r.lowc) && !r.light).map(r => `״${(Q_TEXT[r.id] || {}).short || r.name}״`);
+    res.lead = res.unknownKey === 1 ? `המספרים עומדים בכללים, אבל שאלה חשובה אחת על העסק לא נבדקה או נענתה בביטחון נמוך: ${kn[0]}. כדאי לבדוק אותה.` : `המספרים עומדים בכללים, אבל ${res.unknownKey} שאלות חשובות על העסק לא נבדקו או נענו בביטחון נמוך: ${kn.join(', ')}. כדאי לבדוק אותן.`;
   }
   warnFail.forEach(r => why.push(`לתשומת לב: ${concern(r)}`));
   // בדיקת סבירות: שווי הוגן רחוק מאוד מהמחיר הוא כמעט תמיד נתון חריג, לא הערכת שווי
