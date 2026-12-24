@@ -77,7 +77,7 @@ const row = (r, name) => r.rows.find(x => x.t.startsWith(name)) || { cls: '', t:
   // 4. שנת כספים שמסתיימת בינואר: נקראת 2027/28, בקטע אחד
   const jan = numbers(); jan.fy1End = '2028-01-30';
   r = await run({ nums: jan, ans: answers() });
-  const calc = [...r.d.querySelectorAll('#report .calc li')].map(x => x.innerHTML).join(' ');
+  const calc = [...r.d.querySelectorAll('#report .calc li')].map(x => x.textContent).join(' ');
   ok(/רווח צפוי למניה ב־2028\/29/.test(calc) && /מחיר יעד לתחילת 2028\/29/.test(calc), 'January fiscal year named with both years', calc.slice(0, 300));
   ok(r.src.some(t => /רווח נקי צפוי ב־2027\/28/.test(t)), 'source labels use both years too', r.src.slice(0, 20));
 

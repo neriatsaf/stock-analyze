@@ -532,7 +532,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.9.26', currency: '$' },
+  meta: { version: '0.9.27', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -1897,7 +1897,7 @@ function brTxt(m) {
 }
 function implTxt(v, d) {
   const m = v && v.impl; if (!m) return '';
-  let t = `המחיר מניח שהתזרים יצמח ${m.over ? 'ביותר מ־100%' : `ב־${pct(m.g, 0)}`} בשנה בהתחלה, ויאט עד ${T.termG}% בשנה העשירית${m.over ? '' : `, כלומר כ־${pct(m.c5, 0)} בשנה בממוצע ב־5 השנים הקרובות`}${m.under ? ' (או ירידה חדה יותר: זה הגבול של החישוב)' : ''}${has(m.past) ? `. ב־3 השנים האחרונות ${m.pastRev ? `ההכנסות ${m.past < 0 ? `ירדו ב־${pct(-m.past, 0)}` : `צמחו ב־${pct(m.past, 0)}`}` : `הרווח למניה ${m.past < 0 ? `ירד ב־${pct(-m.past, 0)}` : `צמח ב־${pct(m.past, 0)}`}`} בשנה` : ''}.`;
+  let t = `המחיר מניח שהתזרים ${m.over ? 'יצמח ביותר מ־100%' : m.g < 0 ? `יתכווץ ב־${pct(-m.g, 0)}` : `יצמח ב־${pct(m.g, 0)}`} בשנה בהתחלה, ויאט עד ${T.termG}% בשנה העשירית${m.over ? '' : `, כלומר ${m.c5 < 0 ? `ירידה של כ־${pct(-m.c5, 0)}` : `כ־${pct(m.c5, 0)}`} בשנה בממוצע ב־5 השנים הקרובות`}${m.under ? ' (או ירידה חדה יותר: זה הגבול של החישוב)' : ''}${has(m.past) ? `. ב־3 השנים האחרונות ${m.pastRev ? `ההכנסות ${m.past < 0 ? `ירדו ב־${pct(-m.past, 0)}` : `צמחו ב־${pct(m.past, 0)}`}` : `הרווח למניה ${m.past < 0 ? `ירד ב־${pct(-m.past, 0)}` : `צמח ב־${pct(m.past, 0)}`}`} בשנה` : ''}.`;
   if (m.br && !m.over) t += ` ${brTxt(m)}`;
   else t += ` אצל חברה טיפוסית בשוק המחיר מניח כ־${pct(MKT_IMPL.g, 0)}, מול כ־${pct(MKT_IMPL.past, 0)} בעבר.`;
   if (pos(m.pe) && pos(v.mult) && m.pe > v.mult * 1.5) t += ` המחיר שווה פי ${Math.round(m.pe)} מהרווח הצפוי לשנה הבאה, והכללים נותנים פי ${Math.round(v.mult * 10) / 10}.`;
@@ -2234,20 +2234,36 @@ function toCheck(r) {
 // מספר, אחוז, סכום, תאריך, יחס (10:1), שבר (1/3), שעה (16:30), טווח (5-7%, 25-26.10.2026), 10b5-1, 10-for-1.
 // סוגריים וסימני פיסוק בקצוות נשארים בצד העברי, כדי שיתהפכו כמו שצריך. תחילית עברית עם מקף (ב־21%) לא נכנסת לקטע
 const NUM_RE = /[A-Za-z][\w&.'’\/+-]*(?:[ \u00A0]+[$₪€]?[\w&.'’\/+$%-]*[A-Za-z0-9%])*|[^\s\u0590-\u05FF]*\d[^\s\u0590-\u05FF]*/g;
-function B(s) {
+// מפרק טקסט לקטעים: מספר או מילה באנגלית (קטע משמאל לימין) והטקסט העברי שביניהם
+function numChunks(s) {
   s = String(s ?? '—').replace(/([\u05D0-\u05EA])[-–](?=\S)/g, '$1\u05BE');
-  let out = '', i = 0;
+  const out = []; let i = 0;
   for (const m of s.matchAll(NUM_RE)) {
-    // מקף או לוכסן בין מספר למילה בעברית (12-חודשי, 10%/שנה, שנה/10%) שייכים לצד העברי, כדי שיישארו בין המילה למספר
+    // מקף או לוכסן בין מספר למילה בעברית (12-חודשי, 10%/שנה, שנה/10%) שייכים לצד העברי, כדי שיישארו בין המילה למספר.
+    // מקף רגיל בתחילת קטע הוא תמיד מינוס: מקף שבא אחרי אות עברית כבר הוחלף למעלה במקף עברי (ב־-12%, ל־(-5%), שנה/-3%).
     const heb = ch => /[\u05D0-\u05EA\u05BE]/.test(ch || '');
-    let lead = (m[0].match(/^[(\[{"'«“]+/) || [''])[0];
-    if (heb(s[m.index - 1]) || heb(s[m.index + lead.length - 1])) lead += (m[0].slice(lead.length).match(/^[-–\/]+/) || [''])[0];
+    const lead = (m[0].match(heb(s[m.index - 1]) ? /^[(\[{"'«“:;,\/]+/ : /^[(\[{"'«“:;,]+/) || [''])[0];
     let w = m[0].slice(lead.length).replace(/[.,;:!?)\]}"'»”]+$/, '');
     if (heb(s[m.index + lead.length + w.length])) w = w.replace(/[-–\/]+$/, '');
     if (!/\d|[A-Za-z]/.test(w)) continue;
-    out += esc(s.slice(i, m.index + lead.length)) + `<bdi dir="ltr" class="num">${esc(w)}</bdi>`; i = m.index + lead.length + w.length;
+    const at = m.index + lead.length;
+    if (at > i) out.push([s.slice(i, at), 0]);
+    out.push([w, 1]); i = at + w.length;
   }
-  return out + esc(s.slice(i));
+  if (i < s.length) out.push([s.slice(i), 0]);
+  return out;
+}
+function B(s) { return numChunks(s).map(([t, n]) => n ? `<bdi dir="ltr" class="num">${esc(t)}</bdi>` : esc(t)).join(''); }
+// טקסט פשוט (הדוח המועתק): כל מספר בתוך בידוד משמאל לימין, כדי שהמינוס, המטבע והאחוז יישארו במקומם גם אחרי הדבקה
+function BT(s) { return numChunks(s).map(([t, n]) => n ? `\u2066${t}\u2069` : t).join(''); }
+// שורה של HTML שכבר בנויה: עוטף מספרים רק בטקסט שמחוץ לתגיות ומחוץ לקטעי מספר קיימים
+function BH(h) {
+  let depth = 0;
+  return String(h).split(/(<[^>]*>|&[#\w]+;)/).map(p => {
+    if (/^</.test(p)) { if (/^<bdi\b/i.test(p)) depth++; else if (/^<\/bdi>/i.test(p)) depth--; return p; }
+    if (!p || /^&[#\w]+;$/.test(p) || depth > 0) return p;
+    return numChunks(p).map(([t, n]) => n ? `<bdi dir="ltr" class="num">${t}</bdi>` : t).join('');
+  }).join('');
 }
 const ST_ORDER = { fail: 0, border: 1, pass: 2, na: 3 };
 
@@ -2466,7 +2482,7 @@ function render(res) {
     im && !im.over ? `צמיחה שהמחיר מניח: ${implTxt(v, d)}` : !im ? (IMPL_WHY[v.implWhy] || IMPL_WHY.nofcf) : null,
     v.year != null ? `שנת היעד: שנת הכספים שמסתיימת ב${MONTHS[FISC.m - 1]} ${fyEnd(fyL(v.year), FISC.m).getFullYear()}, בעוד ${v.yrs} שנים (${esc(v.yearWhy)})` : 'לא נמצאה שנה רווחית בתחזית',
     v.eps != null ? `רווח צפוי למניה ב־${fyLab(v.year)}: <b>${money(v.eps)}</b> (${esc(v.epsSrc)})` : null,
-    ...v.steps.map(B),
+    ...v.steps.map(B).map(x => '\u0000' + x),
     v.mult != null ? `${v.method === 'bank' ? 'מכפיל הון' : 'מכפיל סופי'}: <b>${v.mult}</b>` : 'חסר מכפיל ענף',
     v.target != null ? `מחיר יעד ${v.hz != null ? 'לתחילת' : 'לסוף'} ${fyLab(v.year)}: ${v.method === 'bank' ? 'השווי היום עם התשואה הנדרשת עד שנת היעד' : v.method === 'reit' ? 'תזרים מהנכסים למניה כפול מכפיל' : 'רווח למניה כפול מכפיל'} = <b>${money(v.target)}</b>, תשואה כוללת ${pct(v.ret)}` : null,
     v.annual != null ? `תשואה שנתית בריבית דריבית, אם המחיר יגיע למחיר היעד: <b>${pct(v.annual)}</b>. בבדיקה לאחור זה לא ניבא תשואה, ולכן זה רק לפרטים` : null,
@@ -2474,7 +2490,7 @@ function render(res) {
     v.fair != null ? `שווי הוגן היום: <b>${money(v.fair)}</b>. זה המחיר הגבוה ביותר שבו המניה עדיין מניבה את התשואה הנדרשת` : null,
     v.scen ? `תרחישים: רע ${money(v.scen.bear)} (${v.method === 'bank' ? `תשואה על ההון נמוכה ב־${T.haircut}%` : v.method === 'reit' ? `תזרים מהנכסים נמוך ב־${T.haircut}%` : `תחזיות נמוכות ב־${T.haircut}% והמכפיל הנמוך מבין החישובים`}), רגיל ${money(v.scen.base)}, טוב ${money(v.scen.bull)} (${v.method === 'bank' ? `תשואה על ההון גבוהה ב־${T.bull}%` : v.method === 'reit' ? `תזרים מהנכסים גבוה ב־${T.bull}%` : `תחזיות גבוהות ב־${T.bull}% והמכפיל הגבוה`})` : null,
     v.dcf && !v.dcf.neg ? `שווי לפי תזרים מזומנים: <b>${money(v.dcf.v)}</b>. תזרים חופשי ${mil(v.dcf.f0 + v.dcf.sbc)}${v.dcf.sbc ? ` פחות תגמול במניות ${mil(v.dcf.sbc)}` : ''}, צומח לפי תחזית הרווח ואז דועך ל־${T.termG}% בשנה, מהוון ב־${pct(v.dcf.r)}${emerging(d) ? ` (כולל ${T.ctryPrem}% לחברה משוק מתפתח)` : ''}. ${pct(v.dcf.pvShare, 0)} מהשווי מעשר השנים הקרובות` : null
-  ].filter(Boolean);
+  ].filter(Boolean).map(x => x[0] === '\u0000' ? x.slice(1) : BH(x));
   const row = r => `<tr><td>${esc(r.name)}<div class="ex">${esc(r.why || '')}${r.must ? ' · חובה' : r.red ? ' · כישלון הוא סימן אזהרה' : r.heavy ? ' · משקל גבוה בציון' : r.warn ? ' · לתשומת לב בלבד, לא משפיע על הציון' : r.ctx ? ' · הקשר בלבד, לא משפיע על המסקנה' : ''}</div></td><td>${N(r.v)}</td><td>${B(r.thr || '')}</td><td class="st s-${r.s}">${r.bonus && r.s === 'na' ? 'זכות' : ST[r.s]}</td></tr>`;
   const notes = [];
   for (const w of SANITY) notes.push(`בדיקת סבירות: ${w}`);
@@ -2580,7 +2596,7 @@ function reportText(res) {
   L.push('', 'בדיקות:', ...res.rows.map(r => `- ${r.name}: ${r.v} (${ST[r.s]})`));
   L.push('', 'שאלות:', ...res.qrows.map(r => `- ${r.name}: ${r.v}`));
   L.push('', 'נוצר במנתח המניות.');
-  return L.join('\n');
+  return L.map(x => x ? BT(x) : x).join('\n');
 }
 async function copy(text, el) {
   try { await navigator.clipboard.writeText(text); el.className = 'msg ok'; el.textContent = 'הועתק'; }
@@ -3652,7 +3668,7 @@ function autoAnswers(f, d, code) {
   const q = f.qRev || [];
   if (q.length >= 8 && q.every(pos)) {
     const g1 = (q[0] + q[1]) / (q[4] + q[5]) - 1, g2 = (q[2] + q[3]) / (q[6] + q[7]) - 1;
-    put('momentum', g1 >= 0 && g1 >= g2 - 0.1 ? 'yes' : 'no', `בשני הרבעונים האחרונים ההכנסות השתנו ב־${pc(g1)} לעומת אשתקד, מול ${pc(g2)} בשניים שלפניהם`);
+    put('momentum', g1 >= 0 && g1 >= g2 - 0.1 ? 'yes' : 'no', `בשני הרבעונים האחרונים ההכנסות ${g1 < 0 ? `ירדו ב־${pc(-g1)}` : `עלו ב־${pc(g1)}`} לעומת אשתקד, מול ${g2 < 0 ? `ירידה של ${pc(-g2)}` : `עלייה של ${pc(g2)}`} בשניים שלפניהם`);
   }
   // חברה בשלב מוקדם
   if (has(d.dilution) && d.productRevenue === 'no') {
