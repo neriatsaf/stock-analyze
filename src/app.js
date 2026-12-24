@@ -198,7 +198,7 @@ function num(s) {
 function yn(v) { const s = String(v ?? '').trim(); return /^(yes|כן|true|1|y)$/i.test(s) ? 'yes' : /^(no|לא|false|0|n)$/i.test(s) ? 'no' : ''; }
 const AUTO = { on: false };
 // CFOLD: שנת התזרים האחרונה אצל הספק, כשהיא ישנה משנת הרווח ואין תזרים חדש יותר
-let HIST = null, ANALYST = null, REVF = null, NIF = null, TTMY = null, DEEP = null, SANITY = [], CFOLD = null, DIL1 = null;
+let HIST = null, ANALYST = null, REVF = null, NIF = null, TTMY = null, DEEP = null, SANITY = [], CFOLD = null, DIL1 = null, QTR = null;
 // מכפיל הסקטור לפני ההחלפה במכפיל הענף, ויחס ההתאמה בין התחזית לרווח בדוחות ('off' כשהפער גדול מדי)
 let SECM = null, BASISK = null, FCFNI = null;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
@@ -241,16 +241,42 @@ const LAYOUT = [
 
 /* ---------- בניית הטופס ---------- */
 $('ver').textContent = 'גרסה ' + CONFIG.meta.version;
-// מידע והגדרות: חלון קטן מאחורי סמל המידע, כדי שהמסך הראשי יישאר נקי
+// תפריט צד: כל ההגדרות והמידע מאחורי כפתור אחד, כדי שהמסך הראשי יישאר נקי
 {
-  const dlg = $('infoDlg');
-  const close = () => { if (dlg.close) dlg.close(); else dlg.removeAttribute('open'); };
-  $('infoBtn').addEventListener('click', () => { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); });
+  const dlg = $('infoDlg'), btn = $('infoBtn');
+  // באפליקציה המותקנת, כפתור החזור של הטלפון סוגר את התפריט ולא יוצא מהאפליקציה
+  const useHist = !window.claude && typeof history !== 'undefined' && history.pushState;
+  let pushed = false;
+  const close = () => { if (dlg.close) { if (dlg.open) dlg.close(); } else { dlg.removeAttribute('open'); onClosed(); } };
+  const onClosed = () => { btn.setAttribute('aria-expanded', 'false'); if (pushed) { pushed = false; try { if (history.state && history.state.saMenu) history.back(); } catch (e) {} } };
+  btn.addEventListener('click', () => {
+    if (dlg.showModal) { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');
+    btn.setAttribute('aria-expanded', 'true');
+    if (useHist && !pushed) { try { history.pushState({ saMenu: 1 }, ''); pushed = true; } catch (e) {} }
+  });
+  dlg.addEventListener('close', onClosed);
+  if (useHist) window.addEventListener('popstate', () => { if (pushed) { pushed = false; if (dlg.open) close(); } });
   $('infoClose').addEventListener('click', close);
+  // הקשה מחוץ לתפריט סוגרת אותו
   dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
   // החלפה או מחיקה של מפתח פותחות את תיבת המפתח במסך הראשי
   for (const id of ['keyEdit', 'keyDel']) $(id).addEventListener('click', close);
 }
+// מצב תצוגה: לפי המכשיר, בהיר או כהה. נשמר בדפדפן הזה, ושורת המצב באפליקציה המותקנת בצבע הרקע
+const THEME_BG = { light: '#f5f5f7', dark: '#000000' };
+function applyTheme(t) {
+  t = t === 'light' || t === 'dark' ? t : '';
+  document.documentElement.style.colorScheme = t;
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) {
+    const md = m.dataset.media ?? m.getAttribute('media') ?? '';
+    if (!m.dataset.media) m.dataset.media = md;
+    if (t) { m.setAttribute('content', THEME_BG[t]); m.removeAttribute('media'); }
+    else { m.setAttribute('content', /dark/.test(md) ? THEME_BG.dark : THEME_BG.light); if (md) m.setAttribute('media', md); }
+  }
+  for (const r of document.querySelectorAll('input[name="theme"]')) r.checked = r.value === t;
+}
+applyTheme(store.get('sa.theme'));
+for (const r of document.querySelectorAll('input[name="theme"]')) r.addEventListener('change', () => { if (!r.checked) return; store.set('sa.theme', r.value || null); applyTheme(r.value); });
 const FMAP = Object.fromEntries(CONFIG.fields.map(f => [f.k, f]));
 const NEG = /^(revGrowth|revGrowth3y|niTTM|niRest|ni\d|eps\d|dilution|fcfTTM|histG|roic|roe|marginAvg|fcfConv|ocfConv|bvps|ffoPS)$/;
 function fieldHTML(f) {
@@ -410,6 +436,8 @@ function ttmFrom(q, revKey, niKey, o) {
   if (isFinite(n4)) o.niTTM = n4;
   if (q.length >= 8) { const p4 = sum(q.slice(4, 8), revKey); if (isFinite(r4) && pos(p4)) o.revGrowth = r1((r4 / p4 - 1) * 100); }
   o._ttm = true; o._ttmEnd = String(q[0].date || q[0].fiscalDateEnding || '').slice(0, 10);
+  // ארבעת הרבעונים האחרונים, לגרף של השנה הנוכחית (מה שכבר דווח)
+  o._qtr = q.slice(0, 4).map(r => ({ end: String(r.date || r.fiscalDateEnding || '').slice(0, 10), rev: num(r[revKey]) == null ? null : num(r[revKey]) / 1e6, ni: num(r[niKey]) == null ? null : num(r[niKey]) / 1e6 }));
 }
 // המלצות אנליסטים במבנה אחיד
 const AN_CODES = ['sbuy', 'buy', 'hold', 'sell', 'ssell'];
@@ -1855,6 +1883,16 @@ function ringSVG(score) {
   const r = 26, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, score || 0));
   return `<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}" fill="none" stroke-width="7" style="stroke:color-mix(in srgb,var(--mute) 18%,transparent)"/><circle cx="32" cy="32" r="${r}" fill="none" stroke-width="7" stroke-linecap="round" transform="rotate(-90 32 32)" stroke-dasharray="${(c * p / 100).toFixed(1)} ${c.toFixed(1)}" style="stroke:var(--blue)"/></svg>`;
 }
+// סכום הרבעונים שכבר דווחו בשנת הכספים שאחרי השנה האחרונה בדוחות השנתיים. בלי רבעונים: null
+function ytdOf(lastY) {
+  if (!lastY || !Array.isArray(QTR) || !QTR.length) return null;
+  const yy = lastY + 1, s = fyEnd(lastY, FISC.m).getTime(), e = fyEnd(yy, FISC.m).getTime();
+  const qs = QTR.filter(q => { const t = Date.parse(q.end); return isFinite(t) && t > s + 20 * DAY && t <= e + 20 * DAY; });
+  if (!qs.length || qs.length > 3) return null;
+  const sum = k => qs.every(q => has(q[k])) ? qs.reduce((t, q) => t + q[k], 0) : null;
+  const rev = sum('rev'), ni = sum('ni');
+  return has(rev) || has(ni) ? { y: yy, k: qs.length, rev, ni } : null;
+}
 function trendData(d) {
   const rows = [];
   if (HIST && HIST.length) for (const h of HIST) rows.push({ y: String(h.y), rev: h.rev, ni: h.ni });
@@ -1862,12 +1900,16 @@ function trendData(d) {
   let lastY = HIST && HIST.length ? HIST[HIST.length - 1].y : Y;
   // השנה שכבר דווחה ברבעונים אבל עוד לא בדוח השנתי: ארבעת הרבעונים האחרונים
   if (HIST && HIST.length && TTMY && TTMY > lastY && TTMY <= Y && (has(d.revTTM) || has(d.niTTM))) { rows.push({ y: String(TTMY), rev: d.revTTM, ni: d.niTTM }); lastY = TTMY; }
+  // השנה הנוכחית: מה שכבר דווח ברבעונים שלה (1 עד 3), מול התחזית לכל השנה
+  const ytd = ytdOf(HIST && HIST.length ? lastY : null);
   for (let i = 0; i <= 5; i++) {
     const yy = fyL(i); if (yy <= lastY) continue;
     const ni = i >= 1 && has(d['ni' + i]) ? d['ni' + i] : NIF && has(NIF[yy]) ? NIF[yy] : null;
     const rev = i === 2 && has(d.rev2) ? d.rev2 : REVF && has(REVF[yy]) ? REVF[yy] : null;
-    if (has(ni) || has(rev)) rows.push({ y: String(yy), rev, ni, f: true });
+    const yt = ytd && ytd.y === yy ? ytd : null;
+    if (has(ni) || has(rev) || yt) rows.push(Object.assign({ y: String(yy), rev, ni, f: true }, yt ? { ytd: { k: yt.k, rev: yt.rev, ni: yt.ni } } : {}));
   }
+  if (ytd && !rows.some(r => r.ytd)) rows.push({ y: String(ytd.y), rev: null, ni: null, f: true, ytd: { k: ytd.k, rev: ytd.rev, ni: ytd.ni } });
   // עד 6 שנים בגרף, כדי שהמספרים יישארו קריאים: השנים הישנות יורדות קודם
   while (rows.length > 6 && rows.length > 2 && !rows[0].f && !rows[1].f) rows.shift();
   return rows;
@@ -1877,45 +1919,69 @@ const barPath = (x, y, w, h, up) => { const r = Math.min(4, w / 2, h); if (h <= 
   ? `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`
   : `M${x},${y}V${y + h - r}Q${x},${y + h} ${x + r},${y + h}H${x + w - r}Q${x + w},${y + h} ${x + w},${y + h - r}V${y}Z`; };
 function colsSVG(rows, W = 340, mt) {
-  const vals = rows.flatMap(r => [r.rev, r.ni]).filter(has);
+  const vals = rows.flatMap(r => [r.rev, r.ni, r.ytd && r.ytd.rev, r.ytd && r.ytd.ni]).filter(has);
   const n = rows.length; if (!n || !vals.length) return '';
   // תוויות מספר רק בשנה האחרונה שדווחה ובשנה האחרונה בגרף. בשאר השנים המספרים במעבר עם העכבר או בנגיעה
   const lastAct = rows.reduce((k, r, i) => r.f ? k : i, -1);
-  const lab = new Set(n <= 3 ? rows.map((_, i) => i) : [lastAct, n - 1].filter(i => i >= 0));
+  // השנה הנוכחית עם מה שדווח עד כה קודמת, אחריה השנה האחרונה שדווחה ואחריה השנה האחרונה בגרף
+  const yi = rows.findIndex(r => r.ytd);
+  const labOrder = (n <= 3 ? rows.map((_, i) => i) : [yi, lastAct, n - 1]).filter((i, j, a) => i >= 0 && a.indexOf(i) === j);
   // התוויות של שנה מסודרות זו מעל זו, מעל העמודות שמתחתיהן, עם נקודה בצבע של העמודה. כך הן לא נוגעות בעמודה שכנה
   // ולא יוצאות מהגרף, בכל רוחב. LH: גובה שורה, TW: רוחב משוער של תו בגודל 12 מודגש
-  const LH = 15, TW = 7.2, DOT = 12, top = 8 + 2 * LH + 4, bot = 28, H = 214;
+  const LH = 15, TW = 7.2, DOT = 12, top = 8 + 2 * LH + 4, bot = yi >= 0 ? 42 : 28, H = yi >= 0 ? 228 : 214;
   const mx = Math.max(0, ...vals), mn = Math.min(0, ...vals), span = (mx - mn) || 1;
   const y0 = top + (mx / span) * (H - top - bot), sc = (H - top - bot) / span;
   const gw = W / n, bw = Math.max(6, Math.min(26, gw / 3.2)), gap = 2;
   const fmtY = r => r.y + (r.f ? '*' : '');
   const bars = [];
+  const bar = (i, k, v, x, f, base) => { const b0 = base || 0, h = Math.max(1, Math.abs(v - b0) * sc), up = v >= 0, y = up ? y0 - Math.abs(v) * sc : y0 + Math.abs(b0) * sc;
+    bars.push({ i, k, v, x, y: up ? y : y, h, f, up, part: !!base }); };
   rows.forEach((r, i) => { const cx = gw * i + gw / 2;
-    [['rev', -bw / 2 - gap / 2], ['ni', bw / 2 + gap / 2]].forEach(([k, dx]) => { const v = r[k]; if (!has(v)) return;
-      const h = Math.max(1, Math.abs(v) * sc), x = cx + dx - bw / 2, y = v >= 0 ? y0 - h : y0; bars.push({ i, k, v, x, y, h }); }); });
-  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc('הכנסות ורווח לפי שנים: ' + rows.map(r => `${fmtY(r)} הכנסות ${big(r.rev)}, רווח ${big(r.ni)}`).join('; '))}">`;
+    [['rev', -bw / 2 - gap / 2], ['ni', bw / 2 + gap / 2]].forEach(([k, dx]) => { const v = r[k], a = r.ytd ? r.ytd[k] : null, x = cx + dx - bw / 2;
+      // מה שדווח עד כה מלא, וההשלמה לתחזית מקווקוות מעליו. כשהדיווח כבר עבר את התחזית: רק הדיווח.
+      // רווח והפסד בכיוונים הפוכים לא נערמים: כל אחד בצד שלו של קו האפס
+      if (has(a) && has(v) && a * v > 0 && Math.abs(a) < Math.abs(v)) { bar(i, k, a, x, false); bar(i, k, v, x, true, a); }
+      else if (has(a) && has(v) && a * v > 0) bar(i, k, a, x, false);
+      else { if (has(a)) bar(i, k, a, x, false); if (has(v)) bar(i, k, v, x, !!r.f); } }); });
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc('הכנסות ורווח לפי שנים: ' + rows.map(r => `${fmtY(r)} הכנסות ${big(r.rev)}, רווח ${big(r.ni)}${r.ytd ? `, עד כה ב־${r.ytd.k} רבעונים: הכנסות ${big(r.ytd.rev)}, רווח ${big(r.ytd.ni)}` : ''}`).join('; '))}">`;
   s += `<line x1="0" x2="${W}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" class="c-base"/>`;
   for (const b of bars) { const r = rows[b.i];
-    const c = (b.k === 'ni' && b.v < 0 ? 'c-loss' : b.k === 'rev' ? 'c-rev' : 'c-ni') + (r.f ? ' c-f' : '');
-    s += `<path d="${barPath(b.x, b.y, bw, b.h, b.v >= 0)}" class="${c}"><title>${esc(r.y)} ${b.k === 'rev' ? 'הכנסות' : 'רווח'}: ${esc(big(b.v))}</title></path>`; }
+    const c = (b.k === 'ni' && b.v < 0 ? 'c-loss' : b.k === 'rev' ? 'c-rev' : 'c-ni') + (b.f ? ' c-f' : '');
+    // החלק המלא שמתחתיו יש השלמה: בלי עיגול בקצה, כדי ששני החלקים ייראו כעמודה אחת
+    const sub = r.ytd && !b.f && bars.some(o => o.i === b.i && o.k === b.k && o.part);
+    const d0 = sub ? `M${b.x},${b.y}h${bw}v${b.h}h${-bw}Z` : barPath(b.x, b.y, bw, b.h, b.up);
+    s += `<path d="${d0}" class="${c}"><title>${esc(r.y)} ${b.k === 'rev' ? 'הכנסות' : 'רווח'}${r.ytd && !b.f ? ' עד כה' : ''}: ${esc(big(b.v))}</title></path>`; }
+  // תוויות לפי הסדר: קבוצה שנוגעת ברוחב בקבוצה שכבר הונחה לא מוצגת (המספרים שלה בנגיעה)
+  const placed = [];
+  const itemsOf = r => { const t = r.ytd;
+    return [['rev', r.rev], ['ni', r.ni]].map(([k, v]) => { const a = t ? t[k] : null;
+      if (has(a)) return { k, v: a, t: has(v) && (a * v < 0 || Math.abs(a) < Math.abs(v)) ? `${big(a)} / ${big(v)}` : big(a) };
+      return has(v) ? { k, v, t: big(v) } : null; }).filter(Boolean); };
+  for (const i of labOrder) { const r = rows[i], cx = gw * i + gw / 2;
+    const items = itemsOf(r); if (!items.length) continue;
+    const w = DOT + Math.max(...items.map(it => mt ? mt(it.t) : it.t.length * TW));
+    // מרכז הקבוצה: מעל העמודה, אבל בתוך גבולות הגרף
+    const gx = Math.max(w / 2 + 3, Math.min(W - w / 2 - 3, cx));
+    const x0 = gx - w / 2 - 3, x1 = gx + w / 2 + 3;
+    // הגובה: מעל כל עמודה (בכל שנה) שהקבוצה נמצאת מעליה, ומעל הקו האפס
+    const yTop = Math.min(y0, ...bars.filter(b => b.v > 0 && b.x < x1 && b.x + bw > x0).map(b => b.y)) - 5;
+    const yA = yTop - (items.length - 1) * LH - 12, yB = yTop + 4;
+    if (placed.some(p => p[0] < x1 && x0 < p[1] && p[2] < yB && yA < p[3])) continue;
+    placed.push([x0, x1, yA, yB]);
+    items.forEach((it, j) => {
+      const ty = yTop - (items.length - 1 - j) * LH, lx = gx - w / 2;
+      s += `<circle cx="${(lx + 4).toFixed(1)}" cy="${(ty - 4).toFixed(1)}" r="3.5" class="${it.k === 'ni' && it.v < 0 ? 'c-loss' : it.k === 'rev' ? 'c-rev' : 'c-ni'}"/>`;
+      s += `<text x="${(lx + DOT).toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="start" class="c-v">${esc(it.t)}</text>`;
+    });
+  }
+  const pl = (v, k) => `${k === 'ni' && has(v) && v < 0 ? 'הפסד' : k === 'ni' ? 'רווח' : 'הכנסות'} ${big(has(v) && k === 'ni' ? Math.abs(v) : v)}`;
   rows.forEach((r, i) => {
     const cx = gw * i + gw / 2;
-    if (lab.has(i)) {
-      const items = [['rev', r.rev], ['ni', r.ni]].filter(([, v]) => has(v)).map(([k, v]) => ({ k, v, t: big(v) }));
-      const w = DOT + Math.max(...items.map(it => mt ? mt(it.t) : it.t.length * TW));
-      // מרכז הקבוצה: מעל העמודה, אבל בתוך גבולות הגרף
-      const gx = Math.max(w / 2 + 3, Math.min(W - w / 2 - 3, cx));
-      // הגובה: מעל כל עמודה (בכל שנה) שהקבוצה נמצאת מעליה, ומעל הקו האפס
-      const x0 = gx - w / 2 - 3, x1 = gx + w / 2 + 3;
-      const yTop = Math.min(y0, ...bars.filter(b => b.v > 0 && b.x < x1 && b.x + bw > x0).map(b => b.y)) - 5;
-      items.forEach((it, j) => {
-        const ty = yTop - (items.length - 1 - j) * LH, lx = gx - w / 2;
-        s += `<circle cx="${(lx + 4).toFixed(1)}" cy="${(ty - 4).toFixed(1)}" r="3.5" class="${it.k === 'ni' && it.v < 0 ? 'c-loss' : it.k === 'rev' ? 'c-rev' : 'c-ni'}"/>`;
-        s += `<text x="${(lx + DOT).toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="start" class="c-v">${esc(it.t)}</text>`;
-      });
-    }
-    s += `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" class="c-y">${esc(fmtY(r))}</text>`;
-    s += `<rect x="${(gw * i).toFixed(1)}" y="0" width="${gw.toFixed(1)}" height="${H}" class="c-hit" data-t="${esc(`${r.y}${r.f ? ' (תחזית)' : ''}|הכנסות ${big(r.rev)}|${has(r.ni) && r.ni < 0 ? 'הפסד' : 'רווח'} ${big(has(r.ni) ? Math.abs(r.ni) : null)}`)}"/>`;
+    s += `<text x="${cx.toFixed(1)}" y="${H - (r.ytd ? 22 : 8)}" text-anchor="middle" class="c-y">${esc(fmtY(r))}</text>`;
+    if (r.ytd) s += `<text x="${cx.toFixed(1)}" y="${H - 7}" text-anchor="middle" style="direction:rtl;unicode-bidi:embed" class="c-y c-q">${esc(`${r.ytd.k} מתוך 4`)}</text>`;
+    const tl = r.ytd ? [`${r.y} (${r.ytd.k} מתוך 4 רבעונים דווחו)`, ...['rev', 'ni'].flatMap(k => [has(r.ytd[k]) ? `עד כה: ${pl(r.ytd[k], k)}` : null, has(r[k]) ? `תחזית לשנה: ${pl(r[k], k)}` : null]).filter(Boolean)]
+      : [`${r.y}${r.f ? ' (תחזית)' : ''}`, `הכנסות ${big(r.rev)}`, `${has(r.ni) && r.ni < 0 ? 'הפסד' : 'רווח'} ${big(has(r.ni) ? Math.abs(r.ni) : null)}`];
+    s += `<rect x="${(gw * i).toFixed(1)}" y="0" width="${gw.toFixed(1)}" height="${H}" class="c-hit" data-t="${esc(tl.join('|'))}"/>`;
   });
   return s + '</svg>';
 }
@@ -1949,6 +2015,15 @@ if (typeof window !== 'undefined' && !window.__colsFit) {
   document.addEventListener('pointerdown', e => tip(e, true));
   document.addEventListener('pointerleave', e => tip(e, false), true);
 }
+// הסבר קצר מתחת לגרף כשבשנה הנוכחית יש גם מה שדווח וגם תחזית
+function ytdNote(tr) {
+  const r = tr.find(x => x.ytd); if (!r) return '';
+  const t = r.ytd, k = t.k === 1 ? 'ברבעון הראשון' : `ב־${t.k} הרבעונים הראשונים`;
+  const both = ['rev', 'ni'].some(x => has(t[x]) && has(r[x]));
+  let h = both ? `ב־${r.y}: החלק המלא הוא מה שדווח ${k}, והחלק המקווקו משלים לתחזית לכל השנה. בתווית: מה שדווח, ואחרי הלוכסן התחזית לכל השנה.` : `ב־${r.y}: מה שדווח ${k}.`;
+  if (has(t.ni) && has(r.ni)) h += ' תחזית הרווח של האנליסטים לפעמים מתואמת, בלי פריטים חד־פעמיים, ולכן לא תמיד בבסיס של הרווח המדווח.';
+  return `<p class="small c-note">${B(h)}</p>`;
+}
 function chartsHTML(res) {
   const d = res.d, v = res.val;
   // צמיחה: מה המחיר מניח, מול העבר של החברה ומול חברות דומות
@@ -1961,7 +2036,7 @@ function chartsHTML(res) {
   if (!groC && !svg) return '';
   return `<div class="charts">
     ${groC ? `<div class="chart"><h3>צמיחה בשנה, 5 שנים</h3>${groC}</div>` : ''}
-    ${svg ? `<div class="chart cols"><h3>הכנסות ורווח</h3><div class="legend"><span><i class="c-rev"></i>הכנסות</span><span><i class="c-ni"></i>רווח</span>${tr.some(r => has(r.ni) && r.ni < 0) ? '<span><i class="c-loss"></i>הפסד</span>' : ''}${tr.some(r => r.f) ? '<span><i class="c-rev c-f"></i>* תחזית</span>' : ''}</div><div class="cols-plot" data-cr="${esc(JSON.stringify(tr))}">${svg}</div></div>` : ''}
+    ${svg ? `<div class="chart cols"><h3>הכנסות ורווח</h3><div class="legend"><span><i class="c-rev"></i>הכנסות</span><span><i class="c-ni"></i>רווח</span>${tr.some(r => has(r.ni) && r.ni < 0) ? '<span><i class="c-loss"></i>הפסד</span>' : ''}${tr.some(r => r.f) ? '<span><i class="c-rev c-f"></i>* תחזית</span>' : ''}</div><div class="cols-plot" data-cr="${esc(JSON.stringify(tr))}">${svg}</div>${ytdNote(tr)}</div>` : ''}
   </div>`;
 }
 // הבדיקות: פס מצב ורשימה קצרה, הנכשלות קודם. הסף וההסבר בלחיצה. שאלות בלי נתונים בשורה מקופלת אחת
@@ -2104,7 +2179,7 @@ function render(res) {
     ${scenHTML(v, d)}
     <div class="kpis">
       ${im && !im.over ? `<div class="kpi"><span>צמיחה שהמחיר מניח</span><b class="${implCls(im)}">${N((im.under ? 'פחות מ־' : '') + pct(im.c5, 0))}</b><span>בשנה, ב־5 השנים הבאות</span>${im.br ? `<span class="kpi-br">${brShort(im)}</span>` : ''}</div>`
-        : `<div class="kpi"><span>המחיר מול טווח השווי</span><b class="${posCls(d.price, fr)}">${N(posTxt(d.price, fr))}</b>${im && im.over ? '<span>המחיר מניח צמיחה של יותר מ־100% בשנה</span>' : ''}</div>`}
+        : `<div class="kpi"><span>המחיר מול טווח השווי</span><b class="${lossNow(d) ? '' : posCls(d.price, fr)}">${N(posTxt(d.price, fr))}</b>${im && im.over ? '<span>המחיר מניח צמיחה של יותר מ־100% בשנה</span>' : ''}${lossNow(d) && fr && pos(d.price) ? '<span>השווי נשען על תחזיות, והחברה הפסידה בשנה האחרונה</span>' : ''}</div>`}
       <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div></div>
     </div>
     ${AUTO.on && AUTO.fx ? `<details class="more fx-note"><summary>הסכומים הומרו לדולר${fxCur ? ` מ־<bdi class="num">${fxCur}</bdi>` : ''}</summary><div class="in"><p class="small">${B(AUTO.fx)}</p></div></details>` : ''}
@@ -2147,6 +2222,8 @@ function fairRange(v) {
 // איפה המחיר ביחס לטווח
 // למה אין צמיחה שהמחיר מניח
 const IMPL_WHY = { method: 'בבנק ובקרן נדל״ן השווי לא נמדד לפי תזרים חופשי, ולכן אין חישוב צמיחה', nofcf: 'אין תזרים חופשי חיובי אחרי תגמול במניות לחישוב הצמיחה', cfOld: 'שנת הכספים האחרונה כבר דווחה, אבל התזרים שלה עוד לא נמצא אצל הספק ובדוחות, ולכן אין חישוב צמיחה מתזרים של שנה קודמת', nofcfData: 'לא נמצא נתון של תזרים חופשי, ולכן אין חישוב צמיחה', cash: 'המחיר נמוך מהמזומן העודף למניה, ולכן אין חישוב צמיחה', rate: 'אי אפשר לחשב את הצמיחה עם התשואה הנדרשת הזו' };
+// הפסד ב־12 החודשים האחרונים: הטווח נשען כולו על תחזיות, ולכן המיקום מוצג בצבע ניטרלי עם הסבר. החישוב והכללים לא משתנים
+const lossNow = d => has(d.niTTM) && d.niTTM < 0;
 const posTxt = (p, r) => !r || !pos(p) ? '—' : p < r.lo ? 'מתחת לטווח' : p > r.hi ? 'מעל הטווח' : 'בתוך הטווח';
 const posCls = (p, r) => !r || !pos(p) ? '' : p < r.lo ? 's-pass' : p > r.hi ? 's-fail' : '';
 const rangeTxt = r => !r ? '—' : Math.abs(r.hi - r.lo) < 0.5 ? money(r.hi) : `${money(r.lo)} עד ${money(r.hi)}`;
@@ -2728,7 +2805,7 @@ function applyData(data, opts) {
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
   for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-  AUTO.on = true; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; relabelFiscal();
+  AUTO.on = true; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; QTR = opts.qtr || null; relabelFiscal();
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   return n;
 }
@@ -3451,7 +3528,9 @@ async function goProv(q) {
     if (rfR) data.rf = rfR.v;
     clearSources();
     const cfOld = data._cfOld && !has(data.fcfTTM) ? data._cfOld : null, dil1 = data._dil1;
-    const n = applyData(data, { ticker: m.s, hist, analyst, revF, niF, ttmY, pyAvail, fcfNi, fx: fxNote, rfSrc: rfR && rfR.src, secM: im ? im.secM : secM, basisK, cfOld, dil1 });
+    // רבעונים רק בדולר, כי התחזיות בדולר
+    const qtr = isUS && Array.isArray(data._qtr) ? data._qtr : null; delete data._qtr;
+    const n = applyData(data, { ticker: m.s, hist, analyst, revF, niF, ttmY, pyAvail, fcfNi, fx: fxNote, rfSrc: rfR && rfR.src, secM: im ? im.secM : secM, basisK, cfOld, dil1, qtr });
     extraSources(xinfo, rfR, ir && im ? indTxt(ir, im) : null);
     if (fxNote) addSource({ label: 'המרת מטבע', shown: fxNote });
     if (analyst) addSource({ label: 'המלצות אנליסטים', shown: anSummary(analyst) });
@@ -3513,7 +3592,7 @@ function stopRun() {
 function clearResult() {
   setData({}, true); setQual({}, true); $('ticker').value = '';
   AUTO.on = false; AUTO.fx = null; AUTO.rfSrc = null; AUTO.pyAvail = null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = '';
-  HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); SANITY = []; CFOLD = null; DIL1 = null;
+  HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); SANITY = []; CFOLD = null; DIL1 = null; QTR = null;
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   clearSources(); run();

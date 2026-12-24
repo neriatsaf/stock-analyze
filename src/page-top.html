@@ -156,6 +156,7 @@ button.sign{flex:none;min-width:44px;padding:0;font-size:20px;line-height:1;bord
 .cols svg:not([width]){width:100%;height:auto;direction:ltr}.cols svg:not([width]) text{font-size:11px;fill:var(--mute)}
 .cols text{font-family:inherit;font-variant-numeric:tabular-nums}
 .cols .c-y{font-size:12px;fill:var(--mute)}
+.cols .c-q{font-size:11px}.cols .c-note{margin-top:8px}
 .cols .c-v{font-size:12px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--card2);stroke-width:3px;stroke-linejoin:round}
 .cols .c-base{stroke:var(--line);stroke-width:1}
 .cols circle.c-rev{fill:var(--c-rev)}.cols circle.c-ni{fill:var(--c-ni)}.cols circle.c-loss{fill:var(--fail)}
@@ -273,6 +274,23 @@ dialog::backdrop{background:#0006;backdrop-filter:blur(6px);-webkit-backdrop-fil
 dialog p{margin-top:10px;line-height:1.5}
 .dlg-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .dlg-head h2{font-size:20px}
+/* תפריט צד: נפתח מאותו צד של הכפתור, בגובה המסך */
+dialog.drawer{position:fixed;inset-block:0;inset-inline-end:0;inset-inline-start:auto;margin:0;height:100dvh;max-height:none;width:min(380px,calc(100vw - 44px));max-width:none;border-radius:0;border-start-start-radius:22px;border-end-start-radius:22px;padding:max(18px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;box-shadow:0 0 40px #0003}
+dialog.drawer[open]{animation:drawIn .22s ease-out}
+@keyframes drawIn{from{transform:translateX(-100%)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){dialog.drawer[open]{animation:none}}
+.drawer .dlg-head{position:sticky;top:calc(-1 * max(18px,env(safe-area-inset-top)));background:var(--card);padding-block:4px 8px;z-index:1}
+.mgrp{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+.mgrp:first-of-type{border-top:0;margin-top:6px;padding-top:0}
+.mgrp h3{font-size:13px;font-weight:600;color:var(--mute);margin:0 0 8px;letter-spacing:.01em}
+.mgrp>p:first-of-type{margin-top:0}
+.mgrp .seg{width:100%}.mgrp .seg label{flex:1;justify-content:center;padding:0 6px}
+.mgrp details.grp>summary{font-size:16px}
+.mgrp .sap-more{margin:0}
+.mgrp>details.grp:first-of-type{border-top:0}
+#infoTitle:focus{outline:none}
+#menuKeys:has(#keySaved[hidden]){display:none}
+.mgrp[hidden]{display:none}
 .keybox details.tip{margin-top:8px}.keybox details.tip summary{cursor:pointer;color:var(--blue);font-size:14px;list-style:none}
 .keybox details.tip p{margin-top:6px}
 /* שורת המניות: שורה אחת, רק טיקר */
@@ -363,16 +381,43 @@ footer{padding-top:8px}
 <body>
 <header>
   <h1>מנתח מניות</h1>
-  <button type="button" class="ibtn" id="infoBtn" aria-label="מידע והגדרות" aria-haspopup="dialog" title="מידע והגדרות"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="7.6" r="1.25" fill="currentColor"/><path d="M12 10.8v6.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+  <button type="button" class="ibtn" id="infoBtn" aria-label="תפריט" aria-haspopup="dialog" aria-controls="infoDlg" aria-expanded="false" title="תפריט"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
 </header>
-<dialog id="infoDlg" aria-labelledby="infoTitle">
-  <div class="dlg-head"><h2 id="infoTitle">מידע והגדרות</h2><button type="button" class="ibtn" id="infoClose" aria-label="סגירה">✕</button></div>
-  <p id="goIntro"></p>
+<dialog id="infoDlg" class="drawer" aria-labelledby="infoTitle">
+  <div class="dlg-head"><h2 id="infoTitle" tabindex="-1" autofocus>תפריט</h2><button type="button" class="ibtn" id="infoClose" aria-label="סגירת התפריט">✕</button></div>
+  <section class="mgrp" id="menuMine" aria-label="הניתוחים שלי"></section>
+  <section class="mgrp" id="menuKeys" aria-labelledby="mKeysT"><h3 id="mKeysT">מפתחות גישה</h3>
   <p class="small" id="keySaved" hidden>מפתחות שמורים בדפדפן הזה<span id="keyTail"></span>. <button type="button" class="link" id="keyEdit">החלפה</button> <button type="button" class="link" id="keyDel">מחיקה</button></p>
+  </section>
+  <section class="mgrp" aria-labelledby="mThemeT"><h3 id="mThemeT">תצוגה</h3>
+    <div class="seg" role="radiogroup" aria-labelledby="mThemeT">
+      <label><input type="radio" name="theme" value="" checked><span>לפי המכשיר</span></label>
+      <label><input type="radio" name="theme" value="light"><span>בהיר</span></label>
+      <label><input type="radio" name="theme" value="dark"><span>כהה</span></label>
+    </div>
+  </section>
+  <section class="mgrp" aria-labelledby="mRulesT"><h3 id="mRulesT">הגדרות</h3>
+    <details class="grp" id="setDet">
+    <summary>כללים, ספים ומכפילי ענף</summary>
+    <div class="in">
+      <p class="small">ברירות המחדל סבירות לרוב המקרים. כל שינוי מתעדכן בתוצאה מיד ונשמר רק בדפדפן שלכם.</p>
+      <div id="settings"></div>
+      <div class="actions"><button type="button" class="sm" id="setReset">החזר לברירות המחדל</button></div>
+      <details class="grp" id="sectDet" style="margin-top:14px"><summary>טבלת מכפילי סקטור</summary><div class="in">
+        <p class="small">מכפיל רווח צפוי ל־12 חודשים. אפשר לעדכן מספרים ותאריכים, והשינוי נשמר רק בדפדפן שלכם.</p>
+        <div class="scroll"><table class="sect"><thead><tr><th>סקטור</th><th>מכפיל</th><th>מקור ותאריך</th></tr></thead><tbody id="sectBody"></tbody></table></div>
+        <div class="actions"><button type="button" class="sm" id="sectReset">החזר לערכים המקוריים</button></div>
+      </div></details>
+    </div>
+  </details>
+  </section>
+  <section class="mgrp" aria-labelledby="mAboutT"><h3 id="mAboutT">אודות</h3>
+  <p id="goIntro"></p>
   <details class="tip" id="scoreHow"><summary>איך נקבע הציון</summary><p class="small">כל בדיקה ושאלה שיש לה תשובה מקבלת נקודות לפי המשקל שלה: בדיקה חיונית או בדיקה במשקל גבוה 3, בדיקה רגילה 2 ותוספת 1. בדיקה שעוברת מקבלת את כל הנקודות, גבולית חצי ונכשלת אפס. תשובה בביטחון נמוך נספרת כגבולית. בדיקה או שאלה בלי נתון לא נספרת. הציון הוא אחוז הנקודות שהתקבלו מתוך מה שאפשר היה לקבל.</p><p class="small">המסקנה לא נקבעת לפי הציון אלא לפי הבדיקות עצמן: כישלון בבדיקה חיונית הוא ״לא עומדת בכללים״, כישלון בבדיקה אחרת, או נתון חסר בבדיקה חיונית או בבדיקת סימן אזהרה, הוא ״דורשת בדיקה״, ושאלה חשובה בלי תשובה בטוחה מגבילה את המסקנה ל״גבולית״.</p></details>
   <p class="small">חישוב אוטומטי לפי כללים קבועים, על נתונים שעלולים להיות חסרים או שגויים. לא ייעוץ השקעות.</p>
   <!--install-->
   <p class="small"><span id="ver"></span></p>
+  </section>
 </dialog>
 
 <main>
@@ -439,19 +484,6 @@ footer{padding-top:8px}
       <p class="small">מוצגות רק השאלות שמתאימות לסוג החברה. תשובות שנאספו אוטומטית מסומנות בפס כתום.</p>
       <div id="quals"></div>
 
-      <details class="grp" id="setDet" style="margin-top:18px">
-        <summary>הגדרות מתקדמות</summary>
-        <div class="in">
-          <p class="small">ברירות המחדל סבירות לרוב המקרים. כל שינוי מתעדכן בתוצאה מיד ונשמר רק בדפדפן שלכם.</p>
-          <div id="settings"></div>
-          <div class="actions"><button type="button" class="sm" id="setReset">החזר לברירות המחדל</button></div>
-          <details class="grp" id="sectDet" style="margin-top:14px"><summary>טבלת מכפילי סקטור</summary><div class="in">
-            <p class="small">מכפיל רווח צפוי ל־12 חודשים. אפשר לעדכן מספרים ותאריכים, והשינוי נשמר רק בדפדפן שלכם.</p>
-            <div class="scroll"><table class="sect"><thead><tr><th>סקטור</th><th>מכפיל</th><th>מקור ותאריך</th></tr></thead><tbody id="sectBody"></tbody></table></div>
-            <div class="actions"><button type="button" class="sm" id="sectReset">החזר לערכים המקוריים</button></div>
-          </div></details>
-        </div>
-      </details>
     </div>
   </details>
 </main>

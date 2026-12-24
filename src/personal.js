@@ -289,11 +289,15 @@
   // ניתוחים אחרונים והורדה: בחלון המידע (בדף בלי חלון כזה, בתחתית לוח המעקב)
   function drawMore(all) {
     all = all || Object.values(S.items);
-    const host = $('infoDlg') || $('sapPanel'); if (!host) return;
+    const menu = $('menuMine'), host = menu || $('infoDlg') || $('sapPanel'); if (!host) return;
     let m = $('sapMore');
-    if (!m) { m = document.createElement('div'); m.id = 'sapMore'; m.className = 'sap-more'; const ver = $('ver'); const at = ver && host.contains(ver) ? ver.closest('p') : null; at ? host.insertBefore(m, at) : host.appendChild(m); m.addEventListener('click', ev => { ev.stopPropagation(); onClick(ev); }); }
+    if (!m) { m = document.createElement('div'); m.id = 'sapMore'; m.className = 'sap-more'; const ver = $('ver'); const at = !menu && ver && host.contains(ver) ? ver.closest('p') : null; at ? host.insertBefore(m, at) : host.appendChild(m); m.addEventListener('click', ev => { ev.stopPropagation(); onClick(ev); }); }
     let h = '';
+    if (menu) menu.hidden = !all.length;
     if (all.length) {
+      if (menu) h += '<h3>הניתוחים שלי</h3>';
+      const nw = all.filter(e => e.watch).length;
+      if (menu && nw) h += `<button type="button" class="sap-hbtn" data-sap="panel"><span>המעקב שלי</span><span class="small">${ltr(String(nw))}</span></button>`;
       h += `<button type="button" class="sap-hbtn" data-sap="history"><span>היסטוריה</span><span class="small">${ltr(String(Object.values(S.items).reduce((a, e) => a + (e.hist || []).length, 0)))}</span></button>`;
       // אחרי הלחיצה הראשונה על ״מחיקת הכול״ התפריט נשאר פתוח, כדי שאפשר יהיה לראות ״לחצו שוב״
       h += `<details class="more"${Date.now() < S.clearArm ? ' open' : ''}><summary>עוד</summary><div class="in"><div class="actions" style="margin-top:0"><button type="button" class="sm" data-sap="csv">הורדת ההיסטוריה כקובץ טבלה</button><button type="button" class="sm" data-sap="alerts">העתקת הרשימה להתראה</button><button type="button" class="sm" data-sap="clear">${Date.now() < S.clearArm ? 'לחצו שוב כדי למחוק הכול' : 'מחיקת הכול'}</button></div></div></details><div class="msg" data-sap-pmsg role="status"></div>`;
@@ -378,6 +382,7 @@
       const nb = document.querySelector(`${where} [data-sap="watch"][data-t="${t}"]`) || document.querySelector(`${where} [data-sap]`);
       if (nb) msg(nb, e.watch ? 'נוספה לרשימת המעקב.' : 'הוסרה מרשימת המעקב.', true);
     } else if (a === 'again' && T_RE.test(t)) analyzeTicker(t);
+    else if (a === 'panel' && b.closest('#infoDlg')) { closeDlg($('infoDlg')); S.panel = true; drawPanel(); drawQuick(); const p = $('sapPanel'); if (p && p.scrollIntoView) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (a === 'panel') { S.panel = !S.panel; drawPanel(); drawQuick(); const p = $('sapPanel'); if (S.panel && p && p.scrollIntoView) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (a === 'hist') { S.open = S.open === t ? null : t; drawPanel(); }
     else if (a === 'history') openHist();
