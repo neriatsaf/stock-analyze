@@ -1,0 +1,72 @@
+name: jan
+# January backtests without survivorship bias. Modes (run them in this order; only "fetch" uses the Tiingo quota):
+#   keepalive : restores both price caches so GitHub does not evict them (caches unused for 7 days are deleted). No requests.
+#   map       : downloads Tiingo's public ticker list and maps every index member to a price series. No price requests.
+#   cik       : SEC: CIK numbers for members without a data/edgar file. (SEC is free.)
+#   facts     : SEC: retained earnings, liabilities, receivables, PP&E, SG&A as first filed (for Z'' and M).
+#   fetch     : Tiingo: monthly prices for members not in any cache, up to MAX_SYMBOLS new symbols a month. Re-run until left=0.
+#   run       : technical-v2 + rules-pit on the point-in-time universe. Writes summaries only.
+on:
+  workflow_dispatch:
+    inputs:
+      mode: { description: 'keepalive | map | cik | facts | fetch | run', required: true, default: 'keepalive' }
+      cache: { description: 'run id of the original price cache (tiingo-prices-v1-<id>)', required: true, default: '50726113693' }
+      max_symbols: { description: 'new Tiingo symbols allowed this month (free plan: 500)', required: false, default: '450' }
+permissions:
+  contents: write
+concurrency: { group: jan, cancel-in-progress: false }
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: restore original price cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/prices
+          key: tiingo-prices-v1-${{ github.event.inputs.cache }}
+          fail-on-cache-miss: true
+      - name: restore point-in-time price cache (latest)
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/prices-pit
+          key: tiingo-prices-pit-v1-${{ github.run_id }}
+          restore-keys: tiingo-prices-pit-v1-
+      - name: Tiingo ticker list (public file, no quota)
+        if: ${{ github.event.inputs.mode == 'map' || github.event.inputs.mode == 'fetch' }}
+        run: |
+          mkdir -p .cache/tiingo-meta
+          curl -sSL -o .cache/tiingo-meta/st.zip https://apimedia.tiingo.com/docs/tiingo/daily/supported_tickers.zip
+          unzip -o -q .cache/tiingo-meta/st.zip -d .cache/tiingo-meta
+          ls .cache/tiingo-meta
+      - if: ${{ github.event.inputs.mode == 'map' }}
+        run: node scripts/tiingo-map.mjs
+      - if: ${{ github.event.inputs.mode == 'cik' }}
+        env: { SEC_UA: '${{ secrets.SEC_UA }}' }
+        run: node scripts/cik-map.mjs
+      - if: ${{ github.event.inputs.mode == 'facts' }}
+        env: { SEC_UA: '${{ secrets.SEC_UA }}' }
+        run: node scripts/factsextra.mjs
+      - if: ${{ github.event.inputs.mode == 'fetch' }}
+        env: { TIINGO_KEY: '${{ secrets.TIINGO_KEY }}', FETCH: '1', MAX_SYMBOLS: '${{ github.event.inputs.max_symbols }}' }
+        run: node scripts/tiingo-map.mjs
+      - if: ${{ github.event.inputs.mode == 'run' }}
+        run: |
+          node scripts/technical-v2.mjs
+          node scripts/rules-pit.mjs
+      - name: save point-in-time price cache
+        if: ${{ github.event.inputs.mode == 'fetch' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/prices-pit
+          key: tiingo-prices-pit-v1-${{ github.run_id }}
+      - name: commit summaries
+        if: ${{ github.event.inputs.mode != 'keepalive' }}
+        run: |
+          git config user.name "backtest-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/backtest/jan
+          git diff --cached --quiet || (git commit -m "data: january backtest (${{ github.event.inputs.mode }})" && git pull --rebase -q && git push)
