@@ -197,7 +197,8 @@ function num(s) {
 }
 function yn(v) { const s = String(v ?? '').trim(); return /^(yes|כן|true|1|y)$/i.test(s) ? 'yes' : /^(no|לא|false|0|n)$/i.test(s) ? 'no' : ''; }
 const AUTO = { on: false };
-let HIST = null, ANALYST = null, REVF = null, NIF = null, TTMY = null, DEEP = null, SANITY = [];
+// CFOLD: שנת התזרים האחרונה אצל הספק, כשהיא ישנה משנת הרווח ואין תזרים חדש יותר
+let HIST = null, ANALYST = null, REVF = null, NIF = null, TTMY = null, DEEP = null, SANITY = [], CFOLD = null, DIL1 = null;
 // מכפיל הסקטור לפני ההחלפה במכפיל הענף, ויחס ההתאמה בין התחזית לרווח בדוחות ('off' כשהפער גדול מדי)
 let SECM = null, BASISK = null, FCFNI = null;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
@@ -498,6 +499,11 @@ function dilutionFrom(rows) {
   const a = s[Math.min(3, s.length - 1)], b = s[0], n = fy(b.r) - fy(a.r);
   return n > 0 ? r1((Math.pow(b.sh / a.sh, 1 / n) - 1) * 100) : null;
 }
+// השינוי במספר המניות בשנה האחרונה בלבד, להצגה ליד הממוצע (הבדיקה עצמה נשארת לפי הממוצע)
+function dilution1(rows) {
+  const s = rows.filter(r => pos(r.sh));
+  return s.length >= 2 && fy(s[0].r) - fy(s[1].r) === 1 ? r1((s[0].sh / s[1].sh - 1) * 100) : null;
+}
 /* ---------- חברות שמדווחות במטבע אחר ---------- */
 // כמה מניות רגילות שווה כל יחידה שנסחרת בארה״ב (לפי תשקיפי היחידות). חברה שלא ברשימה נבדקת לפי שווי השוק
 const ADR_RATIO = { TSM: 5, ASML: 1, NVO: 1, SAP: 1, SONY: 1, TM: 10, BABA: 8, BIDU: 8, JD: 2, PDD: 4, NTES: 5, INFY: 1, HDB: 3, IBN: 2, UL: 1, SNY: 0.5, AZN: 0.5, GSK: 2, NVS: 1, BTI: 1, SHEL: 2, BP: 6, HSBC: 5, TTE: 1, RIO: 1, BHP: 2, MUFG: 1, SPOT: 1, DEO: 4 };
@@ -505,6 +511,8 @@ const NICE_RATIOS = [0.5, 1, 2, 3, 4, 5, 6, 8, 10, 20];
 // שער משוער בדולרים ליחידת מטבע, רק כדי לזהות שער שגוי לגמרי (סטייה של יותר מפי 1.6 נפסלת)
 const FX_REF = { TWD: 0.031, EUR: 1.15, DKK: 0.155, JPY: 0.0066, CNY: 0.14, GBP: 1.33, INR: 0.0113, CHF: 1.25, KRW: 0.00068, HKD: 0.128, SEK: 0.105, NOK: 0.098, CAD: 0.72, AUD: 0.66, BRL: 0.18, MXN: 0.055, ILS: 0.30, SGD: 0.77, ZAR: 0.056 };
 const fxOk = (cur, r) => pos(r) && (!FX_REF[cur] || (r / FX_REF[cur] < 1.6 && FX_REF[cur] / r < 1.6));
+// שער שהגיע הפוך (יחידות מטבע לדולר במקום דולרים ליחידה): הופכים רק כשההיפוך סביר והמקור לא, ורק במטבע רחוק מספיק מ־1 כדי שאי אפשר לטעות
+function fxInvertible(cur, r) { return pos(r) && !!FX_REF[cur] && Math.abs(Math.log(FX_REF[cur])) > Math.log(2.5) && !fxOk(cur, r) && fxOk(cur, 1 / r); }
 // מדינות מפותחות (לפי MSCI, ועוד ברמודה ואיי התעלה, שבהן רשומות חברות מערביות רבות). בהן אין הנחה על סיכון מדינה
 const DM_CODES = new Set(['GB', 'IE', 'DE', 'FR', 'NL', 'CH', 'SE', 'DK', 'NO', 'FI', 'BE', 'AT', 'LU', 'ES', 'PT', 'IT', 'AU', 'NZ', 'JP', 'SG', 'HK', 'IL', 'BM', 'JE', 'GG', 'IM']);
 const DM_NAMES = /^(united kingdom|uk|great britain|england|ireland|germany|france|netherlands|switzerland|sweden|denmark|norway|finland|belgium|austria|luxembourg|spain|portugal|italy|australia|new zealand|japan|singapore|hong kong|israel|bermuda|jersey|guernsey|isle of man)$/i;
@@ -916,8 +924,15 @@ function mergeEdgar(o, ed) {
   const fh = ys.slice(-5).map(y => ({ y: yOf(y), fcf: fcfOf(y), ocf: has(y.ocf) ? y.ocf : null, ni: y.ni })).filter(r => has(r.fcf) && has(r.ni));
   if (fh.length >= 2 || !o._fcfH) o._fcfH = fh;
   const last = ys[ys.length - 1];
-  if (!has(o.fcfTTM) && has(fcfOf(last))) o.fcfTTM = fcfOf(last);
-  if (!has(o.sbcTTM) && has(last.sbc)) o.sbcTTM = last.sbc;
+  // תזרים, תגמול ומאזן מהדוחות רק מאותה שנת כספים כמו הרווח וההכנסות, כדי לא לערבב שנים
+  const sameFy = !o._fyEndDate || Math.abs(Date.parse(o._fyEndDate) - Date.parse(last.end)) <= 10 * 864e5;
+  if (!has(o.fcfTTM) && has(fcfOf(last)) && sameFy) { o.fcfTTM = fcfOf(last); if (o._cfOld) noteEst(o, 'fcfTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התזרים עוד של ${o._cfOld}`); }
+  if (!has(o.sbcTTM) && has(last.sbc) && sameFy) o.sbcTTM = last.sbc;
+  if (o._cfOld && sameFy && !has(o._dna) && has(last.dna)) o._dna = last.dna;
+  if (o._balOld && sameFy) {
+    if (!has(o.cash) && (has(last.cash) || has(last.sti))) { o.cash = cashOf(last); noteEst(o, 'cash', `מהדוח השנתי (${last.end}) במאגר, כי אצל הספק המאזן עוד של ${o._balOld}`); }
+    if (!has(o.curRatio) && pos(last.curL) && has(last.curA)) o.curRatio = Math.round(last.curA / last.curL * 100) / 100;
+  }
   // הספק מדווח לפעמים תגמול במניות אפס כשבדוח השנתי מאותו תאריך יש תגמול: לוקחים מהדוח
   else if (o.sbcTTM === 0 && pos(last.sbc) && o._fyEndDate && Math.abs(Date.parse(o._fyEndDate) - Date.parse(last.end)) <= 10 * 864e5) { o.sbcTTM = last.sbc; noteEst(o, 'sbcTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התגמול במניות לאותו תאריך הוא אפס`); }
   if (!has(o._dna) && has(last.dna)) o._dna = last.dna;
@@ -1034,6 +1049,12 @@ async function fetchFMP(t, key) {
   if (pos(o.marketCap) && pos(o.price)) o.shares = o.marketCap / o.price;
   o._ordSh = M((rows[0] || {}).weightedAverageShsOutDil);
   const bals = Array.isArray(bal) ? bal : [];
+  // דוח שנתי של הספק שמפגר אחרי דוח הרווח (למשל רווח של 2026 ותזרים או מאזן של 2025): לא מערבבים שנים.
+  // מאזן של אותה שנה מחפשים לפי התאריך, ולא לפי המקום ברשימה
+  const lagOf = d2 => !!(o._fyEndDate && d2 && Date.parse(o._fyEndDate) - Date.parse(d2) > 40 * 864e5);
+  // בלי תאריכים בדוחות: לפי המקום ברשימה, כמו קודם
+  const balOf = (r, i) => r && isFinite(Date.parse(r.date)) && bals.some(bb => bb && isFinite(Date.parse(bb.date))) ? bals.find(bb => bb && Math.abs(Date.parse(bb.date) - Date.parse(r.date)) <= 40 * 864e5) : bals[i];
+  if (lagOf(b.date)) { o._balOld = String(b.date).slice(0, 10); for (const k of ['cash', 'debt']) delete o[k]; }
   o._facts = {
     opInc: M((rows[0] || {}).operatingIncome), niA: M((rows[0] || {}).netIncome),
     revs: rows.slice(0, 5).map(r => M(r.revenue)), nis: rows.slice(0, 5).map(r => M(r.netIncome)),
@@ -1042,24 +1063,25 @@ async function fetchFMP(t, key) {
     divPS: num(p.lastDividend), industry: p.industry || ''
   };
   const dil = dilutionFrom(rows.map(r => ({ r, sh: num(r.weightedAverageShsOutDil) })));
-  if (dil != null) { o.dilution = dil; noteEst(o, 'dilution', 'לפי מספר המניות בדוחות השנתיים'); }
+  if (dil != null) { o.dilution = dil; o._dil1 = dilution1(rows.map(r => ({ r, sh: num(r.weightedAverageShsOutDil) }))); noteEst(o, 'dilution', 'לפי מספר המניות בדוחות השנתיים'); }
   const [est, flt, qi, gc, pt, cf, ra] = await Promise.all([soft('analyst-estimates', '&period=annual'), soft('shares-float'), soft('income-statement', '&period=quarter&limit=8'), soft('grades-consensus'), soft('price-target-consensus'), soft('cash-flow-statement'), soft('ratios')]);
   // תזרים, תגמול במניות, תשואה על ההון, כיסוי ריבית ונזילות מהדוחות השנתיים
   const cfs = Array.isArray(cf) ? cf : [];
   const fcfOf = c => num(c.freeCashFlow) ?? (has(num(c.operatingCashFlow)) && has(num(c.capitalExpenditure)) ? num(c.operatingCashFlow) + num(c.capitalExpenditure) : null);
   if (cfs.length) {
-    o.fcfTTM = M(fcfOf(cfs[0])); o.sbcTTM = M(cfs[0].stockBasedCompensation); o._dna = M(cfs[0].depreciationAndAmortization); o._fcfNi = M(cfs[0].netIncome);
+    if (lagOf(cfs[0].date)) o._cfOld = String(cfs[0].date).slice(0, 10);
+    else { o.fcfTTM = M(fcfOf(cfs[0])); o.sbcTTM = M(cfs[0].stockBasedCompensation); o._dna = M(cfs[0].depreciationAndAmortization); o._fcfNi = M(cfs[0].netIncome); }
     o._fcfH = cfs.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfOf(c)), ocf: M(c.operatingCashFlow), ni: M(c.netIncome) }));
   }
   if (Array.isArray(ra)) o._peH = ra.slice(0, 6).map(r => ({ y: fy(r), pe: num(r.priceToEarningsRatio ?? r.peRatio) }));
   // הון של בעלי המניות הרגילות: בלי מניות בכורה, שלא שייכות להם (חשוב בבנקים)
-  o._eq = M(b.totalStockholdersEquity) != null ? M(num(b.totalStockholdersEquity) - (pos(num(b.preferredStock)) ? num(b.preferredStock) : 0)) : null;
+  o._eq = !o._balOld && M(b.totalStockholdersEquity) != null ? M(num(b.totalStockholdersEquity) - (pos(num(b.preferredStock)) ? num(b.preferredStock) : 0)) : null;
   const i0 = rows[0] || {};
   if (pos(num(i0.interestExpense)) && has(num(i0.operatingIncome))) o.intCov = r1(num(i0.operatingIncome) / num(i0.interestExpense));
-  if (pos(num(b.totalCurrentLiabilities)) && has(num(b.totalCurrentAssets))) o.curRatio = Math.round(num(b.totalCurrentAssets) / num(b.totalCurrentLiabilities) * 100) / 100;
-  o._roicY = rows.slice(0, 5).map((r, i) => ({ y: fy(r), v: (() => { const bb = bals[i]; if (!bb || num(bb.totalDebt) == null) return null; const ic = (num(bb.totalStockholdersEquity) || 0) + (num(provDebt(bb)) || 0) - (num(bb.cashAndShortTermInvestments ?? bb.cashAndCashEquivalents) || 0); return has(num(r.operatingIncome)) && ic > 0 ? num(r.operatingIncome) * 0.79 / ic : null; })() })).reverse();
+  if (!o._balOld && pos(num(b.totalCurrentLiabilities)) && has(num(b.totalCurrentAssets))) o.curRatio = Math.round(num(b.totalCurrentAssets) / num(b.totalCurrentLiabilities) * 100) / 100;
+  o._roicY = rows.slice(0, 5).map((r, i) => ({ y: fy(r), v: (() => { const bb = balOf(r, i); if (!bb || num(bb.totalDebt) == null) return null; const ic = (num(bb.totalStockholdersEquity) || 0) + (num(provDebt(bb)) || 0) - (num(bb.cashAndShortTermInvestments ?? bb.cashAndCashEquivalents) || 0); return has(num(r.operatingIncome)) && ic > 0 ? num(r.operatingIncome) * 0.79 / ic : null; })() })).reverse();
   o._roicH = o._roicY.filter(r => has(r.v)).map(r => r.v); roicNote(o, 'הספק');
-  o._roeH = rows.slice(0, 5).map((r, i) => { const bb = bals[i]; return bb && pos(num(bb.totalStockholdersEquity)) && has(num(r.netIncome)) ? num(r.netIncome) / num(bb.totalStockholdersEquity) : null; }).filter(has);
+  o._roeH = rows.slice(0, 5).map((r, i) => { const bb = balOf(r, i); return bb && pos(num(bb.totalStockholdersEquity)) && has(num(r.netIncome)) ? num(r.netIncome) / num(bb.totalStockholdersEquity) : null; }).filter(has);
   o._epsH = rows.slice(0, 6).map(r => ({ y: fy(r), eps: num(r.epsDiluted ?? r.epsdiluted) })).filter(r => has(r.eps));
   const g = Array.isArray(gc) ? gc[0] : gc, p2 = Array.isArray(pt) ? pt[0] : pt;
   o._analyst = normAnalyst({ sb: g && g.strongBuy, b: g && g.buy, h: g && g.hold, s: g && g.sell, ss: g && g.strongSell, cons: g && g.consensus,
@@ -1152,7 +1174,9 @@ async function fetchAV(t, key, base, ed) {
     : ((await softQ('CASH_FLOW')) || {}).annualReports || [];
   if (fresh) noteEst(o, 'revTTM', `מהדוח השנתי האחרון במאגר של רשות ניירות הערך (${eys[0].end}), כדי לחסוך בקשות מ־Alpha Vantage. בלי דוחות רבעוניים`);
   const fcfAV = c => has(num(c.operatingCashflow)) ? num(c.operatingCashflow) - (num(c.capitalExpenditures) || 0) : null;
-  if (cfa.length) { o.fcfTTM = M(fcfAV(cfa[0])); o._fcfNi = M(cfa[0].netIncome); o._dna = M(cfa[0].depreciationDepletionAndAmortization); o._fcfH = cfa.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfAV(c)), ocf: M(c.operatingCashflow), ni: M(c.netIncome) })); }
+  const lagAV = d2 => !!(o._fyEndDate && d2 && Date.parse(o._fyEndDate) - Date.parse(d2) > 40 * 864e5);
+  if (cfa.length && lagAV(cfa[0].fiscalDateEnding)) o._cfOld = String(cfa[0].fiscalDateEnding).slice(0, 10);
+  if (cfa.length) { if (!o._cfOld) { o.fcfTTM = M(fcfAV(cfa[0])); o._fcfNi = M(cfa[0].netIncome); o._dna = M(cfa[0].depreciationDepletionAndAmortization); } o._fcfH = cfa.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfAV(c)), ocf: M(c.operatingCashflow), ni: M(c.netIncome) })); }
   o._eq = M(b.totalShareholderEquity);
   if (pos(num((i[0] || {}).interestExpense)) && has(num((i[0] || {}).operatingIncome))) o.intCov = r1(num(i[0].operatingIncome) / num(i[0].interestExpense));
   if (pos(num(b.totalCurrentLiabilities)) && has(num(b.totalCurrentAssets))) o.curRatio = Math.round(num(b.totalCurrentAssets) / num(b.totalCurrentLiabilities) * 100) / 100;
@@ -1161,7 +1185,7 @@ async function fetchAV(t, key, base, ed) {
   o._roicH = o._roicY.filter(r => has(r.v)).map(r => r.v); roicNote(o, fresh ? 'הדוחות השנתיים במאגר' : 'Alpha Vantage');
   o._roeH = i.slice(0, 5).map((r, k) => { const bb = bs[k]; return bb && pos(num(bb.totalShareholderEquity)) && has(num(r.netIncome)) ? num(r.netIncome) / num(bb.totalShareholderEquity) : null; }).filter(has);
   const dil = dilutionFrom(bs.map(r => ({ r, sh: num(r.commonStockSharesOutstanding) })));
-  if (dil != null) { o.dilution = dil; noteEst(o, 'dilution', 'לפי מספר המניות במאזנים השנתיים'); }
+  if (dil != null) { o.dilution = dil; o._dil1 = dilution1(bs.map(r => ({ r, sh: num(r.commonStockSharesOutstanding) }))); noteEst(o, 'dilution', 'לפי מספר המניות במאזנים השנתיים'); }
   try {
     const ee = await softQ('EARNINGS_ESTIMATES');
     const list = (ee && (ee.estimates || ee.annualEstimates)) || [];
@@ -1542,7 +1566,7 @@ function valuation(d, x, type, q, risk, sc) {
     o.steps.push(`המכפיל מתמחר רווח של שנה קדימה, ולכן רווח שנת היעד כפול המכפיל הוא המחיר בתחילת שנת היעד, בעוד ${o.hz} שנים`);
   }
   if (!sc) { o.dcf = dcfVal(d, x, o.h, cy.cut, null); o.impl = impliedG(d, x, o);
-    if (!o.impl) { const f0 = has(d.fcfTTM) ? d.fcfTTM - (pos(d.sbcTTM) ? d.sbcTTM : 0) : null; o.implWhy = f0 == null ? 'nofcfData' : !(f0 > 0) ? 'nofcf' : pos(x.shares) && pos(d.price) && d.price <= excessCash(d) / x.shares ? 'cash' : 'rate'; } }
+    if (!o.impl) { const f0 = has(d.fcfTTM) ? d.fcfTTM - (pos(d.sbcTTM) ? d.sbcTTM : 0) : null; o.implWhy = f0 == null ? (CFOLD ? 'cfOld' : 'nofcfData') : !(f0 > 0) ? 'nofcf' : pos(x.shares) && pos(d.price) && d.price <= excessCash(d) / x.shares ? 'cash' : 'rate'; } }
   return finish(o, d, risk);
 }
 function finish(o, d, risk) {
@@ -1597,7 +1621,7 @@ const CHECKS = [
   { id: 'ocfq', name: 'רווח שמגובה בתזרים מפעילות', types: 'vg', why: 'רווח שלא מגיע לקופה כמזומן, למשל כי הוא תקוע בלקוחות שעוד לא שילמו או במלאי, נוטה להתברר כרווח מנופח. בבדיקה לאחור לא נמצא לזה קשר לתשואה, ולכן המשקל שלו בציון רגיל.', thr: () => 'תזרים מפעילות של 100% מהרווח ומעלה, בשלוש השנים האחרונות. מ־80% גבולי',
     run: c => c.d.method !== 'pe' ? SKIP(c.d.method === 'reit' ? 'בקרן נדל״ן הפחת מקטין את הרווח, ולכן ההשוואה לא מתאימה' : 'לא רלוונטי לבנק') : !has(c.d.ocfConv) ? NA : { v: c.d.ocfConv + '%', s: c.d.ocfConv >= 100 ? 'pass' : c.d.ocfConv >= 80 ? 'border' : 'fail' } },
   { id: 'shares', name: 'רכישה עצמית או הנפקה', types: 'vg', why: 'חברה שמקטינה את מספר המניות מגדילה את החלק של כל משקיע, וחברה שמנפיקה מניות מקטינה אותו. בבדיקה לאחור לא נמצא לזה קשר לתשואה בשנה הבאה, ולאורך חמש שנים הקשר היה חלש.', thr: () => 'מספר המניות לא גדל. עד 2% בשנה גבולי',
-    run: c => !has(c.d.dilution) ? NA : { v: c.d.dilution === 0 ? 'לא השתנה' : c.d.dilution < 0 ? `קטן ב־${-c.d.dilution}% בשנה` : `גדל ב־${c.d.dilution}% בשנה`, s: c.d.dilution <= 0 ? 'pass' : c.d.dilution <= 2 ? 'border' : 'fail' } },
+    run: c => !has(c.d.dilution) ? NA : { v: (c.d.dilution === 0 ? 'לא השתנה' : c.d.dilution < 0 ? `קטן ב־${-c.d.dilution}% בשנה` : `גדל ב־${c.d.dilution}% בשנה`) + (has(DIL1) && Math.abs(DIL1 - c.d.dilution) >= 1 ? `, בממוצע בשנים האחרונות. בשנה האחרונה ${DIL1 === 0 ? 'לא השתנה' : `${DIL1 < 0 ? 'קטן' : 'גדל'} ב־${Math.abs(DIL1)}%`}` : ''), s: c.d.dilution <= 0 ? 'pass' : c.d.dilution <= 2 ? 'border' : 'fail' } },
   // בדף בקלוד אין מקור לשינוי בגורמי הסיכון (הוא נמדד מהמאגר של רשות ניירות הערך), ולכן השורה לא מוצגת שם
   { id: 'riskchg', name: 'שינוי בגורמי הסיכון בדוח השנתי', types: 'vg', when: () => MODE !== 'claude', why: 'חברה שמשנה הרבה את פרק גורמי הסיכון בדוח השנתי מדווחת לרוב על סיכון חדש או מחריף. בבדיקה לאחור, מניות שהשינוי אצלן עבר את הסף פיגרו ב־7 מתוך 10 שנים, אבל ההבדל לא מובהק. רק לחברות אמריקאיות.', thr: () => 'שינוי של עד 0.6% בניסוח ובנושאים עובר. עד 1.2% גבולי',
     run: c => !has(c.d.riskChg) ? NA : { v: `שינוי של ${c.d.riskChg}%`, s: c.d.riskChg <= 0.6 ? 'pass' : c.d.riskChg <= 1.2 ? 'border' : 'fail' } },
@@ -1750,8 +1774,16 @@ const CHK_FLAG = {
 };
 const estOf = r => r.ev || (typeof r.why === 'string' && r.why.startsWith('מוערך אוטומטית: ') ? r.why.slice(16) : '');
 // שורה של שאלה על העסק: לפי התשובה בפועל, עם הראיה על החברה עצמה כשיש, ובלי להציג בעיה כעובדה כשהתשובה לא ודאית
-function qLine(r) {
-  const qt = Q_TEXT[r.id] || {}, ev = String(estOf(r) || '').replace(/[\s.]+$/, '').slice(0, 170);
+// מקצר טקסט בלי לחתוך באמצע מילה: עד סוף המשפט האחרון שנכנס, ואם אין כזה, עד סוף מילה עם שלוש נקודות
+function clip(t, n) {
+  t = String(t ?? '').trim(); if (t.length <= n) return t;
+  const c = t.slice(0, n + 1), se = Math.max(...[...c.matchAll(/[.!?](?=\s)/g)].map(m => m.index), -1);
+  if (se >= n * 0.4) return c.slice(0, se + 1);
+  const sp = c.lastIndexOf(' ', n);
+  return (sp >= n * 0.5 ? c.slice(0, sp) : c.slice(0, n)).replace(/[\s,;:־-]+$/, '') + '…';
+}
+function qLine(r, n = 230) {
+  const qt = Q_TEXT[r.id] || {}, ev = clip(String(estOf(r) || '').trim(), n).replace(/(?<!\.\.)[\s.]+$/, '');
   if (r.a === 'yes') return r.lowc ? `לא נמצאה בעיה, אבל הביטחון בתשובה נמוך${ev ? `: ${ev}` : ''}` : ev || r.v;
   if (r.hand === 'planned') return `מעבר מתוכנן שהוכרז מראש${ev ? `: ${ev}` : ''}`;
   const pre = r.hand === 'unexpected' ? 'עזיבה לא מתוכננת: ' : '';
@@ -1943,7 +1975,7 @@ function checksHTML(res, openQ) {
   const seg = (k, col) => cnt[k] ? `<i style="width:${(cnt[k] / tot * 100).toFixed(1)}%;background:${col}"></i>` : '';
   const naRows = res.rows.filter(r => !r.info && r.s === 'na');
   const li = (r, thr) => r.q
-    ? `<li><span class="dot d-${r.s}"></span><span>${esc(Q_TEXT[r.id] ? Q_TEXT[r.id].short : r.name)}</span><span class="val">${B(qLine(r))}</span></li>`
+    ? `<li><span class="dot d-${r.s}"></span><span>${esc(Q_TEXT[r.id] ? Q_TEXT[r.id].short : r.name)}</span><span class="val">${B(qLine(r))}${qLine(r, 5000) !== qLine(r) ? `<details class="qfull"><summary>התשובה המלאה</summary><span>${B(qLine(r, 5000))}</span></details>` : ''}</span></li>`
     : `<li><span class="dot d-${r.s}"></span><span>${esc(r.name)}</span><span class="val">${B(r.v ?? '—')}${thr && r.thr ? `<span class="thr">נדרש: ${B(r.thr)}</span>` : ''}</span></li>`;
   const badL = shown.filter(r => r.s !== 'pass'), okL = shown.filter(r => r.s === 'pass');
   const ck = badL.map(r => li(r, true)).join('');
@@ -2114,7 +2146,7 @@ function fairRange(v) {
 }
 // איפה המחיר ביחס לטווח
 // למה אין צמיחה שהמחיר מניח
-const IMPL_WHY = { method: 'בבנק ובקרן נדל״ן השווי לא נמדד לפי תזרים חופשי, ולכן אין חישוב צמיחה', nofcf: 'אין תזרים חופשי חיובי אחרי תגמול במניות לחישוב הצמיחה', nofcfData: 'לא נמצא נתון של תזרים חופשי, ולכן אין חישוב צמיחה', cash: 'המחיר נמוך מהמזומן העודף למניה, ולכן אין חישוב צמיחה', rate: 'אי אפשר לחשב את הצמיחה עם התשואה הנדרשת הזו' };
+const IMPL_WHY = { method: 'בבנק ובקרן נדל״ן השווי לא נמדד לפי תזרים חופשי, ולכן אין חישוב צמיחה', nofcf: 'אין תזרים חופשי חיובי אחרי תגמול במניות לחישוב הצמיחה', cfOld: 'שנת הכספים האחרונה כבר דווחה, אבל התזרים שלה עוד לא נמצא אצל הספק ובדוחות, ולכן אין חישוב צמיחה מתזרים של שנה קודמת', nofcfData: 'לא נמצא נתון של תזרים חופשי, ולכן אין חישוב צמיחה', cash: 'המחיר נמוך מהמזומן העודף למניה, ולכן אין חישוב צמיחה', rate: 'אי אפשר לחשב את הצמיחה עם התשואה הנדרשת הזו' };
 const posTxt = (p, r) => !r || !pos(p) ? '—' : p < r.lo ? 'מתחת לטווח' : p > r.hi ? 'מעל הטווח' : 'בתוך הטווח';
 const posCls = (p, r) => !r || !pos(p) ? '' : p < r.lo ? 's-pass' : p > r.hi ? 's-fail' : '';
 const rangeTxt = r => !r ? '—' : Math.abs(r.hi - r.lo) < 0.5 ? money(r.hi) : `${money(r.lo)} עד ${money(r.hi)}`;
@@ -2666,7 +2698,8 @@ if (MODE === 'wait') (async () => {
 function clearSources() { $('srcList').textContent = ''; $('srcDet').hidden = true; }
 function addSource(r) {
   const li = document.createElement('li');
-  li.append(`${r.label}: ${r.shown}${r.period ? ` (${r.period})` : ''}`);
+  // מספר שלילי נשאר עם הסימן שלו גם בשורה בעברית
+  li.append(BT(`${r.label}: ${r.shown}${r.period ? ` (${r.period})` : ''}`));
   if (/^https:\/\//i.test(r.source || '')) {
     li.append(' · ');
     const a = document.createElement('a'); a.href = r.source; a.target = '_blank'; a.rel = 'noopener noreferrer';
@@ -2695,7 +2728,7 @@ function applyData(data, opts) {
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
   for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-  AUTO.on = true; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; SANITY = opts.sanity || []; relabelFiscal();
+  AUTO.on = true; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; relabelFiscal();
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   return n;
 }
@@ -2753,6 +2786,35 @@ All money in US dollars, except: if the company reports in another currency, giv
 Fields (use exactly these keys; leave a key out if you did not find a reliable figure; never invent numbers):
 ${FETCH_KEYS.map(k => `- ${k}: ${FETCH_DESC[k]}`).join('\n')}
 If no listed company matches, return {"error":"not_found"}.`;
+}
+// משפט על החיפוש עצמו, ולא ראיה על החברה
+const Q_GENERIC = /(הערכ(ה|ות)\s+כללי|לא\s+נתון\s+ספציפי|לא\s+מצאתי\s+נתון|אין\s+לי\s+נתון|לדעתי|אני\s+מעריך|ללא\s+מקור|לפי\s+ההיכרות|לא\s+נמצאו\s+נתוני)/;
+// תשובה חלשה: לא נענתה, ביטחון נמוך, בלי מקור ספציפי, או שהראיה היא משפט על החיפוש
+const qWeak = it => !it || typeof it !== 'object' || !yn(it.a) || it.sure === 'low' || !/^https:\/\//i.test(String(it.source || '').trim()) || Q_GENERIC.test(String(it.why || ''));
+// איפה לחפש לכל שאלה בחיפוש החוזר
+const RECHECK_HINT = {
+  noDependence: 'the latest 10-K or 20-F: the note on concentration of revenue, major customers or segment revenue; also give "maxCustomerPct"',
+  fcNotWorse: 'analyst EPS and revenue estimate revisions over the last three months on a major financial data site, and the latest company guidance',
+  noInsiderSale: 'Form 4 filings of the last six months on SEC EDGAR or an insider-trading tracker, noting which sales were under Rule 10b5-1 plans',
+  aiSafe: 'recent analyst and industry coverage of how AI affects demand for its main products',
+  cyclical: 'its revenue and margins through past downturns in its filings, and where the current cycle stands',
+  oneTime: 'the latest annual and quarterly filings: one-time gains, write-downs, legal settlements or tax items in net income',
+  competence: 'the business description in its latest 10-K or 20-F',
+  founderStays: 'recent news and filings on changes of the CEO or founder',
+  noJump: 'acquisitions in the last few years in its filings and news',
+  noDivTrap: 'its dividend per share against earnings and free cash flow in the latest filings',
+  momentum: 'revenue growth in each of the last few quarters in its earnings releases',
+  product: 'its products on sale and the revenue from them', noDilution: 'its cash, cash burn and recent share issuance in filings', mgmt: 'its management team in the latest proxy statement and news'
+};
+function recheckPrompt(name, ticker, ids) {
+  return `Re-check a few statements about the publicly traded company ${JSON.stringify(String(name || ticker || '').slice(0, 80))} (ticker ${JSON.stringify(String(ticker || '').slice(0, 15))}). Today is ${today()}. An earlier search answered them without a specific source or with low confidence, so search specifically for each one in the place named, and read the page.
+Return ONLY a JSON object, no prose:
+{"ticker":"<main ticker>","answers":{"<id>":{"a":"yes|no|unknown","sure":"high|medium|low","why":"<one short sentence in Hebrew: the evidence>","source":"<https URL of the page you relied on>"}}}
+"why" must be the specific evidence about this company (names, dates, figures), written as a neutral statement of fact, never about yourself or your search. "a" must follow the statement exactly as written, including any threshold or time window in it. If you did not find a specific page that settles a statement, set "sure":"low" and leave "source" empty; never guess.
+When you name a fiscal quarter or fiscal year, give the date it ended. In Hebrew text, join a one-letter prefix to a number or an English word with the Hebrew maqaf (־).
+For founderStays answered "no", also add "planned": true or false, as described: true if it is an orderly succession announced in advance.
+Statements, and where to look:
+${ids.map(k => `- ${k}: ${QEN[k]} (look in: ${RECHECK_HINT[k] || 'its latest filings and reliable news'})`).join('\n')}`;
 }
 function answersPrompt(q) {
   return `The user typed ${JSON.stringify(q)} to name a publicly traded company (a company name in any language, or a ticker). Identify it; if several match, pick the largest listed one. Today is ${today()}.
@@ -2841,32 +2903,86 @@ function alignFY(out) {
   return k;
 }
 const sameT = (a, b) => String(a || '').toUpperCase().replace(/^[A-Z]+:/, '').split('.')[0] === String(b || '').toUpperCase().replace(/^[A-Z]+:/, '').split('.')[0];
+let PENDING = null;
+function fxPrompt(out, cur, need) {
+  const t = JSON.stringify(String(out.ticker || out.name || '').slice(0, 40));
+  return `Find the current exchange rate between the US dollar and ${cur}${need.mc || need.adr ? `, and a few facts about the US listing of ${t}` : ''}. Today is ${today()}. Use a reliable source, such as a central bank or a major financial data site.
+Return ONLY a JSON object, no prose:
+{"fx":{"usdPerUnit":<US dollars per one ${cur}>,"unitsPerUsd":<${cur} per one US dollar>,"date":"<date>","source":"<https URL>"}${need.mc ? `,"marketCap":<market capitalization of ${t}, USD millions>` : ''}${need.adr ? `,"adrRatio":{"value":<ordinary shares per US-listed share (ADR) of ${t}, 1 if the US listing is ordinary shares>,"source":"<https URL>"}` : ''}}
+Leave out anything you did not find; never invent numbers.`;
+}
+// בודק את שער ההמרה שבתשובה, הופך שער שהגיע הפוך, ומבקש בנפרד את מה שחסר. מחזיר ok כשיש שער סביר
+async function fixForeign(out, cur, forceShares, cp) {
+  const T0 = String(out.ticker || '').toUpperCase().split('.')[0];
+  const f = out.fx && typeof out.fx === 'object' ? out.fx : (out.fx = {});
+  let r = num(f.usdPerUnit);
+  if (fxInvertible(cur, r)) { f.usdPerUnit = 1 / r; out._fxNote = `השער בחיפוש הגיע הפוך (${fxFmt(r)} ${cur} לדולר), ולכן הוא הופך ל־${fxFmt(1 / r)} דולר ל־${cur}`; r = 1 / r; }
+  const need = { fx: !fxOk(cur, r), mc: !pos(num(out.marketCap)) || !!forceShares, adr: (ADR_RATIO[T0] == null && !(out.adrRatio && pos(num(out.adrRatio.value)))) || !!forceShares };
+  if (need.fx || need.mc || need.adr) {
+    busyMsg(need.fx ? `מחפש שער המרה עדכני של ${cur} לדולר…` : 'משלים כמה נתונים על היחידה שנסחרת בארה״ב…');
+    const a = await sampleApi.json(fxPrompt(out, cur, need), { webSearch: true, modelTier: 'default' }).catch(() => null);
+    if (RAW) RAW.fx = cp(a);
+    if (a && typeof a === 'object' && !a.error) {
+      const g = a.fx && typeof a.fx === 'object' ? a.fx : {}, u = num(g.usdPerUnit), pu = num(g.unitsPerUsd);
+      // שני הכיוונים מאשרים זה את זה; אחרת לוקחים כיוון אחד שסביר, וגם שער הפוך מתוקן
+      let nr = null;
+      if (pos(u) && pos(pu) && Math.abs(u * pu - 1) < 0.03 && fxOk(cur, u)) nr = u;
+      else if (pos(u) && !pos(pu) && fxOk(cur, u)) nr = u;
+      else if (pos(pu) && !pos(u) && fxOk(cur, 1 / pu)) nr = 1 / pu;
+      else if (fxInvertible(cur, u) && (!pos(pu) || Math.abs(pu / u - 1) < 0.03)) nr = 1 / u;
+      if (need.fx && nr != null) {
+        out.fx = { usdPerUnit: nr, date: typeof g.date === 'string' ? g.date.slice(0, 20) : today(), source: /^https:\/\//i.test(g.source || '') ? String(g.source).trim() : '' };
+        out._fxNote = `השער לא נמצא בחיפוש הראשון${pos(r) ? ` (שם יצא ${fxFmt(r)}, לא סביר)` : ''}, ונלקח מחיפוש נפרד רק לשער`;
+        r = nr;
+      }
+      if (need.mc && pos(num(a.marketCap))) out.marketCap = num(a.marketCap);
+      if (need.adr && a.adrRatio && typeof a.adrRatio === 'object' && pos(num(a.adrRatio.value))) out.adrRatio = a.adrRatio;
+    }
+  }
+  return { ok: fxOk(cur, r) };
+}
 async function goClaude(q0) {
   const msg = $('goMsg'), my = RUN;
   const nm = lookupName(q0);
   if (!nm.hit && nm.alts.length) return showPicks(nm.alts, 'כמה חברות מתאימות לשם הזה. בחרו אחת:');
   const q = nm.hit ? `${nm.hit.n} (${nm.hit.s})` : q0;
-  busyMsg(`מחפש נתונים על ${q}. זה לוקח דקה או שתיים…`);
-  const pNum = sampleApi.json(numbersPrompt(q), { webSearch: true, modelTier: 'default' });
-  const pAns = sampleApi.json(answersPrompt(q), { webSearch: true, modelTier: 'default' });
-  pAns.catch(() => {});
-  let out;
-  try { out = await pNum; } catch (e) { return my === RUN ? claudeErr(e) : undefined; }
-  // התשובות הגולמיות של החיפוש נשמרות עם הניתוח בהיסטוריה, כדי שאפשר יהיה להריץ אותו שוב בדיוק בבדיקת דיוק
   const cp = o => { try { return JSON.parse(JSON.stringify(o)); } catch (e) { return null; } };
-  RAW = { v: 1, at: new Date().toISOString(), q: q0, numbers: cp(out) };
-  if (my !== RUN) return;
-  if (!out || typeof out !== 'object' || out.error || !out.fields || typeof out.fields !== 'object') return say(msg, hasHeb(q0) ? `לא מצאתי חברה בשם "${q0}". נסו לכתוב את השם באנגלית, או את הטיקר.` : `לא מצאתי חברה בשם "${q0}". נסו שם אחר או טיקר.`, false);
-  const cur = typeof out.reportingCurrency === 'string' ? out.reportingCurrency.trim().toUpperCase().slice(0, 5) : '';
-  const fyShift = alignFY(out);
-  const need = fillNeeds(out, cur);
-  let filled = [];
-  if (need.keys.length || need.pe || need.cf) {
-    busyMsg(`חסרים כמה נתונים חיוניים, אז אני מחפש אותם שוב בחיפוש ממוקד…`);
-    const fill = await sampleApi.json(fillPrompt(out, need, cur), { webSearch: true, modelTier: 'default' }).catch(() => null);
+  // ניסיון חוזר אחרי עצירה על המטבע או על יחס היחידה: משלימים רק את מה שחסר, בלי לחפש הכול מחדש (עד שעתיים אחרי הניסיון הקודם)
+  const key = String(q0).trim().toUpperCase();
+  const P = PENDING && PENDING.q === key && Date.now() - PENDING.at < 2 * 3600e3 ? PENDING : null;
+  PENDING = null;
+  let out, pAns, fyShift, filled = [], cur;
+  if (P) {
+    busyMsg(`משלים את מה שחסר בניסיון הקודם על ${q}…`);
+    ({ out, pAns, fyShift, filled, cur } = P); RAW = P.raw;
+  } else {
+    busyMsg(`מחפש נתונים על ${q}. זה לוקח דקה או שתיים…`);
+    const pNum = sampleApi.json(numbersPrompt(q), { webSearch: true, modelTier: 'default' });
+    pAns = sampleApi.json(answersPrompt(q), { webSearch: true, modelTier: 'default' });
+    pAns.catch(() => {});
+    try { out = await pNum; } catch (e) { return my === RUN ? claudeErr(e) : undefined; }
+    // התשובות הגולמיות של החיפוש נשמרות עם הניתוח בהיסטוריה, כדי שאפשר יהיה להריץ אותו שוב בדיוק בבדיקת דיוק
+    RAW = { v: 1, at: new Date().toISOString(), q: q0, numbers: cp(out) };
     if (my !== RUN) return;
-    filled = mergeFill(out, fill, need);
-    RAW.fill = cp(fill);
+    if (!out || typeof out !== 'object' || out.error || !out.fields || typeof out.fields !== 'object') return say(msg, hasHeb(q0) ? `לא מצאתי חברה בשם "${q0}". נסו לכתוב את השם באנגלית, או את הטיקר.` : `לא מצאתי חברה בשם "${q0}". נסו שם אחר או טיקר.`, false);
+    cur = typeof out.reportingCurrency === 'string' ? out.reportingCurrency.trim().toUpperCase().slice(0, 5) : '';
+    fyShift = alignFY(out);
+    const need = fillNeeds(out, cur);
+    if (need.keys.length || need.pe || need.cf) {
+      busyMsg(`חסרים כמה נתונים חיוניים, אז אני מחפש אותם שוב בחיפוש ממוקד…`);
+      const fill = await sampleApi.json(fillPrompt(out, need, cur), { webSearch: true, modelTier: 'default' }).catch(() => null);
+      if (my !== RUN) return;
+      filled = mergeFill(out, fill, need);
+      RAW.fill = cp(fill);
+    }
+  }
+  // חברה שמדווחת במטבע אחר: שער חסר, הפוך או לא סביר, ושווי שוק או יחס יחידה חסרים, משלימים בבקשה קצרה נפרדת לפני שעוצרים.
+  // אם בכל זאת עוצרים, מה שנאסף נשמר, וניסיון חוזר משלים רק את מה שחסר
+  const keep = (why, shares) => { PENDING = { q: key, at: Date.now(), out, pAns, fyShift, filled, cur, raw: RAW, shares: !!shares }; return say(msg, why + ' מה שנאסף נשמר, ולחיצה נוספת על ״נתח״ תשלים רק את מה שחסר, בלי לחפש הכול מחדש.', false); };
+  if (cur && cur !== 'USD') {
+    const fr = await fixForeign(out, cur, P && P.shares, cp);
+    if (my !== RUN) return;
+    if (!fr.ok) return keep(curStop(out.name || q0, cur, 'לא מצאתי עכשיו שער המרה אמין לדולר, גם בחיפוש נפרד רק לשער.'));
   }
   const fd = fyDate(out.fy1End);
   if (fd) { FISC.m = fd.m; FISC.base = fd.L - 1; }
@@ -2879,7 +2995,7 @@ async function goClaude(q0) {
     if (f.t === 'text') { if (typeof v !== 'string' || !v.trim()) continue; v = v.trim().slice(0, 80); shown = v; }
     else if (f.t === 'yn') { v = yn(v); if (!v) continue; shown = v === 'yes' ? 'כן' : 'לא'; }
     else if (f.t === 'sel') { const lv = String(v).toLowerCase(); v = lv === 'us' ? 'us' : lv === 'dev' ? 'dev' : lv === 'em' || lv === 'other' ? 'em' : ''; if (!v) continue; shown = v === 'us' ? 'ארה״ב או קנדה' : v === 'dev' ? 'מדינה מפותחת' : 'שוק מתפתח'; }
-    else { v = num(v); if (v == null) continue; shown = String(r1(v)) + (f.u ? ' ' + f.u : ''); }
+    else { v = num(v); if (v == null) continue; shown = String(r1(v)) + (f.u === '%' ? '%' : f.u ? ' ' + f.u : ''); }
     data[k] = v;
     addSource({ label: f.l, shown: shown + (filled.includes(k) ? ' (מהחיפוש הממוקד)' : ''), period: typeof it.period === 'string' ? it.period.slice(0, 40) : '', source: typeof it.source === 'string' ? it.source.trim() : '' });
   }
@@ -2903,12 +3019,13 @@ async function goClaude(q0) {
     const o = { ...data, _cur: cur, _hist: hist, _revF: revF, _niF: niF, _epsH: epsH0, marketCap: mcap, _ordSh: data.shares };
     delete o.shares;
     const cv = toUsd(o, fx, ticker, out.adrRatio && typeof out.adrRatio === 'object' ? out.adrRatio.value : null); cv0 = cv;
-    if (!cv.ok) return say(msg, cv.msg, false);
+    if (!cv.ok) return keep(cv.msg, !/שער המרה/.test(cv.msg));
     hist = o._hist; revF = o._revF || null; niF = o._niF || null; mcap = o.marketCap;
     for (const k of Object.keys(data)) delete data[k];
     for (const [k, v] of Object.entries(o)) if (!k.startsWith('_') && k !== 'marketCap') data[k] = v;
     fxNote = cv.note; fxMsg = ' הסכומים הומרו לדולר.';
     addSource({ label: 'המרת מטבע', shown: fxNote, source: /^https:\/\//i.test(f.source || '') ? String(f.source).trim() : '' });
+    if (out._fxNote) addSource({ label: 'שער המרה', shown: out._fxNote });
   }
   // ענף, תזרים, תשואה על ההון ומכפיל בעבר, מהשנים שנאספו ומהמאגר של רשות ניירות הערך (כשאפשר)
   const irC = indFind(typeof out.industry === 'string' ? out.industry : ''), imC = irC && indMult(irC);
@@ -2942,7 +3059,7 @@ async function goClaude(q0) {
   for (const [k, b] of edEst) addSource({ label: FMAP[k].l, shown: b });
   if (revFNote) addSource({ label: 'תחזית הכנסות', shown: revFNote });
   if (an) addSource({ label: 'המלצות אנליסטים', shown: anSummary(an), period: an.date, source: an.src });
-  const note = typeof out.notes === 'string' && out.notes.trim() ? out.notes.trim().slice(0, 200) : '';
+  const note = typeof out.notes === 'string' && out.notes.trim() ? clip(out.notes, 400) : '';
   if (note) addSource({ label: 'הערה', shown: note });
   if (!n) return say(msg, 'לא נמצאו נתונים אמינים. אפשר להכניס אותם בעריכה, למטה.', false);
   showResult();
@@ -2954,6 +3071,22 @@ async function goClaude(q0) {
   if (!ans || typeof ans !== 'object' || !ans.answers || typeof ans.answers !== 'object' || (ticker && ans.ticker && !sameT(ans.ticker, ticker))) {
     say(msg, `נאספו ${n} נתונים. את השאלות על העסק לא הצלחתי לבדוק, אז המסקנה מבוססת על המספרים.`, true); run(); sapRefresh(); goDeep(q, ticker); return;
   }
+  // חיפוש ממוקד אחד נוסף, רק לשאלות החשובות (חיוניות או סימני אזהרה) שנענו בביטחון נמוך, בלי מקור או לא נענו.
+  // תשובה חדשה מחליפה רק כשיש לה מקור ספציפי וביטחון שאינו נמוך. הכלל שביטחון נמוך הוא גבולי לא משתנה
+  // רק שאלות שחלות על סוג החברה, לפי הניתוח שכבר מוצג
+  const tcK = LAST && LAST.main && LAST.main.type ? TCODE[LAST.main.type] : 'vgs';
+  const keyIds = CONFIG.questions.filter(x => (x.must || x.red) && QEN[x.id] && x.types.split('').some(t => tcK.includes(t))).map(x => x.id);
+  const weakIds = keyIds.filter(id => qWeak(ans.answers[id]));
+  const rechecked = [];
+  if (weakIds.length) {
+    busyMsg(`${weakIds.length === 1 ? 'שאלה חשובה אחת נענתה' : `${weakIds.length} שאלות חשובות נענו`} בלי מקור ברור, אז אני מחפש שוב רק אותן…`);
+    const rc = await sampleApi.json(recheckPrompt(data.name, ticker, weakIds), { webSearch: true, modelTier: 'default' }).catch(() => null);
+    if (my !== RUN) return;
+    if (RAW) RAW.recheck = cp(rc);
+    if (rc && typeof rc === 'object' && rc.answers && typeof rc.answers === 'object' && !(ticker && rc.ticker && !sameT(rc.ticker, ticker))) {
+      for (const id of weakIds) { const it = rc.answers[id]; if (!qWeak(it)) { ans.answers[id] = it; rechecked.push(id); } }
+    }
+  }
   const qa = {}; let k = 0;
   for (const [id, it] of Object.entries(ans.answers)) {
     if (!QEN[id] || !it || typeof it !== 'object') continue;
@@ -2963,17 +3096,17 @@ async function goClaude(q0) {
     if (mc != null && mc >= 0 && mc <= 100) a = mc > 20 ? 'no' : 'yes';
     let ev = typeof it.why === 'string' ? it.why.trim() : '';
     // משפט על החיפוש עצמו (״הערכה כללית שלי״) יוצא מהטקסט, והתשובה נחשבת בביטחון נמוך
-    const generic = /(הערכ(ה|ות)\s+כללי|לא\s+נתון\s+ספציפי|לא\s+מצאתי\s+נתון|אין\s+לי\s+נתון|לדעתי|אני\s+מעריך|ללא\s+מקור)/;
+    const generic = Q_GENERIC;
     const selfy = generic.test(ev);
     if (selfy) ev = ev.split(/(?<=[.!?])\s+/).filter(x => !generic.test(x)).join(' ').trim();
     const noSrc = !/^https:\/\//i.test(typeof it.source === 'string' ? it.source.trim() : '');
     qa[id] = a; k++; if (it.sure === 'low' || selfy || noSrc) AUTO.low.push(id);
-    ev = ev.slice(0, 200);
+    ev = clip(ev, 900);
     if (ev) AUTO.qwhy[id] = ev;
     if (id === 'founderStays' && a === 'no' && typeof it.planned === 'boolean') AUTO.hand[id] = it.planned ? 'planned' : 'unexpected';
     const qq = CONFIG.questions.find(x => x.id === id);
     document.querySelector(`[data-q="${id}"]`)?.classList.add('est');
-    addSource({ label: 'שאלה', shown: `${qq.text}: ${a === 'yes' ? 'כן' : 'לא'}`, source: typeof it.source === 'string' ? it.source.trim() : '', why: `${ev ? ev.slice(0, 160) + ' ' : ''}(הערכת Claude${AUTO.low.includes(id) ? ', בביטחון נמוך' : SURE_HE[it.sure] ? `, ${SURE_HE[it.sure]}` : ''}${noSrc ? ', בלי מקור ספציפי' : ''})` });
+    addSource({ label: 'שאלה', shown: `${qq.text}: ${a === 'yes' ? 'כן' : 'לא'}`, source: typeof it.source === 'string' ? it.source.trim() : '', why: `${ev ? ev + ' ' : ''}(הערכת Claude${AUTO.low.includes(id) ? ', בביטחון נמוך' : SURE_HE[it.sure] ? `, ${SURE_HE[it.sure]}` : ''}${noSrc ? ', בלי מקור ספציפי' : ''}${rechecked.includes(id) ? ', מהחיפוש החוזר' : ''})` });
   }
   AUTO.qsrc = 'claude';
   setQual(qa, false);
@@ -3317,7 +3450,8 @@ async function goProv(q) {
     if (my !== RUN) return;
     if (rfR) data.rf = rfR.v;
     clearSources();
-    const n = applyData(data, { ticker: m.s, hist, analyst, revF, niF, ttmY, pyAvail, fcfNi, fx: fxNote, rfSrc: rfR && rfR.src, secM: im ? im.secM : secM, basisK });
+    const cfOld = data._cfOld && !has(data.fcfTTM) ? data._cfOld : null, dil1 = data._dil1;
+    const n = applyData(data, { ticker: m.s, hist, analyst, revF, niF, ttmY, pyAvail, fcfNi, fx: fxNote, rfSrc: rfR && rfR.src, secM: im ? im.secM : secM, basisK, cfOld, dil1 });
     extraSources(xinfo, rfR, ir && im ? indTxt(ir, im) : null);
     if (fxNote) addSource({ label: 'המרת מטבע', shown: fxNote });
     if (analyst) addSource({ label: 'המלצות אנליסטים', shown: anSummary(analyst) });
@@ -3379,7 +3513,7 @@ function stopRun() {
 function clearResult() {
   setData({}, true); setQual({}, true); $('ticker').value = '';
   AUTO.on = false; AUTO.fx = null; AUTO.rfSrc = null; AUTO.pyAvail = null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = '';
-  HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); SANITY = [];
+  HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); SANITY = []; CFOLD = null; DIL1 = null;
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   clearSources(); run();
