@@ -1,6 +1,6 @@
 // שכבת האפליקציה: שומרת את האתר עצמו כדי שייפתח גם בלי רשת.
 // בקשות לספקי הנתונים (שבכתובת שלהן יש את המפתח האישי) לא עוברות כאן ולא נשמרות.
-const VERSION = '0.9.27';
+const VERSION = '0.9.28';
 const CACHE = 'stock-analyzer-' + VERSION;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-maskable-192.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];

@@ -17,7 +17,7 @@ else {
   ok(/<b><bdi dir="ltr" class="num">-50\.2%<\/bdi><\/b>/.test(bh) && /ו־<bdi dir="ltr" class="num">-4%<\/bdi>/.test(bh) && !/<bdi[^>]*><bdi/.test(bh), 'BH wraps numbers outside tags and leaves existing chunks alone: ' + bh);
   ok(w.BH('&#39;5&quot;') === '&#39;<bdi dir="ltr" class="num">5</bdi>&quot;', 'BH leaves HTML entities alone');
   const bt = w.BT('ההכנסות השתנו ב־-12% מול 3%');
-  ok(bt === 'ההכנסות השתנו ב־\u2066-12%\u2069 מול \u20663%\u2069', 'BT isolates each number in plain text: ' + JSON.stringify(bt));
+  ok(bt === 'ההכנסות השתנו ב־\u200E-12% מול 3%', 'BT puts one direction mark before a sign only: ' + JSON.stringify(bt));
   const src = require('fs').readFileSync(process.env.SA_HTML, 'utf8');
   ok(/יתכווץ ב־/.test(src) && /ירידה של כ־/.test(src) && /ירדו ב־\$\{pc\(-g1\)\}/.test(src) && !/ההכנסות השתנו ב־\$\{pc\(g1\)\}/.test(src), 'negative growth and revenue pace are written in words');
 }
