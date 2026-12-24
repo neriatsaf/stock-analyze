@@ -1,12 +1,12 @@
 {
- "upd": "2026-12-24T20:21:28.349Z",
+ "upd": "2026-12-24T20:41:18.376Z",
  "indexTickers": 808,
  "mapped": 761,
  "viaLaterTicker": 9,
  "ambiguous": 34,
  "notInTiingo": 47,
  "notInTiingoMemberMonthsShare": 0.032,
- "toFetch": 13,
+ "toFetch": 0,
  "notInTiingoList": [
   "ABC",
   "ACE",
