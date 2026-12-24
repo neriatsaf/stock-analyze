@@ -46,12 +46,15 @@ const normName = s => s.toLowerCase().replace(/\b(inc|corp|corporation|co|compan
 const later = {};
 for (const a of iv) if (a.end_date) for (const b of iv) if (b.ticker !== a.ticker && b.start_date && Math.abs(Date.parse(b.start_date) - Date.parse(a.end_date)) <= 7 * 864e5 && normName(b.company).slice(0, 6) === normName(a.company).slice(0, 6)) later[a.ticker.replace(/-/g, '.')] = b.ticker.replace(/-/g, '.');
 
-const map = {}, ambiguous = [], none = [];
+const map = {}, ambiguous = [], none = [], valid = {};
+// the price API answers a ticker with its most recent listing; when a ticker was used by more than one company,
+// prices are kept only inside that listing's dates (valid), so an older company never gets the newer one's prices
+const latest = list => list.slice().sort((a, b) => (b.end || '9999') < (a.end || '9999') ? -1 : (b.end || '9999') > (a.end || '9999') ? 1 : b.start < a.start ? -1 : 1)[0];
 for (const [t, s] of Object.entries(span)) {
   const c = (meta[t] || []).map(e => ({ ...e, ov: overlapM(s, e) })).filter(e => e.ov > 0).sort((a, b) => b.ov - a.ov);
-  if (c.length) { map[t] = t; if (c.length > 1 && c[1].ov > 0) ambiguous.push(t); continue; }
+  if (c.length) { map[t] = t; if ((meta[t] || []).length > 1) { ambiguous.push(t); const L = latest(meta[t]); valid[t] = { from: L.start, to: L.end || '9999-12' }; } continue; }
   let u = later[t], hops = 0; while (u && !(meta[u] || []).length && hops++ < 3) u = later[u];
-  if (u && (meta[u] || []).length) { map[t] = u; continue; }
+  if (u && (meta[u] || []).length) { map[t] = u; if (meta[u].length > 1) { const L = latest(meta[u]); valid[t] = { from: L.start, to: L.end || '9999-12' }; } continue; }
   none.push(t);
 }
 const inCache = t => [OLD, NEW].some(d => { const p = path.join(d, tFile(t) + '.json'); return fs.existsSync(p) && fs.statSync(p).size > 2; });
@@ -63,7 +66,7 @@ const totalMM = Object.values(span).reduce((s, x) => s + x.months, 0);
 const mmOf = list => list.reduce((s, t) => s + (span[t] ? span[t].months : 0), 0);
 const report = { upd: new Date().toISOString(), indexTickers: Object.keys(span).length, mapped: Object.keys(map).length, viaLaterTicker: Object.entries(map).filter(([a, b]) => a !== b).length, ambiguous: ambiguous.length, notInTiingo: none.length, notInTiingoMemberMonthsShare: Math.round(mmOf(none) / totalMM * 1000) / 1000, toFetch: order.length, notInTiingoList: none, ambiguousList: ambiguous };
 fs.mkdirSync(OUT, { recursive: true });
-fs.writeFileSync(path.join(OUT, 'tiingo-map.json'), JSON.stringify({ upd: report.upd, map }, null, 0));
+fs.writeFileSync(path.join(OUT, 'tiingo-map.json'), JSON.stringify({ upd: report.upd, map, valid }, null, 0));
 fs.writeFileSync(path.join(OUT, 'tiingo-map-report.json'), JSON.stringify(report, null, 1));
 console.log(JSON.stringify({ ...report, notInTiingoList: undefined, ambiguousList: undefined }));
 
@@ -82,7 +85,7 @@ if (process.env.FETCH === '1') {
     try {
       const r = await fetch(`https://api.tiingo.com/tiingo/daily/${encodeURIComponent(tiingoSym(t))}/prices?startDate=2013-01-01&resampleFreq=monthly&format=json`, { headers: { Authorization: `Token ${KEY}`, 'Content-Type': 'application/json' } });
       if (r.status === 404) { fs.writeFileSync(path.join(NEW, tFile(t) + '.json'), '{}'); continue; }
-      if (r.status === 429 || r.status === 401 || r.status === 403) { console.log('tiingo status', r.status); stop = true; break; }
+      if (r.status === 429 || r.status === 401 || r.status === 403) { console.log('tiingo status', r.status, (await r.text()).slice(0, 300)); stop = true; break; }
       if (!r.ok) { console.log('tiingo status', r.status, 'for', t); continue; }
       const a = await r.json(), m = {};
       for (const x of Array.isArray(a) ? a : []) if (x.date && x.adjClose > 0) m[x.date.slice(0, 7)] = x.adjClose;

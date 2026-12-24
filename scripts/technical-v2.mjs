@@ -9,7 +9,7 @@
 // Writes summaries only.
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadMembership, loadPriceMap, loadPrices, coverage, tieKey, DEV, HOLDOUT, inPeriod } from './pit.mjs';
+import { loadMembership, loadPriceMap, loadPriceValid, loadPrices, coverage, tieKey, DEV, HOLDOUT, inPeriod } from './pit.mjs';
 
 const MEMBERS = process.env.BT_MEMBERS || 'data/backtest/jan/sp500-monthly-2014-2026.json';
 const DIRS = (process.env.BT_PRICES || '.cache/prices,.cache/prices-pit').split(',');
@@ -145,7 +145,7 @@ export function run(D) {
 
 if (!process.env.BT_NO_RUN) {
   const members = loadMembership(MEMBERS); const pmap = loadPriceMap(PMAP);
-  const { px, missing } = loadPrices(DIRS, members, pmap);
+  const { px, missing } = loadPrices(DIRS, members, pmap, loadPriceValid(PMAP));
   if (!px.SPY) throw new Error('no SPY prices');
   const D = build(px, members);
   // drop the last (possibly partial) month

@@ -9,7 +9,7 @@
 // Writes summaries only.
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadMembership, loadPriceMap, loadPrices } from './pit.mjs';
+import { loadMembership, loadPriceMap, loadPriceValid, loadPrices } from './pit.mjs';
 import { altmanZpp, beneishM } from './scores.mjs';
 process.env.BT_NO_RUN = '1';
 const { evalAt } = await import(process.env.BT_RULES || './backtest.mjs');
@@ -90,7 +90,7 @@ export function compute(rows, years) {
 
 if (!process.env.RULES_NO_RUN) {
   const members = loadMembership(MEMBERS), pmap = loadPriceMap(PMAP);
-  const { px } = loadPrices(DIRS, members, pmap);
+  const { px } = loadPrices(DIRS, members, pmap, loadPriceValid(PMAP));
   if (!px.SPY) throw new Error('no SPY prices');
   const rows = []; const cov = {};
   for (const Y of [...DEVY, ...HOLDY]) {

@@ -17,9 +17,11 @@ export function loadMembership(file) {
 }
 // map: index ticker -> price file ticker (identity when absent). Built by tiingo-map.mjs.
 export function loadPriceMap(file) { return file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).map || {} : {}; }
+// month ranges in which a reused ticker's prices belong to the listed company (see tiingo-map.mjs)
+export function loadPriceValid(file) { return file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).valid || {} : {}; }
 
 // all price series available, keyed by the INDEX ticker; a price file may serve several index tickers (renames)
-export function loadPrices(dirs, membership, pmap) {
+export function loadPrices(dirs, membership, pmap, valid = {}) {
   const need = new Set(); for (const s of Object.values(membership)) for (const t of s) need.add(t);
   need.add('SPY');
   const px = {}, missing = [];
@@ -27,6 +29,7 @@ export function loadPrices(dirs, membership, pmap) {
     const f = (pmap[t] || t).replace(/[^A-Z0-9.\-]/g, '');
     let m = null;
     for (const d of dirs) { const p = path.join(d, f + '.json'); if (fs.existsSync(p)) { const x = JSON.parse(fs.readFileSync(p, 'utf8')); if (Object.keys(x).length) { m = x; break; } } }
+    if (m && valid[t]) { const v = valid[t]; m = Object.fromEntries(Object.entries(m).filter(([ym]) => ym >= v.from && ym <= v.to)); if (!Object.keys(m).length) m = null; }
     if (m) px[t] = m; else missing.push(t);
   }
   return { px, missing };
