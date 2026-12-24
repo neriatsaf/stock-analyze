@@ -18,7 +18,8 @@ const OLD = process.env.BT_PRICES || '.cache/prices', NEW = process.env.BT_PRICE
 const OUT = process.env.BT_OUT || 'data/backtest/jan';
 const LEDGER = path.join(OUT, 'tiingo-ledger.json');
 const MAX = Number(process.env.MAX_SYMBOLS || 450);       // leave a margin under 500
-const BUDGET = Number(process.env.PX_MINUTES || 330) * 60000, GAP = 76000;
+// GAP: 76 s between requests fits the free plan (50 an hour). A paid plan allows far more; set PX_GAP_MS (e.g. 1000).
+const BUDGET = Number(process.env.PX_MINUTES || 330) * 60000, GAP = Number(process.env.PX_GAP_MS || 76000);
 const KEY = process.env.TIINGO_KEY;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const csv = f => { const [h, ...rows] = fs.readFileSync(f, 'utf8').trim().split(/\r?\n/); const H = h.split(','); return rows.map(r => { const c = r.split(','); return Object.fromEntries(H.map((k, i) => [k, c[i] ?? ''])); }); };

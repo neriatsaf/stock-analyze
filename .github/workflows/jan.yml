@@ -12,6 +12,7 @@ on:
       mode: { description: 'keepalive | map | cik | facts | fetch | run', required: true, default: 'keepalive' }
       cache: { description: 'run id of the original price cache (tiingo-prices-v1-<id>)', required: true, default: '50726113693' }
       max_symbols: { description: 'new Tiingo symbols allowed this month (free plan: 500)', required: false, default: '450' }
+      gap_ms: { description: 'milliseconds between Tiingo requests (free plan 76000; paid plan e.g. 1000)', required: false, default: '76000' }
 permissions:
   contents: write
 concurrency: { group: jan, cancel-in-progress: false }
@@ -51,7 +52,7 @@ jobs:
         env: { SEC_UA: '${{ secrets.SEC_UA }}' }
         run: node scripts/factsextra.mjs
       - if: ${{ github.event.inputs.mode == 'fetch' }}
-        env: { TIINGO_KEY: '${{ secrets.TIINGO_KEY }}', FETCH: '1', MAX_SYMBOLS: '${{ github.event.inputs.max_symbols }}' }
+        env: { TIINGO_KEY: '${{ secrets.TIINGO_KEY }}', FETCH: '1', MAX_SYMBOLS: '${{ github.event.inputs.max_symbols }}', PX_GAP_MS: '${{ github.event.inputs.gap_ms }}' }
         run: node scripts/tiingo-map.mjs
       - if: ${{ github.event.inputs.mode == 'run' }}
         run: |
