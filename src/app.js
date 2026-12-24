@@ -1780,9 +1780,13 @@ function B(s) {
   s = String(s ?? '—').replace(/([\u05D0-\u05EA])[-–](?=\S)/g, '$1\u05BE');
   let out = '', i = 0;
   for (const m of s.matchAll(NUM_RE)) {
-    const lead = (m[0].match(/^[(\[{"'«“]+/) || [''])[0];
-    const w = m[0].slice(lead.length).replace(/[.,;:!?)\]}"'»”]+$/, '');
-    if (!w) continue;
+    // מקף או לוכסן בין מספר למילה בעברית (12-חודשי, 10%/שנה, שנה/10%) שייכים לצד העברי, כדי שיישארו בין המילה למספר
+    const heb = ch => /[\u05D0-\u05EA\u05BE]/.test(ch || '');
+    let lead = (m[0].match(/^[(\[{"'«“]+/) || [''])[0];
+    if (heb(s[m.index - 1]) || heb(s[m.index + lead.length - 1])) lead += (m[0].slice(lead.length).match(/^[-–\/]+/) || [''])[0];
+    let w = m[0].slice(lead.length).replace(/[.,;:!?)\]}"'»”]+$/, '');
+    if (heb(s[m.index + lead.length + w.length])) w = w.replace(/[-–\/]+$/, '');
+    if (!/\d|[A-Za-z]/.test(w)) continue;
     out += esc(s.slice(i, m.index + lead.length)) + `<bdi dir="ltr" class="num">${esc(w)}</bdi>`; i = m.index + lead.length + w.length;
   }
   return out + esc(s.slice(i));
