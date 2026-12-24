@@ -225,7 +225,11 @@ async function main() {
   const PREV = fs.existsSync('data/edgar-cik-prev.json') ? JSON.parse(fs.readFileSync('data/edgar-cik-prev.json', 'utf8')) : {};
   const MISSING = fs.existsSync(MISS_FILE) ? JSON.parse(fs.readFileSync(MISS_FILE, 'utf8')) : {};
   let want = [...process.argv.slice(2), ...String(process.env.TICKERS || '').split(/[\s,]+/)].map(s => s.trim().toUpperCase()).filter(s => /^[A-Z.]{1,6}$/.test(s));
-  if (!want.length) {
+  // בדיקות ינואר (JAN_FILINGS=1): חברות שהיו במדד ואין להן קובץ, בעיקר כאלה שיצאו מהבורסה ולכן חסרות ברשימת השמות של הרשות.
+  // הרשימה ומספרי הרשות (CIK) באים מ־scripts/jan-filings-list.mjs, והקובץ נשמר בשם שהיה במדד
+  const JAN = process.env.JAN_FILINGS === '1';
+  if (JAN) { const { janFilingsList } = await import('./jan-filings-list.mjs'); const jl = janFilingsList(); for (const x of jl) byT[x.t] = { t: x.t, cik: String(x.cik).padStart(10, '0') }; want = jl.map(x => x.t); console.log('january filings to fetch', want.length); }
+  if (!want.length && !JAN) {
     const seen = new Set(), all = [];
     for (const x of [...extra.map(t => byT[t]).filter(Boolean), ...list.slice(0, TOP)]) if (!seen.has(x.t)) { seen.add(x.t); all.push(x.t); }
     const age = t => { try { return Date.now() - fs.statSync(path.join(OUT, t + '.json')).mtimeMs; } catch { return Infinity; } };
@@ -271,7 +275,7 @@ async function main() {
     } catch (e) { console.log('error', t, e.message); miss.push(t); }
   }
   // רישום השמות בלי נתונים, ומחיקה של מי שקיבל נתונים
-  { const now = new Date().toISOString(), m = { ...MISSING }; for (const t of miss) if (!fs.existsSync(path.join(OUT, t + '.json'))) m[t] = now; for (const t of want) if (!miss.includes(t)) delete m[t];
+  if (!JAN) { const now = new Date().toISOString(), m = { ...MISSING }; for (const t of miss) if (!fs.existsSync(path.join(OUT, t + '.json'))) m[t] = now; for (const t of want) if (!miss.includes(t)) delete m[t];
     fs.writeFileSync(MISS_FILE, JSON.stringify(Object.fromEntries(Object.entries(m).sort()), null, 0)); }
   const have = fs.readdirSync(OUT).filter(f => /^[A-Z.]+\.json$/.test(f) && f !== 'index.json').map(f => f.replace(/\.json$/, '')).sort();
   fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify({ upd: new Date().toISOString(), count: have.length, tickers: have }));
