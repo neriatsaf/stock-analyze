@@ -1153,7 +1153,7 @@ function toUsd(o, fx, ticker, hint) {
     if (Math.abs(k - 1) > 0.03) { for (const i of [1, 2, 3, 4, 5]) if (has(o['ni' + i])) o['ni' + i] *= k; if (o._niF) for (const y of Object.keys(o._niF)) o._niF[y] *= k; if (o._basisArgs) o._basisArgs.ests = o._basisArgs.ests.map(e => ({ ...e, ni: has(e.ni) ? e.ni * k : e.ni })); }
   }
   delete o._niPerSh;
-  for (const k of ['revTTM', 'niTTM', 'revPeak', 'niPeak', 'cash', 'debt', 'fcfTTM', 'sbcTTM', '_eq', '_dna', '_fcfNi', '_ocf', 'ocfTTM']) o[k] = x(o[k]);
+  for (const k of ['revTTM', 'niTTM', 'revPeak', 'niPeak', 'cash', 'debt', 'fcfTTM', 'sbcTTM', '_eq', '_dna', '_fcfNi', '_ocf', 'ocfTTM', '_fcfDropOcf']) o[k] = x(o[k]);
   if (niC === 'bad') { for (const i of [1, 2, 3, 4, 5]) delete o['ni' + i]; delete o.niRest; delete o._niF; dropped.push('תחזיות הרווח'); }
   else if (niC === 'rep') { for (const i of [1, 2, 3, 4, 5]) o['ni' + i] = x(o['ni' + i]); o.niRest = x(o.niRest); if (o._niF) for (const y of Object.keys(o._niF)) o._niF[y] = x(o._niF[y]); }
   if (rvC === 'bad') { delete o.rev2; delete o._revF; delete o.revGrowth3y; dropped.push('תחזיות ההכנסות'); }
@@ -1532,6 +1532,9 @@ function finishExtra(o, hist) {
   const fin = isFin(o);
   const fbad = (o._fcfH || []).filter(r => fcfGeOcf(r.fcf, r.ocf, fin));
   for (const r of fbad) { const gt = r.fcf > r.ocf * 1.005; CFWARN.push(`התזרים החופשי (${mil(r.fcf)}) ${gt ? 'גדול מהתזרים מפעילות' : 'שווה לתזרים מפעילות'} (${mil(r.ocf)})${r.y ? ` בשנת ${r.y}` : ''}. ${gt ? 'זה לא אפשרי כשיש השקעות' : 'כנראה הוצאות ההשקעה לא נקלטו'}, ולכן השנה הזו לא נספרת ביחס התזרים לרווח.`); }
+  // בחברה לא פיננסית: כשהספק החזיר תזרים חופשי ששווה לתזרים מפעילות (למשל CapEx=0) וגם ב־EDGAR אין הוצאות השקעה — התזרים החופשי לא נכנס לשדה או לשווי לפי תזרים
+  if (!fin && pos(o._fcfDropOcf) && !has(o.fcfTTM)) CFWARN.push(`התזרים החופשי בשנה האחרונה אצל הספק שווה לתזרים מפעילות (${mil(o._fcfDropOcf)}). כנראה הוצאות ההשקעה לא נקלטו, ולכן התזרים החופשי נשאר לא ידוע ואין חישוב צמיחה מהתזרים.`);
+  else if (!fin && has(o.fcfTTM) && pos(o._ocf) && o.fcfTTM >= o._ocf * 0.999 && o.fcfTTM <= o._ocf * 1.005) { CFWARN.push(`התזרים החופשי בשנה האחרונה (${mil(o.fcfTTM)}) שווה לתזרים מפעילות (${mil(o._ocf)}). כנראה הוצאות ההשקעה לא נקלטו, ולכן התזרים החופשי נשאר לא ידוע ואין חישוב צמיחה מהתזרים.`); delete o.fcfTTM; }
   const fh = (o._fcfH || []).filter(r => has(r.fcf) && has(r.ni) && !fbad.includes(r));
   if (fh.length >= 2) { const sn = fh.reduce((s, r) => s + r.ni, 0), sf = fh.reduce((s, r) => s + r.fcf, 0); if (sn > 0) o.fcfConv = Math.round(sf / sn * 100); }
   // רווח שמגובה בתזרים מפעילות, בשלוש השנים האחרונות
@@ -1557,7 +1560,7 @@ function finishExtra(o, hist) {
     if (has(o.fcfTTM) && pos(ocf)) { o.ocfTTM = ocf; if (pos(o._dna)) o.dnaTTM = o._dna; } }
   delete o._ocf;
   const info = { edgar: o._edgar || null, hist: o._histInfo || null };
-  for (const k of Object.keys(o)) if (['_mH', '_fcfH', '_roicH', '_roeH', '_epsH', '_peH', '_eq', '_dna', '_edgar', '_histInfo'].includes(k)) delete o[k];
+  for (const k of Object.keys(o)) if (['_mH', '_fcfH', '_roicH', '_roeH', '_epsH', '_peH', '_eq', '_dna', '_edgar', '_histInfo', '_fcfDropOcf'].includes(k)) delete o[k];
   return info;
 }
 async function fetchFMP(t, key) {
@@ -1603,10 +1606,21 @@ async function fetchFMP(t, key) {
   const [est, flt, qi, gc, pt, cf, ra] = await Promise.all([soft('analyst-estimates', '&period=annual'), soft('shares-float'), soft('income-statement', '&period=quarter&limit=8'), soft('grades-consensus'), soft('price-target-consensus'), soft('cash-flow-statement'), soft('ratios')]);
   // תזרים, תגמול במניות, תשואה על ההון, כיסוי ריבית ונזילות מהדוחות השנתיים
   const cfs = Array.isArray(cf) ? cf : [];
-  const fcfOf = c => num(c.freeCashFlow) ?? (has(num(c.operatingCashFlow)) && has(num(c.capitalExpenditure)) ? num(c.operatingCashFlow) + num(c.capitalExpenditure) : null);
+  const fmpIr = indFind(o._industry), fmpFin = (fmpIr && (fmpIr.sec === 'financials' || methodOf(fmpIr) !== 'pe')) || ['financials', 'realestate'].includes(secCode(o._sector, o._industry, false));
+  // בחברה לא פיננסית, כשאצל הספק הוצאות ההשקעה חסרות או אפס והתזרים החופשי שווה לתזרים מפעילות — התזרים החופשי לא ידוע
+  const fcfOf = c => {
+    const ocf = num(c.operatingCashFlow), cx = num(c.capitalExpenditure), f = num(c.freeCashFlow);
+    const v = f ?? (has(ocf) && has(cx) ? ocf + cx : null);
+    if (!fmpFin && has(v) && pos(ocf) && v >= ocf * 0.999 && v <= ocf * 1.005 && (cx == null || cx === 0)) return null;
+    return v;
+  };
   if (cfs.length) {
     if (lagOf(cfs[0].date)) o._cfOld = String(cfs[0].date).slice(0, 10);
-    else { o.fcfTTM = M(fcfOf(cfs[0])); o._ocf = M(cfs[0].operatingCashFlow); o.sbcTTM = M(cfs[0].stockBasedCompensation); o._dna = M(cfs[0].depreciationAndAmortization); o._fcfNi = M(cfs[0].netIncome); }
+    else {
+      const f0 = fcfOf(cfs[0]), ocf0 = num(cfs[0].operatingCashFlow), cx0 = num(cfs[0].capitalExpenditure), raw0 = num(cfs[0].freeCashFlow) ?? (has(ocf0) && has(cx0) ? ocf0 + cx0 : null);
+      if (f0 == null && has(raw0) && pos(ocf0)) o._fcfDropOcf = M(ocf0);
+      o.fcfTTM = M(f0); o._ocf = M(cfs[0].operatingCashFlow); o.sbcTTM = M(cfs[0].stockBasedCompensation); o._dna = M(cfs[0].depreciationAndAmortization); o._fcfNi = M(cfs[0].netIncome);
+    }
     o._fcfH = cfs.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfOf(c)), ocf: M(c.operatingCashFlow), ni: M(c.netIncome) }));
   }
   if (Array.isArray(ra)) o._peH = ra.slice(0, 6).map(r => ({ y: fy(r), pe: num(r.priceToEarningsRatio ?? r.peRatio) }));
@@ -1709,11 +1723,24 @@ async function fetchAV(t, key, base, ed) {
   const cfa = fresh ? eys.slice(0, 5).map(y => ({ fiscalDateEnding: y.end, operatingCashflow: u(y.ocf), capitalExpenditures: u(y.capex), netIncome: u(y.ni), depreciationDepletionAndAmortization: u(y.dna) }))
     : ((await softQ('CASH_FLOW')) || {}).annualReports || [];
   if (fresh) noteEst(o, 'revTTM', `מהדוח השנתי האחרון במאגר של רשות ניירות הערך (${eys[0].end}), כדי לחסוך בקשות מ־Alpha Vantage. בלי דוחות רבעוניים`);
-  // בלי הוצאות השקעה התזרים החופשי לא ידוע, ולא שווה לתזרים מפעילות
-  const fcfAV = c => has(num(c.operatingCashflow)) && has(num(c.capitalExpenditures)) ? num(c.operatingCashflow) - num(c.capitalExpenditures) : null;
+  const avIr = indFind(o._industry), avFin = (avIr && (avIr.sec === 'financials' || methodOf(avIr) !== 'pe')) || ['financials', 'realestate'].includes(secCode(o._sector, o._industry, !!o._secAV));
+  // בלי הוצאות השקעה (או אפס בחברה לא פיננסית) התזרים החופשי לא ידוע, ולא שווה לתזרים מפעילות
+  const fcfAV = c => {
+    const ocf = num(c.operatingCashflow), cx = num(c.capitalExpenditures);
+    if (!has(ocf) || !has(cx)) return null;
+    if (!avFin && pos(ocf) && cx === 0) return null;
+    return ocf - cx;
+  };
   const lagAV = d2 => !!(o._fyEndDate && d2 && Date.parse(o._fyEndDate) - Date.parse(d2) > 40 * 864e5);
   if (cfa.length && lagAV(cfa[0].fiscalDateEnding)) o._cfOld = String(cfa[0].fiscalDateEnding).slice(0, 10);
-  if (cfa.length) { if (!o._cfOld) { o.fcfTTM = M(fcfAV(cfa[0])); o._ocf = M(cfa[0].operatingCashflow); o._fcfNi = M(cfa[0].netIncome); o._dna = M(cfa[0].depreciationDepletionAndAmortization); } o._fcfH = cfa.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfAV(c)), ocf: M(c.operatingCashflow), ni: M(c.netIncome) })); }
+  if (cfa.length) {
+    if (!o._cfOld) {
+      const f0 = fcfAV(cfa[0]), ocf0 = num(cfa[0].operatingCashflow), cx0 = num(cfa[0].capitalExpenditures);
+      if (f0 == null && !avFin && pos(ocf0) && cx0 === 0) o._fcfDropOcf = M(ocf0);
+      o.fcfTTM = M(f0); o._ocf = M(cfa[0].operatingCashflow); o._fcfNi = M(cfa[0].netIncome); o._dna = M(cfa[0].depreciationDepletionAndAmortization);
+    }
+    o._fcfH = cfa.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfAV(c)), ocf: M(c.operatingCashflow), ni: M(c.netIncome) }));
+  }
   o._eq = M(b.totalShareholderEquity);
   if (pos(num((i[0] || {}).interestExpense)) && has(num((i[0] || {}).operatingIncome))) o.intCov = r1(num(i[0].operatingIncome) / num(i[0].interestExpense));
   if (pos(num(b.totalCurrentLiabilities)) && has(num(b.totalCurrentAssets))) o.curRatio = Math.round(num(b.totalCurrentAssets) / num(b.totalCurrentLiabilities) * 100) / 100;
@@ -1902,6 +1929,7 @@ function niBase(d, x) {
 // חוב לא ידוע: לא מוסיפים מזומן, כי אולי כולו מול חוב
 const excessCash = d => has(d.cash) && has(d.debt) ? Math.max(0, d.cash - d.debt) : 0;
 function dcfVal(d, x, h, cut, sc) {
+  if (badFcf(d)) return null;
   const sh = x.shares;
   // תזרים חופשי שלילי הוא ממצא בפני עצמו ולא נתון חסר
   if (!has(d.fcfTTM) || !pos(sh) || !pos(d.price)) return null;

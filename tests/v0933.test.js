@@ -54,7 +54,39 @@ async function analyze(f, set) {
   const kpi = kpiEl ? kpiEl.textContent.replace(/\s+/g, ' ').trim() : '', kpiVal = kpiB ? kpiB.textContent.replace(/\s+/g, ' ').trim() : '', kpiCls = kpiB ? kpiB.className : '';
   const calc = tx('#report .calc li');
   const nums = [...kpiVal.matchAll(/(-?[\d.]+)%/g)].map(m => +m[1]);
-  return { w, d, $, errs, stored0, erpMed0, stored: w.localStorage.getItem('sa4.set'), why: tx('#report .why li'), kpi, kpiVal, kpiCls, kpiBr: kpiBr ? kpiBr.textContent.replace(/\s+/g, ' ').trim() : '', impl: nums[0], implHi: nums[1], hurdle: calc.find(t => /^תשואה נדרשת/.test(t)) || '', implTxt: calc.find(t => /^צמיחה שהמחיר מניח|אין חישוב צמיחה/.test(t)) || tx('#report p').find(t => /המחיר מניח/.test(t)) || '' };
+  return { w, d, $, errs, stored0, erpMed0, stored: w.localStorage.getItem('sa4.set'), fcfVal: $('f-fcfTTM') ? $('f-fcfTTM').value : '', hasDcf: calc.some(t => /^שווי לפי תזרים מזומנים/.test(t)), why: tx('#report .why li'), kpi, kpiVal, kpiCls, kpiBr: kpiBr ? kpiBr.textContent.replace(/\s+/g, ' ').trim() : '', impl: nums[0], implHi: nums[1], hurdle: calc.find(t => /^תשואה נדרשת/.test(t)) || '', implTxt: calc.find(t => /^צמיחה שהמחיר מניח|אין חישוב צמיחה/.test(t)) || tx('#report p').find(t => /המחיר מניח/.test(t)) || '' };
+}
+async function analyzeAVNoEdgar(capexStr = '0') {
+  const errs = [];
+  const rows = [0, 1, 2, 3].map(i => ({ fiscalDateEnding: `${2025 - i}-12-31`, reportedCurrency: 'USD', totalRevenue: String((10000 - i * 400) * M), netIncome: String((1500 - i * 150) * M), operatingIncome: String(1900 * M), interestExpense: String(100 * M) }));
+  const av = {
+    SYMBOL_SEARCH: { bestMatches: [{ '1. symbol': 'NOEX', '2. name': 'NoCapEx Co', '4. region': 'United States', '8. currency': 'USD' }] },
+    OVERVIEW: { Symbol: 'NOEX', Name: 'NoCapEx Co', Sector: 'TECHNOLOGY', Industry: 'PREPACKAGED SOFTWARE', Country: 'USA', SharesOutstanding: String(1000 * M), MarketCapitalization: String(60000 * M) },
+    GLOBAL_QUOTE: { 'Global Quote': { '05. price': '60' } },
+    INCOME_STATEMENT: { annualReports: rows, quarterlyReports: [] },
+    BALANCE_SHEET: { annualReports: rows.map(r => ({ fiscalDateEnding: r.fiscalDateEnding, shortLongTermDebtTotal: String(2000 * M), cashAndShortTermInvestments: String(1000 * M), totalShareholderEquity: String(8000 * M), totalCurrentAssets: String(6000 * M), totalCurrentLiabilities: String(4000 * M), commonStockSharesOutstanding: String(1000 * M) })) },
+    CASH_FLOW: { annualReports: rows.map(r => ({ fiscalDateEnding: r.fiscalDateEnding, operatingCashflow: String(2400 * M), capitalExpenditures: capexStr, netIncome: r.netIncome })) }
+  };
+  const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://example.test/', beforeParse(w) {
+    w.addEventListener('error', e => errs.push(e.message));
+    const RD = w.Date, NOW = Date.parse('2026-12-20T12:00:00Z'); class FD extends RD { constructor(...a) { a.length ? super(...a) : super(NOW); } static now() { return NOW; } } w.Date = FD;
+    w.scrollTo = () => {}; w.HTMLElement.prototype.scrollIntoView = function () {};
+    w.fetch = async u => {
+      u = String(u);
+      if (/data\//.test(u)) return { ok: false, status: 404, json: async () => ({}) };
+      if (/alphavantage/.test(u)) { const fn = (u.match(/function=([A-Z_]+)/) || [])[1]; return { ok: true, status: 200, json: async () => av[fn] || {} }; }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+    w.localStorage.setItem('sa.key.av', 'AVKEY1234AVKEY12');
+  } });
+  const w = dom.window, d = w.document, $ = id => d.getElementById(id);
+  await wait(150);
+  $('q').value = 'NOEX'; $('goForm').dispatchEvent(new w.Event('submit', { cancelable: true }));
+  for (let i = 0; i < 80 && !d.querySelector('#report .hero'); i++) await wait(250);
+  await wait(200);
+  const tx = s => [...d.querySelectorAll(s)].map(x => x.textContent.replace(/\s+/g, ' ').trim());
+  const calc = tx('#report .calc li'), kpiB = d.querySelector('#report .kpi b');
+  return { errs, fcfVal: $('f-fcfTTM') ? $('f-fcfTTM').value : '', hasDcf: calc.some(t => /^שווי לפי תזרים מזומנים/.test(t)), why: tx('#report .why li'), kpiVal: kpiB ? kpiB.textContent.trim() : '', implTxt: calc.find(t => /^צמיחה שהמחיר מניח|אין חישוב צמיחה/.test(t)) || '' };
 }
 (async () => {
   if (!WEB) { console.log('v0933 tests: 0 passed, 0 failed (provider path only on the GitHub build)'); process.exit(0); }
@@ -88,18 +120,23 @@ async function analyze(f, set) {
   // 6. תזרים חופשי שלילי (השקעות 2,600): אין צמיחה שהמחיר מניח
   const n = await analyze(co({ capex: 2600 }));
   ok(!Number.isFinite(n.impl), 'negative free cash flow: no implied growth', n.impl);
-  // 7. תזרים חופשי (2,600) גדול מהתזרים מפעילות (2,400): בדיקת סבירות + אין חישוב צמיחה
+  // 7. תזרים חופשי (2,600) גדול מהתזרים מפעילות (2,400): בדיקת סבירות + אין חישוב צמיחה ואין DCF
   const s = await analyze(co({ fcf: 2600 }));
   ok(s.why.some(t => /התזרים החופשי בשנה האחרונה .* גדול מהתזרים מפעילות/.test(t)), 'FCF > OCF is flagged', s.why);
-  ok(!Number.isFinite(s.impl) && /אין חישוב צמיחה/.test(s.implTxt), 'FCF > OCF: no implied growth', [s.kpiVal, s.implTxt]);
+  ok(!Number.isFinite(s.impl) && !s.hasDcf && /אין חישוב צמיחה/.test(s.implTxt), 'FCF > OCF: no implied growth and no DCF', [s.kpiVal, s.hasDcf, s.implTxt]);
   ok(!a.why.some(t => /גדול מהתזרים מפעילות|שווה לתזרים מפעילות/.test(t)), 'normal case: no FCF/OCF flag', a.why);
-  // 8. FCF == OCF בחברה לא פיננסית (גם בלי פחת): מסומן בבדיקת סבירות ומקבל "אין חישוב"
+  // 8. FCF == OCF בחברה לא פיננסית ב־FMP (גם בלי פחת ובלי EDGAR): fcfTTM נשאר ריק, אין DCF, אין חישוב צמיחה, ויש הערת סבירות
   const eq = await analyze(co({ capex: 0, dna: 0 }));
-  ok(eq.why.some(t => /התזרים החופשי בשנה האחרונה .* שווה לתזרים מפעילות/.test(t)), 'non-financial FCF == OCF is flagged even without D&A', eq.why);
-  ok(!Number.isFinite(eq.impl) && /אין חישוב צמיחה/.test(eq.implTxt), 'non-financial FCF == OCF: no implied growth', [eq.kpiVal, eq.implTxt]);
-  // 9. FCF == OCF בחברה פיננסית (שוק ההון): לא מסומן כשגיאת FCF == OCF
+  ok(eq.fcfVal === '' && !eq.hasDcf, 'FMP non-financial FCF == OCF: fcfTTM stays empty and DCF is not computed', [eq.fcfVal, eq.hasDcf]);
+  ok(eq.why.some(t => /התזרים החופשי בשנה האחרונה .* שווה לתזרים מפעילות/.test(t)), 'FMP non-financial FCF == OCF is flagged even without D&A', eq.why);
+  ok(!Number.isFinite(eq.impl) && /אין חישוב צמיחה/.test(eq.implTxt), 'FMP non-financial FCF == OCF: no implied growth', [eq.kpiVal, eq.implTxt]);
+  // 9. FCF == OCF בחברה לא פיננסית ב־Alpha Vantage (בלי EDGAR, capitalExpenditures="0"): fcfTTM ריק, אין DCF ואין צמיחה
+  const av0 = await analyzeAVNoEdgar('0');
+  ok(!av0.errs.length && av0.fcfVal === '' && !av0.hasDcf, 'AV non-financial capex=0 (no EDGAR): fcfTTM stays empty and no DCF', [av0.errs, av0.fcfVal, av0.hasDcf]);
+  ok(av0.why.some(t => /שווה לתזרים מפעילות/.test(t)) && /אין חישוב צמיחה/.test(av0.implTxt), 'AV non-financial capex=0: flagged and no implied growth', [av0.why, av0.implTxt]);
+  // 10. FCF == OCF בחברה פיננסית (שוק ההון): לא נחסם ולא מסומן כשגיאת FCF == OCF
   const fn = await analyze(co({ capex: 0, sec: 'Financial Services', ind: 'Capital Markets' }));
-  ok(!fn.why.some(t => /שווה לתזרים מפעילות/.test(t)), 'financial company FCF == OCF is not falsely flagged', fn.why);
+  ok(!fn.why.some(t => /שווה לתזרים מפעילות/.test(t)) && fn.fcfVal === '2400', 'financial company FCF == OCF is kept and not falsely flagged', [fn.fcfVal, fn.why]);
   console.log(`v0933 tests: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
