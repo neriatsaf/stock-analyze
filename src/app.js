@@ -121,6 +121,8 @@ const CONFIG = {
     { k: 'histRel', l: 'מכפיל החברה בעבר ביחס למדד', u: 'פי' },
     { k: 'rf', l: 'תשואת אג״ח ארה״ב ל־10 שנים', u: '%' },
     { k: 'fcfTTM', l: 'תזרים חופשי בשנה האחרונה', u: 'מיליונים' },
+    { k: 'ocfTTM', l: 'תזרים מפעילות, אותה שנה', u: 'מיליונים' },
+    { k: 'dnaTTM', l: 'פחת והפחתות, אותה שנה', u: 'מיליונים' },
     { k: 'sbcTTM', l: 'תגמול במניות בשנה האחרונה', u: 'מיליונים' },
     { k: 'fcfConv', l: 'תזרים חופשי מול רווח, לאורך השנים', u: '%' },
     { k: 'ocfConv', l: 'תזרים מפעילות מול רווח, לאורך השנים', u: '%' },
@@ -236,7 +238,7 @@ const LAYOUT = [
   { t: 'הכנסות ורווח בעבר', keys: ['revGrowth3y', 'profitYears', 'revTTM', 'revPeak', 'niPeak'] },
   { t: 'תחזית לשנים רחוקות', keys: ['niRest', 'ni4', 'ni5', 'rev2', 'dilution', 'eps1', 'eps2', 'eps3', 'eps4', 'eps5'] },
   { t: 'ענף, מכפיל וריבית', keys: ['industry', 'method', 'cyc', 'indGrowth', 'histRel', 'rf'] },
-  { t: 'תזרים, תשואה על ההון ומאזן', keys: ['fcfTTM', 'sbcTTM', 'fcfConv', 'ocfConv', 'riskChg', 'marginAvg', 'histG', 'roic', 'roe', 'bvps', 'ffoPS', 'intCov', 'curRatio'] }
+  { t: 'תזרים, תשואה על ההון ומאזן', keys: ['fcfTTM', 'ocfTTM', 'dnaTTM', 'sbcTTM', 'fcfConv', 'ocfConv', 'riskChg', 'marginAvg', 'histG', 'roic', 'roe', 'bvps', 'ffoPS', 'intCov', 'curRatio'] }
 ];
 
 /* ---------- בניית הטופס ---------- */
@@ -303,7 +305,10 @@ $('demos').innerHTML = Object.keys(DEMOS).map(k => `<button type="button" data-d
 
 // טבלת סקטורים
 let SECT = CONFIG.sectors.map(s => ({ ...s }));
-try { const s = JSON.parse(store.get('sa4.sectors') || 'null'); if (Array.isArray(s) && s.length) { SECT = s.map(x => ({ n: String(x.n || ''), m: num(x.m), src: String(x.src || '') })); for (const c of CONFIG.sectors) { const o = SECT.find(x => x.n === c.n); if (!o) SECT.push({ ...c }); else if (/^(פקטסט|סיבליס)/.test(o.src) && o.src !== c.src) { o.m = c.m; o.src = c.src; } } } } catch (e) {}
+// שורה שמורה מחליפה את ברירת המחדל באותו שם. שורה שמקורה בגרסה ישנה (פקטסט, סיבליס) ושונה מהמקור היום נשארת עם ברירת המחדל
+try { const s = JSON.parse(store.get('sa4.sectors') || 'null'); if (Array.isArray(s) && s.length) { for (const r of s) { const x = { n: String(r.n || ''), m: num(r.m), src: String(r.src || '') }; if (!x.n) continue; const o = SECT.find(y => y.n === x.n); if (!o) SECT.push(x); else if (!(/^(פקטסט|סיבליס)/.test(x.src) && x.src !== o.src)) { o.m = x.m; o.src = x.src; } } } } catch (e) {}
+// טבלת המכפילים נשמרת רק עם השורות ששיניתם, כדי שעדכון של מכפיל בגרסה חדשה יגיע לשאר השורות
+function saveSect() { const ch = SECT.filter(x => { const c = CONFIG.sectors.find(y => y.n === x.n); return !c || c.m !== x.m || c.src !== x.src; }); store.set('sa4.sectors', ch.length ? JSON.stringify(ch) : null); }
 function drawSect() {
   $('sectBody').innerHTML = SECT.map((s, i) => `<tr><td>${esc(s.n)}</td><td><input data-si="${i}" data-sf="m" class="n" inputmode="decimal" value="${s.m ?? ''}" style="width:5.5em" aria-label="מכפיל ${esc(s.n)}"></td><td><input data-si="${i}" data-sf="src" value="${esc(s.src)}" aria-label="מקור ${esc(s.n)}"></td></tr>`).join('');
   const cur = $('sectSel').value;
@@ -313,7 +318,7 @@ function drawSect() {
 drawSect();
 function syncSectSel() { const m = num($('f-sectorMult').value); const i = SECT.findIndex(s => s.m === m); $('sectSel').value = m == null ? '' : i >= 0 ? String(i) : 'manual'; }
 $('sectSel').addEventListener('change', e => { const v = e.target.value; if (v === '' || v === 'manual') { if (v === 'manual') $('f-sectorMult').focus(); return; } const s = SECT[+v]; if (s && s.m != null) { $('f-sectorMult').value = s.m; run(); } });
-$('sectBody').addEventListener('input', e => { const el = e.target; if (el.dataset.si == null) return; const s = SECT[+el.dataset.si]; s[el.dataset.sf] = el.dataset.sf === 'm' ? num(el.value) : el.value; store.set('sa4.sectors', JSON.stringify(SECT)); drawSect(); syncSectSel(); });
+$('sectBody').addEventListener('input', e => { const el = e.target; if (el.dataset.si == null) return; const s = SECT[+el.dataset.si]; s[el.dataset.sf] = el.dataset.sf === 'm' ? num(el.value) : el.value; saveSect(); drawSect(); syncSectSel(); });
 $('sectReset').addEventListener('click', () => { SECT = CONFIG.sectors.map(s => ({ ...s })); store.set('sa4.sectors', null); drawSect(); syncSectSel(); });
 
 /* ---------- קריאה וכתיבה ---------- */
@@ -656,7 +661,7 @@ function toUsd(o, fx, ticker, hint) {
     if (Math.abs(k - 1) > 0.03) { for (const i of [1, 2, 3, 4, 5]) if (has(o['ni' + i])) o['ni' + i] *= k; if (o._niF) for (const y of Object.keys(o._niF)) o._niF[y] *= k; if (o._basisArgs) o._basisArgs.ests = o._basisArgs.ests.map(e => ({ ...e, ni: has(e.ni) ? e.ni * k : e.ni })); }
   }
   delete o._niPerSh;
-  for (const k of ['revTTM', 'niTTM', 'revPeak', 'niPeak', 'cash', 'debt', 'fcfTTM', 'sbcTTM', '_eq', '_dna', '_fcfNi']) o[k] = x(o[k]);
+  for (const k of ['revTTM', 'niTTM', 'revPeak', 'niPeak', 'cash', 'debt', 'fcfTTM', 'sbcTTM', '_eq', '_dna', '_fcfNi', '_ocf', 'ocfTTM']) o[k] = x(o[k]);
   if (niC === 'bad') { for (const i of [1, 2, 3, 4, 5]) delete o['ni' + i]; delete o.niRest; delete o._niF; dropped.push('תחזיות הרווח'); }
   else if (niC === 'rep') { for (const i of [1, 2, 3, 4, 5]) o['ni' + i] = x(o['ni' + i]); o.niRest = x(o.niRest); if (o._niF) for (const y of Object.keys(o._niF)) o._niF[y] = x(o._niF[y]); }
   if (rvC === 'bad') { delete o.rev2; delete o._revF; delete o.revGrowth3y; dropped.push('תחזיות ההכנסות'); }
@@ -955,7 +960,7 @@ function mergeEdgar(o, ed) {
   const last = ys[ys.length - 1];
   // תזרים, תגמול ומאזן מהדוחות רק מאותה שנת כספים כמו הרווח וההכנסות, כדי לא לערבב שנים
   const sameFy = !o._fyEndDate || Math.abs(Date.parse(o._fyEndDate) - Date.parse(last.end)) <= 10 * 864e5;
-  if (!has(o.fcfTTM) && has(fcfOf(last)) && sameFy) { o.fcfTTM = fcfOf(last); if (o._cfOld) noteEst(o, 'fcfTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התזרים עוד של ${o._cfOld}`); }
+  if (!has(o.fcfTTM) && has(fcfOf(last)) && sameFy) { o.fcfTTM = fcfOf(last); o._ocf = last.ocf; if (has(last.dna)) o._dna = last.dna; if (o._cfOld) noteEst(o, 'fcfTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התזרים עוד של ${o._cfOld}`); }
   if (!has(o.sbcTTM) && has(last.sbc) && sameFy) o.sbcTTM = last.sbc;
   if (o._cfOld && sameFy && !has(o._dna) && has(last.dna)) o._dna = last.dna;
   if (o._balOld && sameFy) {
@@ -1049,6 +1054,11 @@ function finishExtra(o, hist) {
   let pts = (o._peH || []).filter(p => pos(p.pe) && p.pe >= 4 && p.pe <= 100 && spPE(p.y));
   if (pts.length && peNow) { const lastP = pts.slice().sort((a, b) => b.y - a.y)[0].pe; if (lastP / peNow > 3 || peNow / lastP > 3) pts = []; }
   if (pts.length >= 2) { o.histRel = Math.round(clamp(median(pts.map(p => p.pe / spPE(p.y))), 0.4, 3) * 100) / 100; o._histInfo = { n: pts.length, from: Math.min(...pts.map(p => p.y)), to: Math.max(...pts.map(p => p.y)), approx: pts.some(p => p.approx) }; }
+  // שנה של השקעה כבדה: הוצאות ההשקעה (התזרים מפעילות פחות התזרים החופשי) גדולות פי 1.5 ומעלה מהפחת. אז הצמיחה שהמחיר מניח
+  // מחושבת מהתזרים מפעילות פחות הפחת, כלומר כאילו החברה השקיעה רק כדי לשמור על מה שיש לה
+  { const ocf = has(o._ocf) ? o._ocf : o.ocfTTM; delete o.ocfTTM; delete o.dnaTTM;
+    if (has(o.fcfTTM) && pos(ocf) && pos(o._dna)) { o.ocfTTM = ocf; o.dnaTTM = o._dna; } }
+  delete o._ocf;
   const info = { edgar: o._edgar || null, hist: o._histInfo || null };
   for (const k of Object.keys(o)) if (['_mH', '_fcfH', '_roicH', '_roeH', '_epsH', '_peH', '_eq', '_dna', '_edgar', '_histInfo'].includes(k)) delete o[k];
   return info;
@@ -1099,7 +1109,7 @@ async function fetchFMP(t, key) {
   const fcfOf = c => num(c.freeCashFlow) ?? (has(num(c.operatingCashFlow)) && has(num(c.capitalExpenditure)) ? num(c.operatingCashFlow) + num(c.capitalExpenditure) : null);
   if (cfs.length) {
     if (lagOf(cfs[0].date)) o._cfOld = String(cfs[0].date).slice(0, 10);
-    else { o.fcfTTM = M(fcfOf(cfs[0])); o.sbcTTM = M(cfs[0].stockBasedCompensation); o._dna = M(cfs[0].depreciationAndAmortization); o._fcfNi = M(cfs[0].netIncome); }
+    else { o.fcfTTM = M(fcfOf(cfs[0])); o._ocf = M(cfs[0].operatingCashFlow); o.sbcTTM = M(cfs[0].stockBasedCompensation); o._dna = M(cfs[0].depreciationAndAmortization); o._fcfNi = M(cfs[0].netIncome); }
     o._fcfH = cfs.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfOf(c)), ocf: M(c.operatingCashFlow), ni: M(c.netIncome) }));
   }
   if (Array.isArray(ra)) o._peH = ra.slice(0, 6).map(r => ({ y: fy(r), pe: num(r.priceToEarningsRatio ?? r.peRatio) }));
@@ -1206,7 +1216,7 @@ async function fetchAV(t, key, base, ed) {
   const fcfAV = c => has(num(c.operatingCashflow)) && has(num(c.capitalExpenditures)) ? num(c.operatingCashflow) - num(c.capitalExpenditures) : null;
   const lagAV = d2 => !!(o._fyEndDate && d2 && Date.parse(o._fyEndDate) - Date.parse(d2) > 40 * 864e5);
   if (cfa.length && lagAV(cfa[0].fiscalDateEnding)) o._cfOld = String(cfa[0].fiscalDateEnding).slice(0, 10);
-  if (cfa.length) { if (!o._cfOld) { o.fcfTTM = M(fcfAV(cfa[0])); o._fcfNi = M(cfa[0].netIncome); o._dna = M(cfa[0].depreciationDepletionAndAmortization); } o._fcfH = cfa.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfAV(c)), ocf: M(c.operatingCashflow), ni: M(c.netIncome) })); }
+  if (cfa.length) { if (!o._cfOld) { o.fcfTTM = M(fcfAV(cfa[0])); o._ocf = M(cfa[0].operatingCashflow); o._fcfNi = M(cfa[0].netIncome); o._dna = M(cfa[0].depreciationDepletionAndAmortization); } o._fcfH = cfa.slice(0, 5).map(c => ({ y: fy(c), fcf: M(fcfAV(c)), ocf: M(c.operatingCashflow), ni: M(c.netIncome) })); }
   o._eq = M(b.totalShareholderEquity);
   if (pos(num((i[0] || {}).interestExpense)) && has(num((i[0] || {}).operatingIncome))) o.intCov = r1(num(i[0].operatingIncome) / num(i[0].interestExpense));
   if (pos(num(b.totalCurrentLiabilities)) && has(num(b.totalCurrentAssets))) o.curRatio = Math.round(num(b.totalCurrentAssets) / num(b.totalCurrentLiabilities) * 100) / 100;
@@ -1459,9 +1469,18 @@ function baseRate(c5, rev, past) {
   else if (c >= 5) { const i = th.findIndex(v => v > c) - 1; p = Math.round(row[2 + i] + (row[3 + i] - row[2 + i]) * (c - th[i]) / (th[i + 1] - th[i])); }
   return { n: row[0], med: row[1] / 100, p, above, si, gi };
 }
+// שנה של השקעה כבדה: הוצאות השקעה גדולות פי 1.5 ומעלה מהפחת
+const HEAVY_CAPEX = 1.5;
+function heavyOf(d) {
+  if (!has(d.fcfTTM) || !pos(d.ocfTTM) || !pos(d.dnaTTM)) return null;
+  const capex = d.ocfTTM - d.fcfTTM; if (!(capex > HEAVY_CAPEX * d.dnaTTM)) return null;
+  // פחת שנראה חלקי (פחות מ־2% מההכנסות, וההשקעות גדולות ממנו פי 5 ומעלה): כנראה נקרא רק חלק מהפחת בדוח, ואז לא מחליפים את התזרים החופשי
+  if (capex > 5 * d.dnaTTM && pos(d.revTTM) && d.dnaTTM < 0.02 * d.revTTM) return null;
+  return { capex, dna: d.dnaTTM, k: capex / d.dnaTTM, base: d.ocfTTM - d.dnaTTM };
+}
 function impliedG(d, x, o) {
-  const sh = x.shares; if (!pos(d.fcfTTM) || !pos(sh) || !pos(d.price)) return null;
-  const f0 = (d.fcfTTM - (pos(d.sbcTTM) ? d.sbcTTM : 0)) / sh; if (!(f0 > 0)) return null;
+  const sh = x.shares, hv = heavyOf(d), fb = hv ? hv.base : d.fcfTTM; if (!pos(fb) || !pos(sh) || !pos(d.price)) return null;
+  const f0 = (fb - (pos(d.sbcTTM) ? d.sbcTTM : 0)) / sh; if (!(f0 > 0)) return null;
   const net = excessCash(d) / sh, tgt = d.price - net;
   const r = (o.rf + T.erpMed) / 100 + (emerging(d) ? T.ctryPrem / 100 : 0), gT = T.termG / 100;
   if (!(tgt > 0) || r <= gT + 0.01) return null;
@@ -1474,7 +1493,7 @@ function impliedG(d, x, o) {
   const past = has(gRev) ? gRev : has(d.histG) ? d.histG / 100 : null, pastRev = has(gRev);
   const e1 = has(x.e[1]) ? x.e[1] : pos(x.f[1]) ? x.f[1] / sh : null;
   const c5 = c5Of(g, gT);
-  return { g, c5, r, past, pastRev, br: pastRev ? baseRate(c5, d.revTTM, past) : null, pe: pos(e1) ? d.price / e1 : null, over: g >= 1, under: g <= -0.299 };
+  return { g, c5, r, past, pastRev, heavy: hv, br: pastRev ? baseRate(c5, d.revTTM, past) : null, pe: pos(e1) ? d.price / e1 : null, over: g >= 1, under: g <= -0.299 };
 }
 // משפט על הצמיחה שהמחיר מניח, מול העבר ומול חברה טיפוסית בשוק
 // משפט על שיעור הבסיס: כמה חברות דומות הגיעו לצמיחה שהמחיר מניח
@@ -1494,6 +1513,7 @@ function brTxt(m) {
 function implTxt(v, d) {
   const m = v && v.impl; if (!m) return '';
   let t = `המחיר מניח שהתזרים ${m.over ? 'יצמח ביותר מ־100%' : m.g < 0 ? `יתכווץ ב־${pct(-m.g, 0)}` : `יצמח ב־${pct(m.g, 0)}`} בשנה בהתחלה, ${!m.over && m.g < T.termG / 100 ? `ויעבור בהדרגה לצמיחה של ${T.termG}%` : `ויאט עד ${T.termG}%`} בשנה העשירית${m.over ? '' : `, כלומר ${m.c5 < 0 ? `ירידה של כ־${pct(-m.c5, 0)}` : `כ־${pct(m.c5, 0)}`} בשנה בממוצע ב־5 השנים הקרובות`}${m.under ? ' (או ירידה חדה יותר: זה הגבול של החישוב)' : ''}${has(m.past) ? `. ב־3 השנים האחרונות ${m.pastRev ? `ההכנסות ${m.past < 0 ? `ירדו ב־${pct(-m.past, 0)}` : `צמחו ב־${pct(m.past, 0)}`}` : `הרווח למניה ${m.past < 0 ? `ירד ב־${pct(-m.past, 0)}` : `צמח ב־${pct(m.past, 0)}`}`} בשנה` : ''}.`;
+  if (m.heavy) t += ` בשנה האחרונה ההשקעות היו פי ${String(Math.round(m.heavy.k * 10) / 10)} מהפחת, ולכן החישוב מתחיל מהתזרים מפעילות פחות הפחת (${mil(m.heavy.base)}) ולא מהתזרים החופשי (${mil(m.heavy.base + m.heavy.dna - m.heavy.capex)}).`;
   if (m.br && !m.over) t += ` ${brTxt(m)}`;
   else t += ` אצל חברה טיפוסית בשוק המחיר מניח כ־${pct(MKT_IMPL.g, 0)}, מול כ־${pct(MKT_IMPL.past, 0)} בעבר.`;
   if (pos(m.pe) && pos(v.mult) && m.pe > v.mult * 1.5) t += ` המחיר שווה פי ${Math.round(m.pe)} מהרווח הצפוי לשנה הבאה, והכללים נותנים פי ${Math.round(v.mult * 10) / 10}.`;
@@ -1596,7 +1616,7 @@ function valuation(d, x, type, q, risk, sc) {
     o.steps.push(`המכפיל מתמחר רווח של שנה קדימה, ולכן רווח שנת היעד כפול המכפיל הוא המחיר בתחילת שנת היעד, בעוד ${o.hz} שנים`);
   }
   if (!sc) { o.dcf = dcfVal(d, x, o.h, cy.cut, null); o.impl = impliedG(d, x, o);
-    if (!o.impl) { const f0 = has(d.fcfTTM) ? d.fcfTTM - (pos(d.sbcTTM) ? d.sbcTTM : 0) : null; o.implWhy = f0 == null ? (CFOLD ? 'cfOld' : 'nofcfData') : !(f0 > 0) ? 'nofcf' : pos(x.shares) && pos(d.price) && d.price <= excessCash(d) / x.shares ? 'cash' : 'rate'; } }
+    if (!o.impl) { const hv = heavyOf(d), f0 = hv ? hv.base - (pos(d.sbcTTM) ? d.sbcTTM : 0) : has(d.fcfTTM) ? d.fcfTTM - (pos(d.sbcTTM) ? d.sbcTTM : 0) : null; o.implWhy = f0 == null ? (CFOLD ? 'cfOld' : 'nofcfData') : !(f0 > 0) ? 'nofcf' : pos(x.shares) && pos(d.price) && d.price <= excessCash(d) / x.shares ? 'cash' : 'rate'; } }
   return finish(o, d, risk);
 }
 function finish(o, d, risk) {
@@ -2172,6 +2192,11 @@ function render(res) {
     const items = m[1].replace(/, ועוד \d+ בטבלת הבדיקות$/, '').split('; ');
     return items.every(t => / \(חסרים נתונים\)$/.test(t)) ? `כדאי לבדוק: חסרים נתונים על ${items.map(t => t.replace(/ \(חסרים נתונים\)$/, '')).join(', ')}` : w;
   });
+  // בדיקה חיונית שלא נעשתה: כיוון התחזיות. נכתב מתחת למסקנה, כי המסקנה לא מביאה אותה בחשבון
+  const fcOpen = res.qrows.find(r => r.id === 'fcNotWorse' && r.s === 'na' && r.light);
+  if (fcOpen) topWhy.push('כדאי לבדוק: לא נבדק אם תחזיות האנליסטים ירדו בחודשים האחרונים. זו בדיקה חיונית, והמסקנה לא מביאה אותה בחשבון');
+  // הגדרות ששונו מברירת המחדל משנות את השווי ואת הצמיחה שהמחיר מניח, ולכן הן כתובות כאן ולא רק בתפריט
+  { const ch = setChanged(); if (ch.length) { const lab = Object.fromEntries(SETS.flatMap(g => g.items.map(([k, l]) => [k, l.replace(/, %$/, '')]))); topWhy.push(`לתשומת לב: ההגדרות בדפדפן הזה שונות מברירות המחדל: ${ch.slice(0, 4).map(k => `${lab[k] || k} ${T[k]} במקום ${DEF[k]}`).join('; ')}${ch.length > 4 ? `, ועוד ${ch.length - 4}` : ''}. אפשר להחזיר אותן בתפריט, בהגדרות`); } }
   const fxCur = AUTO.on && AUTO.fx ? (String(AUTO.fx).match(/במטבע ([A-Z]{3})/) || [])[1] : null;
   $('report').innerHTML = `
     <div class="hero">
@@ -2270,8 +2295,14 @@ function run() {
   render(main);
   LAST = { main, other: null };
   if (window.SAP) SAP.decorate(main);
-  store.set('sa4.set', JSON.stringify({ ...T }));
+  saveSet();
 }
+// ההגדרות נשמרות בדפדפן רק כשהן שונות מברירת המחדל, כדי ששינוי בברירות המחדל בגרסה חדשה יגיע לכולם.
+// עד 0.9.31 כל ההגדרות נשמרו בכל ניתוח, כולל ברירות המחדל, ולכן דפדפן שהשתמש בגרסה ישנה נשאר עם ברירות המחדל הישנות
+// (פרמיות סיכון 7, 10 ו־20 עד 0.8.4, מכפיל מקסימלי 1.4 ושיא מחזור 25 לפני 0.8.0). ערך כזה נחשב ברירת מחדל ישנה, ולא שינוי שלכם
+const SET_OLD = { erpLow: [7], erpMed: [10], erpHigh: [20], capX: [1.4], cycCut: [25] };
+const setChanged = () => Object.keys(DEF).filter(k => typeof T[k] === 'number' && T[k] !== DEF[k]);
+function saveSet() { const ch = {}; for (const k of setChanged()) ch[k] = T[k]; store.set('sa4.set', Object.keys(ch).length ? JSON.stringify({ v: 2, ch }) : null); }
 function say(el, text, ok) { el.className = 'msg ' + (ok ? 'ok' : 'bad'); el.textContent = text; }
 function demoNote(text) { $('demoNote').hidden = !text; $('demoTxt').textContent = text || ''; }
 function loadDemo(k) {
@@ -2284,7 +2315,12 @@ function loadDemo(k) {
   run();
 }
 $('clearBtn').addEventListener('click', () => { setData({}, true); setQual({}, true); $('ticker').value = ''; $('q').value = ''; $('typeSel').value = 'auto'; AUTO.on = false; HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); relabelFiscal(); clearSources(); for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est'); $('goMsg').textContent = ''; $('goMsg').className = 'msg'; syncSectSel(); demoNote(''); run(); $('q').focus(); });
-try { const s = JSON.parse(store.get('sa4.set') || 'null'); if (s) { for (const k of Object.keys(DEF)) if (typeof s[k] === 'number' && $('t-' + k)) $('t-' + k).value = s[k]; } } catch (e) {}
+try { const s = JSON.parse(store.get('sa4.set') || 'null');
+  if (s && typeof s === 'object') {
+    const ch = s.v === 2 && s.ch && typeof s.ch === 'object' ? s.ch : s, legacy = s.v !== 2;
+    for (const k of Object.keys(DEF)) { const v = ch[k]; if (typeof v !== 'number' || !isFinite(v) || v === DEF[k] || !$('t-' + k)) continue; if (legacy && (SET_OLD[k] || []).includes(v)) continue; $('t-' + k).value = v; }
+    if (legacy) { readSet(); saveSet(); }
+  } } catch (e) {}
 $('setReset').addEventListener('click', () => { for (const k of Object.keys(DEF)) if ($('t-' + k)) $('t-' + k).value = DEF[k]; run(); });
 document.addEventListener('input', e => { const t = e.target; t.classList && t.classList.remove('fetched'); if (!t.closest('main') || ['pasteBox', 'ticker', 'q', 'apiKey'].includes(t.id) || t.dataset.si != null || t.type === 'file') return; if (t.id === 'f-sectorMult') syncSectSel(); run(); });
 document.addEventListener('change', e => { const t = e.target; if (t.closest('main') && (t.type === 'radio' || (t.tagName === 'SELECT' && !['sectSel', 'prov'].includes(t.id)))) run(); });
@@ -2858,7 +2894,7 @@ function numbersPrompt(q) {
 Return ONLY a JSON object, no prose:
 {"ticker":"<main ticker>","name":"<company name in English>","sector":"<its GICS sector as one of: it, comm, health, financials, discretionary, staples, industrials, energy, utilities, realestate, materials>","sectorName":"<its GICS sector in English>","sectorPE":{"value":<forward 12-month P/E of that sector in the S&P 500>,"source":"<https URL>","period":"<date>"},"history":[{"year":<fiscal year>,"fiscalYearEnd":"<YYYY-MM-DD>","revenue":<USD millions>,"netIncome":<USD millions>,"freeCashFlow":<USD millions>,"operatingCashFlow":<USD millions>,"operatingIncome":<USD millions>,"equity":<shareholders equity at year end, USD millions>,"dilutedEps":<USD>,"pe":<P/E ratio at fiscal year end, trailing>}],"fields":{"<key>":{"value":<number, or text where stated>,"period":"<date or fiscal period>","source":"<https URL of the page it came from>"}},"notes":"<one short sentence in Hebrew on anything uncertain, or empty>"}
 history: the last 5 completed fiscal years, oldest first; leave out any item you did not find.
-industry: also add "industry":"<the one best match from this list: ${INDUSTRIES.map(r => r.k).join('; ')}>", "depreciation":<depreciation and amortization, last fiscal year, USD millions> and "treasury10y":{"value":<current US 10-year Treasury yield, percent>,"date":"<date>","source":"<https URL>"}.
+industry: also add "industry":"<the one best match from this list: ${INDUSTRIES.map(r => r.k).join('; ')}>", "depreciation":<depreciation and amortization, last fiscal year, USD millions>, "operatingCashFlow":<operating cash flow, same fiscal year as fcfTTM, USD millions> and "treasury10y":{"value":<current US 10-year Treasury yield, percent>,"date":"<date>","source":"<https URL>"}.
 fy1End: also add "fy1End":"<YYYY-MM-DD>", the end date of FY1, the company's first fiscal year that ends after ${fyCut()}. Every forecast below is by the company's own fiscal years, counted from FY1.
 reportingCurrency: also add "reportingCurrency":"<ISO code of the currency of its financial statements, e.g. USD or TWD>" and "marketCap":<market capitalization, USD millions>.
 revForecast: also add "revForecast":[{"year":<fiscal year>,"fiscalYearEnd":"<YYYY-MM-DD>","revenue":<analyst consensus revenue, USD millions>,"netIncome":<analyst consensus net income, USD millions>}] for every fiscal year after the last completed one that has a consensus, including the current fiscal year if it is not reported yet, up to four years after FY1. For banks and other lenders, give revenue in history and revForecast as the same measure in both: total net revenue (net interest income plus noninterest income), never gross interest income.
@@ -3123,6 +3159,7 @@ async function goClaude(q0) {
   }
   if ((data._peH || []).length < 2 && Array.isArray(out._peFill)) { data._peH = out._peFill; addSource({ label: 'מכפיל הרווח בעבר', shown: `${out._peFill.length} שנים, מהחיפוש הממוקד` }); }
   if (pos(num(out.depreciation))) data._dna = num(out.depreciation) * kx;
+  if (pos(num(out.operatingCashFlow)) && has(data.fcfTTM)) data._ocf = num(out.operatingCashFlow) * kx;
   if (!cur || cur === 'USD') { const ed = await edgarFor(ticker).catch(() => null); if (my !== RUN) return; if (ed) mergeEdgar(data, ed); const fl = await filingsFor(ticker).catch(() => null); if (my !== RUN) return; if (fl) mergeFilings(data, fl); }
   const xinfo = finishExtra(data, hist);
   const tr = out.treasury10y && typeof out.treasury10y === 'object' ? out.treasury10y : null, trv = tr && num(tr.value);
