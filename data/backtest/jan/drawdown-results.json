@@ -1,0 +1,1228 @@
+{
+ "upd": "2026-12-25T07:28:53.014Z",
+ "prereg": "preregistration-v2.md",
+ "years": [
+  2015,
+  2016,
+  2017,
+  2018,
+  2019,
+  2020,
+  2021,
+  2022,
+  2023,
+  2024,
+  2025
+ ],
+ "coverage": {
+  "2015": {
+   "members": 504,
+   "withPrice": 442,
+   "withRules": 403,
+   "minRules": 395,
+   "withSector": 394,
+   "withDD": 394,
+   "withBeta": 0
+  },
+  "2016": {
+   "members": 505,
+   "withPrice": 463,
+   "withRules": 434,
+   "minRules": 426,
+   "withSector": 425,
+   "withDD": 425,
+   "withBeta": 423
+  },
+  "2017": {
+   "members": 505,
+   "withPrice": 471,
+   "withRules": 440,
+   "minRules": 426,
+   "withSector": 426,
+   "withDD": 425,
+   "withBeta": 424
+  },
+  "2018": {
+   "members": 505,
+   "withPrice": 472,
+   "withRules": 447,
+   "minRules": 435,
+   "withSector": 435,
+   "withDD": 434,
+   "withBeta": 434
+  },
+  "2019": {
+   "members": 505,
+   "withPrice": 483,
+   "withRules": 460,
+   "minRules": 450,
+   "withSector": 450,
+   "withDD": 449,
+   "withBeta": 449
+  },
+  "2020": {
+   "members": 505,
+   "withPrice": 486,
+   "withRules": 467,
+   "minRules": 457,
+   "withSector": 457,
+   "withDD": 457,
+   "withBeta": 456
+  },
+  "2021": {
+   "members": 505,
+   "withPrice": 488,
+   "withRules": 470,
+   "minRules": 461,
+   "withSector": 461,
+   "withDD": 461,
+   "withBeta": 461
+  },
+  "2022": {
+   "members": 503,
+   "withPrice": 493,
+   "withRules": 479,
+   "minRules": 470,
+   "withSector": 470,
+   "withDD": 470,
+   "withBeta": 469
+  },
+  "2023": {
+   "members": 503,
+   "withPrice": 497,
+   "withRules": 485,
+   "minRules": 475,
+   "withSector": 475,
+   "withDD": 475,
+   "withBeta": 475
+  },
+  "2024": {
+   "members": 503,
+   "withPrice": 501,
+   "withRules": 487,
+   "minRules": 478,
+   "withSector": 478,
+   "withDD": 478,
+   "withBeta": 478
+  },
+  "2025": {
+   "members": 503,
+   "withPrice": 501,
+   "withRules": 490,
+   "minRules": 481,
+   "withSector": 481,
+   "withDD": 481,
+   "withBeta": 481
+  }
+ },
+ "primary": {
+  "n": 11,
+  "mean": 0.0303,
+  "sd": 0.0209,
+  "t": 4.8054,
+  "p": 0.0007,
+  "early": 0.0403,
+  "late": 0.0183,
+  "withoutFormation2019": 0.0256,
+  "minDetectable80": 0.0196,
+  "pass": {
+   "p": true,
+   "sameSignBothPeriods": true,
+   "notCrashOnly": true,
+   "all": true
+  }
+ },
+ "secondary": {
+  "gapMean": {
+   "n": 11,
+   "mean": 0.0258,
+   "sd": 0.0187,
+   "t": 4.5682,
+   "p": 0.001
+  },
+  "share30Gap": {
+   "n": 11,
+   "mean": -0.057,
+   "sd": 0.0492,
+   "t": -3.8375,
+   "p": 0.0033
+  }
+ },
+ "regression": {
+  "byYear": {
+   "2016": {
+    "n": 415,
+    "score": 0.0829,
+    "logMcap": 0.026,
+    "beta": -0.0069,
+    "scoreSectorOnly": 0.1136
+   },
+   "2017": {
+    "n": 417,
+    "score": 0.0513,
+    "logMcap": 0.0152,
+    "beta": -0.0759,
+    "scoreSectorOnly": 0.0862
+   },
+   "2018": {
+    "n": 420,
+    "score": 0.0501,
+    "logMcap": 0.0281,
+    "beta": -0.0577,
+    "scoreSectorOnly": 0.0893
+   },
+   "2019": {
+    "n": 434,
+    "score": 0.1343,
+    "logMcap": 0.0363,
+    "beta": -0.0989,
+    "scoreSectorOnly": 0.1871
+   },
+   "2020": {
+    "n": 448,
+    "score": 0.0816,
+    "logMcap": 0.0088,
+    "beta": -0.0181,
+    "scoreSectorOnly": 0.0992
+   },
+   "2021": {
+    "n": 445,
+    "score": -0.0021,
+    "logMcap": -0.0006,
+    "beta": -0.1023,
+    "scoreSectorOnly": 0.0722
+   },
+   "2022": {
+    "n": 461,
+    "score": -0.0014,
+    "logMcap": 0.0327,
+    "beta": -0.0611,
+    "scoreSectorOnly": 0.0651
+   },
+   "2023": {
+    "n": 461,
+    "score": -0.0152,
+    "logMcap": 0.0177,
+    "beta": -0.0492,
+    "scoreSectorOnly": 0.0255
+   },
+   "2024": {
+    "n": 465,
+    "score": -0.0147,
+    "logMcap": 0.0156,
+    "beta": -0.0586,
+    "scoreSectorOnly": 0.0241
+   },
+   "2025": {
+    "n": 469,
+    "score": 0.023,
+    "logMcap": 0.0065,
+    "beta": -0.077,
+    "scoreSectorOnly": 0.0503
+   }
+  },
+  "score": {
+   "n": 10,
+   "mean": 0.039,
+   "sd": 0.05,
+   "t": 2.4655,
+   "p": 0.0358
+  },
+  "scoreSectorOnly": {
+   "n": 10,
+   "mean": 0.0813,
+   "sd": 0.0475,
+   "t": 5.4057,
+   "p": 0.0004
+  }
+ },
+ "sanity": {
+  "2015": {
+   "topMedianMcap": 17854.5413,
+   "botMedianMcap": 14872.3393,
+   "topMedianBeta": null,
+   "botMedianBeta": null,
+   "topShare30": 0.0484,
+   "botShare30": 0.1532,
+   "topMedianDD": -0.1244,
+   "botMedianDD": -0.1452
+  },
+  "2016": {
+   "topMedianMcap": 19980.7868,
+   "botMedianMcap": 15630.1366,
+   "topMedianBeta": 0.9526,
+   "botMedianBeta": 0.9705,
+   "topShare30": 0.0803,
+   "botShare30": 0.1095,
+   "topMedianDD": -0.0749,
+   "botMedianDD": -0.114
+  },
+  "2017": {
+   "topMedianMcap": 27261.5979,
+   "botMedianMcap": 18139.2648,
+   "topMedianBeta": 0.9953,
+   "botMedianBeta": 0.962,
+   "topShare30": 0.1778,
+   "botShare30": 0.3185,
+   "topMedianDD": -0.1934,
+   "botMedianDD": -0.2197
+  },
+  "2018": {
+   "topMedianMcap": 20459.6176,
+   "botMedianMcap": 17814.3769,
+   "topMedianBeta": 1.029,
+   "botMedianBeta": 1.0561,
+   "topShare30": 0.0882,
+   "botShare30": 0.1176,
+   "topMedianDD": -0.1084,
+   "botMedianDD": -0.1359
+  },
+  "2019": {
+   "topMedianMcap": 26473.1246,
+   "botMedianMcap": 22664.5004,
+   "topMedianBeta": 1.0406,
+   "botMedianBeta": 1.058,
+   "topShare30": 0.3546,
+   "botShare30": 0.4681,
+   "topMedianDD": -0.2279,
+   "botMedianDD": -0.2812
+  },
+  "2020": {
+   "topMedianMcap": 29198.6313,
+   "botMedianMcap": 25154.7242,
+   "topMedianBeta": 1.0338,
+   "botMedianBeta": 1.1249,
+   "topShare30": 0.0274,
+   "botShare30": 0.0616,
+   "topMedianDD": -0.1066,
+   "botMedianDD": -0.1357
+  },
+  "2021": {
+   "topMedianMcap": 37352.7949,
+   "botMedianMcap": 29300.9845,
+   "topMedianBeta": 1.0175,
+   "botMedianBeta": 1.0887,
+   "topShare30": 0.4247,
+   "botShare30": 0.4452,
+   "topMedianDD": -0.2793,
+   "botMedianDD": -0.2675
+  },
+  "2022": {
+   "topMedianMcap": 35503.7457,
+   "botMedianMcap": 26592.3429,
+   "topMedianBeta": 1.0808,
+   "botMedianBeta": 1.0209,
+   "topShare30": 0.1946,
+   "botShare30": 0.1812,
+   "topMedianDD": -0.1678,
+   "botMedianDD": -0.1797
+  },
+  "2023": {
+   "topMedianMcap": 35473.9471,
+   "botMedianMcap": 26498.8671,
+   "topMedianBeta": 1.0571,
+   "botMedianBeta": 1.0459,
+   "topShare30": 0.1126,
+   "botShare30": 0.1126,
+   "topMedianDD": -0.1285,
+   "botMedianDD": -0.14
+  },
+  "2024": {
+   "topMedianMcap": 42103.4561,
+   "botMedianMcap": 29361.8023,
+   "topMedianBeta": 1.0585,
+   "botMedianBeta": 1.0512,
+   "topShare30": 0.1523,
+   "botShare30": 0.1788,
+   "topMedianDD": -0.1664,
+   "botMedianDD": -0.1713
+  },
+  "2025": {
+   "topMedianMcap": 45473.7381,
+   "botMedianMcap": 37001.5929,
+   "topMedianBeta": 1.0069,
+   "botMedianBeta": 1.0146,
+   "topShare30": 0.2222,
+   "botShare30": 0.281,
+   "topMedianDD": -0.1902,
+   "botMedianDD": -0.2086
+  }
+ },
+ "year": {
+  "2015": {
+   "gap": 0.0283,
+   "gapMean": 0.0259,
+   "share30Gap": -0.1025,
+   "sectors": 10,
+   "companies": 394,
+   "sectorsDetail": {
+    "BusEq": {
+     "n": 53,
+     "gap": 0.0659,
+     "topScore": 1,
+     "botScore": 0.875
+    },
+    "Shops": {
+     "n": 45,
+     "gap": 0.0064,
+     "topScore": 1,
+     "botScore": 0.875
+    },
+    "Hlth": {
+     "n": 32,
+     "gap": 0.0979,
+     "topScore": 1,
+     "botScore": 0.7778
+    },
+    "Other": {
+     "n": 49,
+     "gap": 0.0701,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "NoDur": {
+     "n": 30,
+     "gap": -0.0136,
+     "topScore": 1,
+     "botScore": 0.7143
+    },
+    "Utils": {
+     "n": 29,
+     "gap": 0.0065,
+     "topScore": 0.75,
+     "botScore": 0.4444
+    },
+    "Money": {
+     "n": 69,
+     "gap": 0.0276,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Chems": {
+     "n": 15,
+     "gap": -0.1063,
+     "topScore": 1,
+     "botScore": 0.7778
+    },
+    "Manuf": {
+     "n": 33,
+     "gap": -0.0337,
+     "topScore": 1,
+     "botScore": 0.7778
+    },
+    "Enrgy": {
+     "n": 24,
+     "gap": 0.1622,
+     "topScore": 1,
+     "botScore": 0.6458
+    }
+   }
+  },
+  "2016": {
+   "gap": 0.0393,
+   "gapMean": 0.034,
+   "share30Gap": -0.0396,
+   "sectors": 11,
+   "companies": 425,
+   "sectorsDetail": {
+    "BusEq": {
+     "n": 57,
+     "gap": 0.0532,
+     "topScore": 1,
+     "botScore": 0.8571
+    },
+    "Shops": {
+     "n": 47,
+     "gap": 0.0608,
+     "topScore": 1,
+     "botScore": 0.875
+    },
+    "Hlth": {
+     "n": 36,
+     "gap": 0.0497,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Other": {
+     "n": 54,
+     "gap": 0.005,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "NoDur": {
+     "n": 30,
+     "gap": 0.0201,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Utils": {
+     "n": 30,
+     "gap": 0.023,
+     "topScore": 0.6667,
+     "botScore": 0.4097
+    },
+    "Money": {
+     "n": 79,
+     "gap": 0.008,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Chems": {
+     "n": 17,
+     "gap": -0.0388,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "Manuf": {
+     "n": 34,
+     "gap": 0.104,
+     "topScore": 1,
+     "botScore": 0.7778
+    },
+    "Enrgy": {
+     "n": 24,
+     "gap": 0.1797,
+     "topScore": 0.8889,
+     "botScore": 0.2917
+    },
+    "Telcm": {
+     "n": 9,
+     "gap": -0.0323,
+     "topScore": 0.875,
+     "botScore": 0.5
+    }
+   }
+  },
+  "2017": {
+   "gap": 0.023,
+   "gapMean": 0.0358,
+   "share30Gap": -0.152,
+   "sectors": 11,
+   "companies": 425,
+   "sectorsDetail": {
+    "BusEq": {
+     "n": 58,
+     "gap": -0.0243,
+     "topScore": 1,
+     "botScore": 0.7778
+    },
+    "Shops": {
+     "n": 44,
+     "gap": 0.0582,
+     "topScore": 1,
+     "botScore": 0.875
+    },
+    "Hlth": {
+     "n": 37,
+     "gap": -0.0454,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Other": {
+     "n": 59,
+     "gap": 0.0903,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "NoDur": {
+     "n": 28,
+     "gap": 0.1072,
+     "topScore": 1,
+     "botScore": 0.7143
+    },
+    "Utils": {
+     "n": 30,
+     "gap": 0.0035,
+     "topScore": 0.6667,
+     "botScore": 0.4365
+    },
+    "Money": {
+     "n": 80,
+     "gap": -0.0269,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Chems": {
+     "n": 16,
+     "gap": 0.0179,
+     "topScore": 1,
+     "botScore": 0.8571
+    },
+    "Enrgy": {
+     "n": 22,
+     "gap": 0.1451,
+     "topScore": 0.8571,
+     "botScore": 0.2
+    },
+    "Durbl": {
+     "n": 9,
+     "gap": -0.0392,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Manuf": {
+     "n": 35,
+     "gap": -0.033,
+     "topScore": 1,
+     "botScore": 0.75
+    }
+   }
+  },
+  "2018": {
+   "gap": 0.0511,
+   "gapMean": 0.0441,
+   "share30Gap": -0.091,
+   "sectors": 10,
+   "companies": 434,
+   "sectorsDetail": {
+    "BusEq": {
+     "n": 67,
+     "gap": 0.0524,
+     "topScore": 1,
+     "botScore": 0.7778
+    },
+    "Shops": {
+     "n": 43,
+     "gap": -0.0269,
+     "topScore": 1,
+     "botScore": 0.875
+    },
+    "Hlth": {
+     "n": 39,
+     "gap": -0.0363,
+     "topScore": 1,
+     "botScore": 0.5714
+    },
+    "Other": {
+     "n": 61,
+     "gap": 0.0152,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "NoDur": {
+     "n": 29,
+     "gap": 0.149,
+     "topScore": 1,
+     "botScore": 0.625
+    },
+    "Utils": {
+     "n": 29,
+     "gap": 0.0049,
+     "topScore": 0.6667,
+     "botScore": 0.4286
+    },
+    "Money": {
+     "n": 81,
+     "gap": -0.0054,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Chems": {
+     "n": 17,
+     "gap": 0.2078,
+     "topScore": 1,
+     "botScore": 0.7143
+    },
+    "Manuf": {
+     "n": 35,
+     "gap": 0.085,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "Enrgy": {
+     "n": 19,
+     "gap": 0.0657,
+     "topScore": 0.8444,
+     "botScore": 0.3333
+    }
+   }
+  },
+  "2019": {
+   "gap": 0.0778,
+   "gapMean": 0.0639,
+   "share30Gap": -0.1022,
+   "sectors": 10,
+   "companies": 449,
+   "sectorsDetail": {
+    "BusEq": {
+     "n": 70,
+     "gap": 0.0148,
+     "topScore": 1,
+     "botScore": 0.7778
+    },
+    "Shops": {
+     "n": 43,
+     "gap": 0.0804,
+     "topScore": 1,
+     "botScore": 0.875
+    },
+    "Hlth": {
+     "n": 38,
+     "gap": 0.0345,
+     "topScore": 1,
+     "botScore": 0.7083
+    },
+    "Other": {
+     "n": 66,
+     "gap": 0.1621,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "NoDur": {
+     "n": 29,
+     "gap": 0.0717,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "Utils": {
+     "n": 29,
+     "gap": 0.0205,
+     "topScore": 0.625,
+     "botScore": 0.375
+    },
+    "Money": {
+     "n": 83,
+     "gap": 0.0171,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Chems": {
+     "n": 18,
+     "gap": 0.181,
+     "topScore": 1,
+     "botScore": 0.7321
+    },
+    "Manuf": {
+     "n": 39,
+     "gap": 0.0463,
+     "topScore": 1,
+     "botScore": 0.6
+    },
+    "Enrgy": {
+     "n": 19,
+     "gap": 0.1497,
+     "topScore": 0.873,
+     "botScore": 0.5
+    }
+   }
+  },
+  "2020": {
+   "gap": 0.0223,
+   "gapMean": 0.0242,
+   "share30Gap": -0.0228,
+   "sectors": 11,
+   "companies": 457,
+   "sectorsDetail": {
+    "BusEq": {
+     "n": 75,
+     "gap": 0.0475,
+     "topScore": 1,
+     "botScore": 0.7778
+    },
+    "Shops": {
+     "n": 41,
+     "gap": -0.0129,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Hlth": {
+     "n": 41,
+     "gap": 0.0607,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Other": {
+     "n": 68,
+     "gap": 0.1096,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "NoDur": {
+     "n": 28,
+     "gap": -0.037,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "Utils": {
+     "n": 30,
+     "gap": -0.0102,
+     "topScore": 0.5903,
+     "botScore": 0.375
+    },
+    "Money": {
+     "n": 82,
+     "gap": 0.0056,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Chems": {
+     "n": 18,
+     "gap": 0.0034,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Durbl": {
+     "n": 9,
+     "gap": 0.0505,
+     "topScore": 1,
+     "botScore": 0.5556
+    },
+    "Manuf": {
+     "n": 41,
+     "gap": 0.0584,
+     "topScore": 1,
+     "botScore": 0.625
+    },
+    "Enrgy": {
+     "n": 16,
+     "gap": -0.031,
+     "topScore": 0.875,
+     "botScore": 0.5
+    }
+   }
+  },
+  "2021": {
+   "gap": 0.0081,
+   "gapMean": 0.0167,
+   "share30Gap": -0.0411,
+   "sectors": 10,
+   "companies": 461,
+   "sectorsDetail": {
+    "BusEq": {
+     "n": 81,
+     "gap": -0.0145,
+     "topScore": 1,
+     "botScore": 0.7778
+    },
+    "Shops": {
+     "n": 40,
+     "gap": -0.1521,
+     "topScore": 1,
+     "botScore": 0.875
+    },
+    "Hlth": {
+     "n": 40,
+     "gap": 0.0014,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "Other": {
+     "n": 69,
+     "gap": 0.0374,
+     "topScore": 1,
+     "botScore": 0.5556
+    },
+    "NoDur": {
+     "n": 28,
+     "gap": 0.063,
+     "topScore": 1,
+     "botScore": 0.625
+    },
+    "Utils": {
+     "n": 30,
+     "gap": 0.006,
+     "topScore": 0.625,
+     "botScore": 0.3542
+    },
+    "Money": {
+     "n": 82,
+     "gap": -0.0164,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Chems": {
+     "n": 19,
+     "gap": 0.0523,
+     "topScore": 1,
+     "botScore": 0.6125
+    },
+    "Manuf": {
+     "n": 40,
+     "gap": 0.0911,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "Enrgy": {
+     "n": 16,
+     "gap": 0.0124,
+     "topScore": 0.6667,
+     "botScore": 0.4
+    }
+   }
+  },
+  "2022": {
+   "gap": 0.0178,
+   "gapMean": 0.0177,
+   "share30Gap": 0.0023,
+   "sectors": 11,
+   "companies": 470,
+   "sectorsDetail": {
+    "BusEq": {
+     "n": 80,
+     "gap": 0.0288,
+     "topScore": 1,
+     "botScore": 0.7778
+    },
+    "Shops": {
+     "n": 40,
+     "gap": -0.0296,
+     "topScore": 1,
+     "botScore": 0.7778
+    },
+    "Hlth": {
+     "n": 41,
+     "gap": 0.0323,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "Money": {
+     "n": 86,
+     "gap": -0.0194,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Other": {
+     "n": 66,
+     "gap": 0.1152,
+     "topScore": 1,
+     "botScore": 0.5982
+    },
+    "NoDur": {
+     "n": 28,
+     "gap": -0.0318,
+     "topScore": 1,
+     "botScore": 0.7143
+    },
+    "Utils": {
+     "n": 32,
+     "gap": -0.0198,
+     "topScore": 0.6458,
+     "botScore": 0.3333
+    },
+    "Chems": {
+     "n": 19,
+     "gap": 0.1017,
+     "topScore": 1,
+     "botScore": 0.7083
+    },
+    "Manuf": {
+     "n": 44,
+     "gap": -0.0179,
+     "topScore": 1,
+     "botScore": 0.7222
+    },
+    "Telcm": {
+     "n": 9,
+     "gap": 0.0712,
+     "topScore": 0.7143,
+     "botScore": 0.4444
+    },
+    "Enrgy": {
+     "n": 17,
+     "gap": -0.0345,
+     "topScore": 0.8571,
+     "botScore": 0.5
+    }
+   }
+  },
+  "2023": {
+   "gap": 0.01,
+   "gapMean": 0.0057,
+   "share30Gap": 0.0085,
+   "sectors": 10,
+   "companies": 475,
+   "sectorsDetail": {
+    "BusEq": {
+     "n": 82,
+     "gap": 0.0269,
+     "topScore": 1,
+     "botScore": 0.7778
+    },
+    "Hlth": {
+     "n": 42,
+     "gap": -0.0327,
+     "topScore": 1,
+     "botScore": 0.6458
+    },
+    "Other": {
+     "n": 69,
+     "gap": 0.0612,
+     "topScore": 1,
+     "botScore": 0.5714
+    },
+    "Money": {
+     "n": 84,
+     "gap": -0.0082,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "NoDur": {
+     "n": 30,
+     "gap": 0.0014,
+     "topScore": 1,
+     "botScore": 0.6458
+    },
+    "Utils": {
+     "n": 32,
+     "gap": 0.0109,
+     "topScore": 0.6667,
+     "botScore": 0.375
+    },
+    "Chems": {
+     "n": 19,
+     "gap": -0.0291,
+     "topScore": 1,
+     "botScore": 0.7639
+    },
+    "Shops": {
+     "n": 41,
+     "gap": 0.0916,
+     "topScore": 1,
+     "botScore": 0.875
+    },
+    "Enrgy": {
+     "n": 18,
+     "gap": -0.0183,
+     "topScore": 0.875,
+     "botScore": 0.625
+    },
+    "Manuf": {
+     "n": 44,
+     "gap": -0.0041,
+     "topScore": 1,
+     "botScore": 0.6667
+    }
+   }
+  },
+  "2024": {
+   "gap": 0.0135,
+   "gapMean": -0.0055,
+   "share30Gap": -0.0403,
+   "sectors": 10,
+   "companies": 478,
+   "sectorsDetail": {
+    "BusEq": {
+     "n": 86,
+     "gap": -0.0387,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Hlth": {
+     "n": 40,
+     "gap": -0.0688,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Other": {
+     "n": 68,
+     "gap": 0.0514,
+     "topScore": 1,
+     "botScore": 0.6458
+    },
+    "Money": {
+     "n": 87,
+     "gap": 0.0263,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "NoDur": {
+     "n": 29,
+     "gap": 0.0037,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "Utils": {
+     "n": 34,
+     "gap": 0.0033,
+     "topScore": 0.6667,
+     "botScore": 0.4444
+    },
+    "Chems": {
+     "n": 19,
+     "gap": 0.1504,
+     "topScore": 1,
+     "botScore": 0.7639
+    },
+    "Shops": {
+     "n": 40,
+     "gap": 0.0165,
+     "topScore": 1,
+     "botScore": 0.875
+    },
+    "Enrgy": {
+     "n": 16,
+     "gap": -0.0107,
+     "topScore": 1,
+     "botScore": 0.8333
+    },
+    "Manuf": {
+     "n": 46,
+     "gap": 0.0019,
+     "topScore": 1,
+     "botScore": 0.7778
+    }
+   }
+  },
+  "2025": {
+   "gap": 0.0423,
+   "gapMean": 0.0213,
+   "share30Gap": -0.0458,
+   "sectors": 10,
+   "companies": 481,
+   "sectorsDetail": {
+    "BusEq": {
+     "n": 89,
+     "gap": 0.095,
+     "topScore": 1,
+     "botScore": 0.7778
+    },
+    "Hlth": {
+     "n": 40,
+     "gap": -0.0595,
+     "topScore": 1,
+     "botScore": 0.7778
+    },
+    "Other": {
+     "n": 70,
+     "gap": -0.0441,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Money": {
+     "n": 90,
+     "gap": 0.0121,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "NoDur": {
+     "n": 28,
+     "gap": 0.0794,
+     "topScore": 1,
+     "botScore": 0.6667
+    },
+    "Utils": {
+     "n": 34,
+     "gap": 0.0409,
+     "topScore": 0.6667,
+     "botScore": 0.4444
+    },
+    "Chems": {
+     "n": 16,
+     "gap": 0.1587,
+     "topScore": 1,
+     "botScore": 0.625
+    },
+    "Shops": {
+     "n": 39,
+     "gap": 0.0147,
+     "topScore": 1,
+     "botScore": 0.8571
+    },
+    "Enrgy": {
+     "n": 16,
+     "gap": 0.0522,
+     "topScore": 1,
+     "botScore": 0.75
+    },
+    "Manuf": {
+     "n": 47,
+     "gap": 0.0736,
+     "topScore": 1,
+     "botScore": 0.7778
+    }
+   }
+  }
+ },
+ "skippedSectorYears": [
+  {
+   "Y": 2015,
+   "sec": "Durbl",
+   "n": 7
+  },
+  {
+   "Y": 2015,
+   "sec": "Telcm",
+   "n": 8
+  },
+  {
+   "Y": 2016,
+   "sec": "Durbl",
+   "n": 8
+  },
+  {
+   "Y": 2017,
+   "sec": "Telcm",
+   "n": 7
+  },
+  {
+   "Y": 2018,
+   "sec": "Durbl",
+   "n": 8
+  },
+  {
+   "Y": 2018,
+   "sec": "Telcm",
+   "n": 6
+  },
+  {
+   "Y": 2019,
+   "sec": "Durbl",
+   "n": 8
+  },
+  {
+   "Y": 2019,
+   "sec": "Telcm",
+   "n": 7
+  },
+  {
+   "Y": 2020,
+   "sec": "Telcm",
+   "n": 8
+  },
+  {
+   "Y": 2021,
+   "sec": "Durbl",
+   "n": 8
+  },
+  {
+   "Y": 2021,
+   "sec": "Telcm",
+   "n": 8
+  },
+  {
+   "Y": 2022,
+   "sec": "Durbl",
+   "n": 8
+  },
+  {
+   "Y": 2023,
+   "sec": "Durbl",
+   "n": 8
+  },
+  {
+   "Y": 2023,
+   "sec": "Telcm",
+   "n": 6
+  },
+  {
+   "Y": 2024,
+   "sec": "Durbl",
+   "n": 7
+  },
+  {
+   "Y": 2024,
+   "sec": "Telcm",
+   "n": 6
+  },
+  {
+   "Y": 2025,
+   "sec": "Durbl",
+   "n": 6
+  },
+  {
+   "Y": 2025,
+   "sec": "Telcm",
+   "n": 6
+  }
+ ]
+}
