@@ -5,12 +5,13 @@ name: jan
 #   cik       : SEC: CIK numbers for members without a data/edgar file. (SEC is free.)
 #   facts     : SEC: retained earnings, liabilities, receivables, PP&E, SG&A as first filed (for Z'' and M).
 #   fetch     : Tiingo: monthly prices for members not in any cache, up to MAX_SYMBOLS new symbols a month. Re-run until left=0.
+#   drawdown  : pre-registered test (preregistration-v2.md): do high-score companies fall less than low-score ones in the same sector? No requests.
 #   filings   : SEC: annual filings for December members with no data/edgar file (mostly delisted), by the CIK from "cik". (SEC is free.)
 #   run       : technical-v2 + rules-pit on the point-in-time universe. Writes summaries only.
 on:
   workflow_dispatch:
     inputs:
-      mode: { description: 'keepalive | map | cik | facts | filings | fetch | run', required: true, default: 'keepalive' }
+      mode: { description: 'keepalive | map | cik | facts | filings | fetch | run | drawdown', required: true, default: 'keepalive' }
       cache: { description: 'run id of the original price cache (tiingo-prices-v1-<id>)', required: true, default: '50726113693' }
       max_symbols: { description: 'new Tiingo symbols allowed this month (free plan: 500)', required: false, default: '450' }
       gap_ms: { description: 'milliseconds between Tiingo requests (free plan 76000; paid plan e.g. 1000)', required: false, default: '76000' }
@@ -62,6 +63,8 @@ jobs:
         run: |
           node scripts/technical-v2.mjs
           node scripts/rules-pit.mjs
+      - if: ${{ github.event.inputs.mode == 'drawdown' }}
+        run: node scripts/drawdown.mjs
       - name: save point-in-time price cache
         if: ${{ github.event.inputs.mode == 'fetch' }}
         uses: actions/cache/save@v4
