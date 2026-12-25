@@ -154,7 +154,7 @@ const LEAK = { fields: 0, oldLate: 0, oldLateDiff: 0, lateFields: 0, rows: 0 };
 // הדוחות כפי שהוגשו לראשונה, לכל שנה, עם תאריך ההגשה (לבדיקה לאחור). נשמר בקובץ נפרד כדי שהאתר לא יטען אותו
 // filed: תאריך הדוח של השנה (המוקדם מבין הרווח וההכנסות). fd: תאריך הגשה לנתון שהוגש לראשונה יותר מחודש אחרי הדוח,
 // ולמספר המניות והרווח למניה המתוקנים מהדוח הבא (shR, epsR). הבדיקה לאחור משמיטה נתון שהוגש אחרי תאריך הבדיקה
-function pitSeries(j) { const facts = j.facts || {}, s = {}; for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k), true, k === 'rev', ZERO_NOT_FINAL.has(k)); return s; }
+function pitSeries(j) { const facts = j.facts || {}, s = {}; for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k), true, k === 'rev', ZERO_NOT_FINAL.has(k)); s.capex = capexAlt(facts, s.capex, true); return s; }
 const near = (ser, e) => { if (ser[e] != null) return ser[e]; for (const [k, v] of Object.entries(ser)) if (Math.abs(days(k, e)) <= 10) return v; return null; };
 const fmt = (k, v) => k === 'eps' ? v : k === 'sh' ? Math.round(v) : Math.round(v / 1e5) / 10;
 function compactPit(t, s, ends) {
@@ -185,9 +185,20 @@ function mergePrev(cn, co) {
   const fl = [...(cn.float || [])]; for (const f of co.float || []) if (!fl.some(x => x.d === f.d)) fl.push(f);
   return { ...cn, years: join(cn.years, co.years), float: fl.sort((a, b) => a.d < b.d ? -1 : 1), _pit: join(cn._pit || [], co._pit || []), prevMerged: true };
 }
+// הוצאות השקעה במושג אחר: חברות שמדווחות את הרכוש הקבוע במושג ״אחר״ (אלי לילי, וריזון, ADP) או בציוד, נפט וגז.
+// רק לשנה שאין לה אף מושג מהרשימה הרגילה, ורק כשבדיוק אחד מהמושגים האלה מדווח לאותה שנה. שניים ומעלה (למשל קרקעות נפט וגם ציוד אחר)
+// לא מחוברים, כי לא ברור אם אחד מהם כבר כלול בשני, ואז ההשקעות לא ידועות. תשלומים נטו אחרי מכירות, רכישות נדל״ן והשקעות שלא שולמו לא נכנסים
+const CAPEX_ALT = ['PaymentsToAcquireOtherPropertyPlantAndEquipment', 'PaymentsToAcquireOtherProductiveAssets', 'PaymentsToAcquireMachineryAndEquipment', 'PaymentsToAcquireOilAndGasPropertyAndEquipment', 'PaymentsToExploreAndDevelopOilAndGasProperties'];
+function capexAlt(facts, base, pit) {
+  const per = CAPEX_ALT.map(n => series(facts, [n], true, pit, false, false));
+  const ends = new Set(per.flatMap(x => Object.keys(x))), out = { ...base };
+  for (const e of ends) { if (near(base, e) != null) continue; const hit = per.map(x => x[e]).filter(v => v != null); if (hit.length === 1) out[e] = hit[0]; }
+  return out;
+}
 function compact(t, cik, j) {
   const facts = j.facts || {}, s = {};
   for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k), false, k === 'rev', ZERO_NOT_FINAL.has(k));
+  s.capex = capexAlt(facts, s.capex, false);
   // סופי שנים: לפי ההכנסות או הרווח
   // סופי שנים: לפי ההכנסות או הרווח. תאריכים שרחוקים פחות מ־15 יום זה מזה הם אותה שנה (מושגים שמדווחים יום אחר), נשאר המאוחר
   const raw = [...new Set([...Object.keys(s.ni), ...Object.keys(s.rev)])].sort(), ends = [];
