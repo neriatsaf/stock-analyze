@@ -74,15 +74,7 @@ async function analyze(f, set) {
   // 4. שינוי בפורמט החדש, גם לערך שהיה ברירת מחדל ישנה (פרמיה 10): נשאר, כי הוא נשמר כשינוי
   const e = await analyze(co(), { v: 2, ch: { erpMed: 10 } });
   ok(/15\.0%/.test(e.hurdle) && e.why.some(t => /10 במקום 5/.test(t)), 'a saved change in the new format stays, with the line', [e.hurdle, e.why]);
-  // 5. שנה של השקעה כבדה (השקעות 1,500 מול פחת 500, פי 3): הצמיחה מחושבת מהתזרים מפעילות פחות הפחת, ולכן נמוכה יותר
-  const h0 = await analyze(co({ capex: 600 })), h1 = await analyze(co({ capex: 1500 }));
-  ok(!/פי [\d.]+ מהפחת/.test(h0.implTxt), 'normal year: no heavy-investment sentence', h0.implTxt);
-  ok(/פי 3 מהפחת/.test(h1.implTxt) && /1\.9 מיליארד/.test(h1.implTxt), 'heavy year: the sentence names 3 times depreciation and operating cash flow less depreciation', h1.implTxt);
-  ok(h1.impl < h0.impl + 0.5, 'heavy year: implied growth from 1,900 (operating cash flow less depreciation), not 900', [h0.impl, h1.impl]);
-  { const v = k => (h1.$('f-' + k) || {}).value; ok(v('ocfTTM') === '2400' && v('dnaTTM') === '500', 'operating cash flow and depreciation shown in the editor', [v('ocfTTM'), v('dnaTTM')]); }
-  // השקעות פי 1.4 מהפחת: לא שנה כבדה
-  const h2 = await analyze(co({ capex: 700 }));
-  ok(!/מהפחת/.test(h2.implTxt), '1.4 times depreciation is not a heavy year', h2.implTxt);
+  // 5. שנה של השקעה כבדה: הכלל השתנה ב־0.9.33, והבדיקות שלו ב־v0933.test.js
   // 6. כיוון התחזיות לא נבדק (מסלול הספק): שורה מתחת למסקנה
   ok(a.why.some(t => /לא נבדק אם תחזיות האנליסטים ירדו/.test(t)), 'forecasts not checked: line under the verdict', a.why);
   console.log(`v0932 tests: ${pass} passed, ${fail} failed`);
