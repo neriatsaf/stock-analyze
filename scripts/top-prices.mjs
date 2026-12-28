@@ -1,6 +1,6 @@
 // מחירי סגירה רשמיים לכל חברות המאגר, מהקבצים הציבוריים של רשות ניירות הערך (fails-to-deliver, פעמיים בחודש).
 // המידע ב־sec.gov ציבורי ומותר להעתקה ולפרסום. נשמר מחיר אחד לכל חברה בכל חצי חודש (האחרון שיש), ופיצולי מניות.
-// data/top/px.json: { files: { 'YYYYMMa': last-modified }, px: { T: { 'YYYYMMa': [מחיר, יום] } }, jumps: { T: [[יום, יחס]] } }
+// data/top/px.json: { files, px: { T: { 'YYYYMMa': [מחיר, יום] } }, jumps: { T: [[יום, יחס, המחיר לפני]] }, cus: { T: [[יום, מזהה נייר הערך]] } }
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,7 +11,7 @@ export const symKey = t => t.replace(/[^A-Z0-9]/g, '');
 // הקובץ כתוב כשורות מופרדות ב־|. המחיר הוא הסגירה של היום שלפני תאריך הסליקה
 export function parse(txt, want) {
   const out = {};
-  for (const l of txt.split('\n')) { const x = l.split('|'), t = x.length >= 6 && want[symKey(x[2])], p = Number(x[5]); if (!t || !(p > 0.01) || !/^\d{8}$/.test(x[0])) continue; (out[t] = out[t] || []).push([x[0], p]); }
+  for (const l of txt.split('\n')) { const x = l.split('|'), t = x.length >= 6 && want[symKey(x[2])], p = Number(x[5]); if (!t || !(p > 0.01) || !/^\d{8}$/.test(x[0])) continue; (out[t] = out[t] || []).push([x[0], p, x[1]]); }
   for (const t in out) out[t].sort((a, b) => a[0] < b[0] ? -1 : 1);
   return out;
 }
@@ -23,11 +23,12 @@ export function fold(S, k, rows) {
     const J = (S.jumps[t] || []).filter(j => j[0] < a[0][0] || j[0] > a[a.length - 1][0]);
     for (let i = 1; i < seq.length; i++) { const r = seq[i][1] / seq[i - 1][1]; if (r > 1.35 || r < 0.72) J.push([seq[i][0], Math.round(r * 1e4) / 1e4, seq[i - 1][1]]); }
     if (J.length) S.jumps[t] = J.sort((x, y) => x[0] < y[0] ? -1 : 1); else delete S.jumps[t];
+    for (const x of a) { const C = S.cus[t] = S.cus[t] || [], l = C[C.length - 1]; if (!l || (l[1] !== x[2] && x[0] > l[0])) C.push([x[0], x[2]]); }
     P[k] = [a[a.length - 1][1], a[a.length - 1][0]];
   }
 }
 async function main() {
-  const S = fs.existsSync(F) ? JSON.parse(fs.readFileSync(F, 'utf8')) : { src: 'SEC fails-to-deliver files, closing prices', files: {}, px: {}, jumps: {} };
+  const S = fs.existsSync(F) ? JSON.parse(fs.readFileSync(F, 'utf8')) : { src: 'SEC fails-to-deliver files, closing prices', files: {}, px: {}, jumps: {}, cus: {} };
   const want = { SPY: 'SPY' }; for (const f of fs.readdirSync('data/edgar')) if (/^[A-Z.]+\.json$/.test(f)) want[symKey(f.slice(0, -5))] = f.slice(0, -5);
   const list = halves(now, KEEP).reverse(); let add = 0;
   for (const k of list) {
@@ -45,4 +46,18 @@ async function main() {
   if (add) { fs.mkdirSync(path.dirname(F), { recursive: true }); fs.writeFileSync(F, JSON.stringify(S)); }
   console.log('added', add, 'latest', Object.keys(S.files).sort().pop());
 }
-if (!process.env.TOP_NO_RUN) await main();
+// מספר המניות מעמוד השער של הדוחות (לפי רבעון) ומספר המניות המדולל, בקשה אחת לכל רבעון לכל החברות. לשווי השוק ולאישור פיצולים
+async function shares() {
+  const cik = {}; for (const f of fs.readdirSync('data/edgar')) if (/^[A-Z.]+\.json$/.test(f)) { const c = JSON.parse(fs.readFileSync('data/edgar/' + f, 'utf8')); if (c.cik) (cik[Number(c.cik)] = cik[Number(c.cik)] || []).push(f.slice(0, -5)); }
+  const out = {}; let y = now.getUTCFullYear(), q = Math.floor(now.getUTCMonth() / 3) + 1, ok = 0; const Q = []; for (let i = 0; i < 7; i++) { Q.push([y, q]); if (--q === 0) { q = 4; y--; } }
+  const get = async (path, k) => {
+    const r = await fetch(`https://data.sec.gov/api/xbrl/frames/${path}.json`, { headers: { 'User-Agent': UA } }); await new Promise(z => setTimeout(z, 300));
+    if (!r.ok) { console.log(path, r.status); return; } ok++;
+    for (const x of (await r.json()).data || []) for (const t of cik[x.cik] || []) if (x.val > 0) { const o = out[t] = out[t] || { e: [], w: [] }; o[k].push([x.end, x.val]); }
+  };
+  for (const [Y, K] of Q) await get(`dei/EntityCommonStockSharesOutstanding/shares/CY${Y}Q${K}I`, 'e');
+  for (const [Y, K] of Q.slice(0, 4)) await get(`us-gaap/WeightedAverageNumberOfDilutedSharesOutstanding/shares/CY${Y}Q${K}`, 'w');
+  for (const o of Object.values(out)) for (const k of ['e', 'w']) o[k].sort((a, b) => a[0] < b[0] ? -1 : 1);
+  if (ok >= 6) fs.writeFileSync(path.join(path.dirname(F), 'shares.json'), JSON.stringify(out)); console.log('shares', Object.keys(out).length, 'requests ok', ok);
+}
+if (!process.env.TOP_NO_RUN) { await main(); await shares(); }
