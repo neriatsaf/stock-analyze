@@ -961,8 +961,9 @@ function mergeEdgar(o, ed) {
   const last = ys[ys.length - 1];
   // תזרים, תגמול ומאזן מהדוחות רק מאותה שנת כספים כמו הרווח וההכנסות, כדי לא לערבב שנים
   const sameFy = !o._fyEndDate || Math.abs(Date.parse(o._fyEndDate) - Date.parse(last.end)) <= 10 * 864e5;
-  const badProvFcf = fcfGeOcf(o.fcfTTM, o._ocf, isFin(o));
-  if ((!has(o.fcfTTM) || badProvFcf) && has(fcfOf(last)) && !fcfGeOcf(fcfOf(last), last.ocf, isFin(o)) && sameFy) { o.fcfTTM = fcfOf(last); o._ocf = last.ocf; if (has(last.dna)) o._dna = last.dna; if (badProvFcf) noteEst(o, 'fcfTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התזרים החופשי היה שווה או גדול מהתזרים מפעילות`); else if (o._cfOld) noteEst(o, 'fcfTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התזרים עוד של ${o._cfOld}`); }
+  if (typeof ed.sic === 'number') o._sic = ed.sic;
+  const badProvFcf = fcfGeOcf(o.fcfTTM, o._ocf, isFin(o, o._sic ?? null));
+  if ((!has(o.fcfTTM) || badProvFcf) && has(fcfOf(last)) && !fcfGeOcf(fcfOf(last), last.ocf, isFin(o, o._sic ?? null)) && sameFy) { o.fcfTTM = fcfOf(last); o._ocf = last.ocf; if (has(last.dna)) o._dna = last.dna; if (badProvFcf) noteEst(o, 'fcfTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התזרים החופשי היה שווה או גדול מהתזרים מפעילות`); else if (o._cfOld) noteEst(o, 'fcfTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התזרים עוד של ${o._cfOld}`); }
   if (!has(o.sbcTTM) && has(last.sbc) && sameFy) o.sbcTTM = last.sbc;
   if (o._cfOld && sameFy && !has(o._dna) && has(last.dna)) o._dna = last.dna;
   if (o._balOld && sameFy) {
@@ -1038,7 +1039,7 @@ function finishExtra(o, hist) {
   const mH = o._mH && o._mH.length >= 3 ? o._mH : (hist || []).filter(h => pos(h.rev) && has(h.ni)).map(h => [h.ni, h.rev]);
   if (mH.length >= 3) o.marginAvg = r1(mH.reduce((s, v) => s + v[0], 0) / mH.reduce((s, v) => s + v[1], 0) * 100);
   // בחברה לא פיננסית, שנה שבה התזרים החופשי שווה או גדול מהתזרים מפעילות (כנראה חסרות הוצאות השקעה): לא נספרת ביחס, ונכתבת בדיקת סבירות
-  const fin = isFin(o);
+  const fin = isFin(o, o._sic ?? null);
   const fbad = (o._fcfH || []).filter(r => fcfGeOcf(r.fcf, r.ocf, fin));
   for (const r of fbad) { const gt = r.fcf > r.ocf * 1.005; CFWARN.push(`התזרים החופשי (${mil(r.fcf)}) ${gt ? 'גדול מהתזרים מפעילות' : 'שווה לתזרים מפעילות'} (${mil(r.ocf)})${r.y ? ` בשנת ${r.y}` : ''}. ${gt ? 'זה לא אפשרי כשיש השקעות' : 'כנראה הוצאות ההשקעה לא נקלטו'}, ולכן השנה הזו לא נספרת ביחס התזרים לרווח.`); }
   // בחברה לא פיננסית: כשהספק החזיר תזרים חופשי ששווה לתזרים מפעילות (למשל CapEx=0) וגם ב־EDGAR אין הוצאות השקעה — התזרים החופשי לא נכנס לשדה או לשווי לפי תזרים
@@ -1509,7 +1510,10 @@ function baseRate(c5, rev, past) {
 const HEAVY_CAPEX = 1.5;
 const UTIL_IND = /^(חברות חשמל|חברות גז|חברות מים|תשתיות מגוונות)$/;
 // חברה פיננסית או קרן נדל״ן: בבנק, ביטוח, ריט ופיננסים הוצאות השקעה אינן מדד רגיל (לעיתים אפס או לא מדווחות)
-const isFin = d => !!(d && (d.method === 'bank' || d.method === 'reit' || FIN_IND.has(d.industry || '')));
+// קוד ענף בדוחות: בנקים, אשראי, ברוקרים, ביטוח (6000 עד 6499) וקרנות נדל״ן (6798). בלי חברות תמלוגים ושירותי נדל״ן
+const finSic = s => typeof s === 'number' && ((s >= 6000 && s <= 6499) || s === 6798);
+// חברה פיננסית לפי השיטה או הענף. כשהענף לא זוהה, גם לפי קוד הענף בדוחות (מהנתונים עצמם לפני הטעינה, או מהניתוח האוטומטי האחרון)
+const isFin = (d, sic) => !!(d && (d.method === 'bank' || d.method === 'reit' || FIN_IND.has(d.industry || '') || (!IND_HE.has(d.industry || '') && finSic(sic !== undefined ? sic : AUTO.on ? AUTO.sic : null))));
 const fcfGeOcf = (fcf, ocf, fin) => has(fcf) && pos(ocf) && (fin ? fcf > ocf * 1.005 : fcf >= ocf * 0.999);
 const badFcf = d => fcfGeOcf(d && d.fcfTTM, d && d.ocfTTM, isFin(d));
 function heavyOf(d) {
@@ -1598,6 +1602,8 @@ function implTxt(v, d) {
   } else {
     t = `המחיר מניח שהתזרים ${m.over ? 'יצמח ביותר מ־100%' : m.g < 0 ? `יתכווץ ב־${pct(-m.g, 0)}` : `יצמח ב־${pct(m.g, 0)}`} בשנה בהתחלה, ${!m.over && m.g < T.termG / 100 ? `ויעבור בהדרגה לצמיחה של ${T.termG}%` : `ויאט עד ${T.termG}%`} בשנה העשירית${m.over ? '' : `, כלומר ${m.c5 < 0 ? `ירידה של כ־${pct(-m.c5, 0)}` : `כ־${pct(m.c5, 0)}`} בשנה בממוצע ב־5 השנים הקרובות`}${m.under ? ' (או ירידה חדה יותר: זה הגבול של החישוב)' : ''}${pastS}.`;
   }
+  // התקרה הופעלה אבל שני הקצוות יוצאים אותו מספר: רק ההסבר על התקרה, בלי השורה שהמספר בצד הנמוך
+  if (!rng && m.heavy) t += ` בשנה האחרונה ההשקעות היו פי ${String(Math.round(m.heavy.k * 10) / 10)} מהפחת. בחישוב נספרות השקעות עד פי 1.5 מהפחת (${mil(m.heavy.cap)} ולא ${mil(m.heavy.capex)}). לפי התזרים החופשי המלא יוצא אותו מספר בעיגול.`;
   const brRef = rng ? (!m.hi.over && m.hi.br ? { c5: m.hi.c5, br: m.hi.br } : null) : (!m.over && m.br ? m : null);
   if (brRef) t += ` ${rng ? 'בקצה הגבוה, ' : ''}${brTxt(brRef)}`;
   else t += ` אצל חברה טיפוסית בשוק המחיר מניח כ־${pct(MKT_IMPL.g, 0)}, מול כ־${pct(MKT_IMPL.past, 0)} בעבר.`;
@@ -2788,6 +2794,7 @@ const IND_AVG = {};
 const ALL_AVG = INDUSTRIES.reduce((a, r) => a + r.n * r.pe, 0) / INDUSTRIES.reduce((a, r) => a + r.n, 0);
 const IND_BY = Object.fromEntries(INDUSTRIES.map(r => [r.k.toLowerCase(), r]));
 const FIN_IND = new Set(INDUSTRIES.filter(r => r.sec === 'financials').map(r => r.he));
+const IND_HE = new Set(INDUSTRIES.map(r => r.he));
 // שמות ענפים של Alpha Vantage ושל תקן SIC, מהספציפי לכללי
 const IND_RULES = [
   [/semiconductor equip|semiconductor machinery|special industry machinery/, 'Semiconductor Equipment & Materials'], [/semiconductor/, 'Semiconductors'],
@@ -2939,7 +2946,7 @@ function applyData(data, opts) {
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
   for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-  AUTO.on = true; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; QTR = opts.qtr || null; relabelFiscal();
+  AUTO.on = true; AUTO.sic = typeof opts.sic === 'number' ? opts.sic : null; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; QTR = opts.qtr || null; relabelFiscal();
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   return n;
 }
@@ -3267,7 +3274,7 @@ async function goClaude(q0) {
     const L = hist[hist.length - 1], fy1 = Object.keys(revF).map(Number).filter(y => y > L.y).sort((a, b) => a - b)[0];
     if (pos(L.rev) && fy1 != null && revF[fy1] < 0.8 * L.rev) { revF = null; revFNote = `תחזית ההכנסות לא מוצגת בגרף, כי היא נמוכה בהרבה מההכנסות שדווחו (${Math.round(L.rev).toLocaleString('en-US')} מיליון ב־${L.y}), וכנראה נמדדת אחרת`; }
   }
-  const n = applyData(data, { ticker, hist, analyst: an, revF, niF, fx: fxNote, rfSrc: rfR && rfR.src, sanity: sanity(data, { mcap, hist, an, fd }), secM: imC ? imC.secM : sc.m });
+  const n = applyData(data, { sic: data._sic, ticker, hist, analyst: an, revF, niF, fx: fxNote, rfSrc: rfR && rfR.src, sanity: sanity(data, { mcap, hist, an, fd }), secM: imC ? imC.secM : sc.m });
   for (const [k, b] of edEst) addSource({ label: FMAP[k].l, shown: b });
   if (revFNote) addSource({ label: 'תחזית הכנסות', shown: revFNote });
   if (an) addSource({ label: 'המלצות אנליסטים', shown: anSummary(an), period: an.date, source: an.src });
@@ -3665,7 +3672,7 @@ async function goProv(q) {
     const cfOld = data._cfOld && !has(data.fcfTTM) ? data._cfOld : null, dil1 = data._dil1;
     // רבעונים רק בדולר, כי התחזיות בדולר
     const qtr = isUS && Array.isArray(data._qtr) ? data._qtr : null; delete data._qtr;
-    const n = applyData(data, { ticker: m.s, hist, analyst, revF, niF, ttmY, pyAvail, fcfNi, fx: fxNote, rfSrc: rfR && rfR.src, secM: im ? im.secM : secM, basisK, cfOld, dil1, qtr });
+    const n = applyData(data, { sic: data._sic, ticker: m.s, hist, analyst, revF, niF, ttmY, pyAvail, fcfNi, fx: fxNote, rfSrc: rfR && rfR.src, secM: im ? im.secM : secM, basisK, cfOld, dil1, qtr });
     extraSources(xinfo, rfR, ir && im ? indTxt(ir, im) : null);
     if (fxNote) addSource({ label: 'המרת מטבע', shown: fxNote });
     if (analyst) addSource({ label: 'המלצות אנליסטים', shown: anSummary(analyst) });
