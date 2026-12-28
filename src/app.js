@@ -1885,8 +1885,8 @@ function analyze(d, q, S) {
   res.score = max ? Math.round(got / max * 100) : null;
   const why = [];
   const mustFail = all.filter(r => r.must && r.s === 'fail');
-  // כישלון בבדיקה חיונית: הציון לא עולה על 50, כדי שלא ייראה טוב לצד ״לא עומדת בכללים״ (מ־0.9.40)
-  if (mustFail.length && res.score > SCORE_CAP) { res.scoreFull = res.score; res.score = SCORE_CAP; }
+  // כישלון בבדיקה חיונית: חצי מהציון (מ־0.9.41). כך הציון תמיד 50 או פחות, והסדר בין החברות שנכשלו נשמר. ב־0.9.40 הייתה כאן תקרה של 50
+  if (mustFail.length && has(res.score)) { res.scoreFull = res.score; res.score = Math.round(res.score / 2); }
   const otherFail = all.filter(r => !r.must && !r.warn && !r.ctx && r.s === 'fail');
   const warnFail = all.filter(r => r.warn && r.s === 'fail');
   const open = all.filter(r => (r.must || r.red) && r.s === 'na' && !(S.ignoreUnk && res.qrows.includes(r)));
@@ -2064,7 +2064,6 @@ function hbars(items, fmt) {
   const mx = Math.max(...ok.map(i => Math.abs(i.v))) || 1;
   return items.map(i => `<div class="hb ${i.c || ''}"><span>${esc(i.l)}</span><span class="tr"><i style="width:${has(i.v) ? Math.max(2, Math.abs(i.v) / mx * 100).toFixed(1) : 0}%"></i></span><span class="v num">${esc(has(i.v) ? fmt(i.v) : '—')}</span></div>`).join('');
 }
-const SCORE_CAP = 50;
 function ringSVG(score) {
   const r = 26, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, score || 0));
   return `<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}" fill="none" stroke-width="7" style="stroke:color-mix(in srgb,var(--mute) 18%,transparent)"/><circle cx="32" cy="32" r="${r}" fill="none" stroke-width="7" stroke-linecap="round" transform="rotate(-90 32 32)" stroke-dasharray="${(c * p / 100).toFixed(1)} ${c.toFixed(1)}" style="stroke:var(--blue)"/></svg>`;
@@ -2378,7 +2377,7 @@ function render(res) {
     <div class="kpis">
       ${im && !im.over ? `<div class="kpi"><span>צמיחה שהמחיר מניח</span><b class="${implCls(im)}${hasRange(im) ? ' rng' : ''}">${N(implDisp(im))}</b><span>בשנה, ב־5 השנים הבאות</span>${imBr ? `<span class="kpi-br">${imBr}</span>` : ''}</div>`
         : `<div class="kpi"><span>המחיר מול טווח השווי</span><b class="${lossNow(d) ? '' : posCls(d.price, fr)}">${N(posTxt(d.price, fr))}</b>${im && im.over ? '<span>המחיר מניח צמיחה של יותר מ־100% בשנה</span>' : ''}${lossNow(d) && fr && pos(d.price) ? '<span>השווי נשען על תחזיות, והחברה הפסידה בשנה האחרונה</span>' : ''}</div>`}
-      <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div>${res.scoreFull ? `<span class="cap">${B(`לכל היותר ${SCORE_CAP}, כי נכשלה בבדיקה חיונית`)}</span>` : ''}</div>
+      <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div>${has(res.scoreFull) ? `<span class="cap">${B(`חצי מ־${res.scoreFull}, כי נכשלה בבדיקה חיונית`)}</span>` : ''}</div>
     </div>
     ${REP && repTxt(REP) ? `<p class="small rep">${B(repTxt(REP))}</p>` : ''}
     ${AUTO.on && AUTO.fx ? `<details class="more fx-note"><summary>הסכומים הומרו לדולר${fxCur ? ` מ־<bdi class="num">${fxCur}</bdi>` : ''}</summary><div class="in"><p class="small">${B(AUTO.fx)}</p></div></details>` : ''}
@@ -2443,7 +2442,7 @@ function reportText(res) {
   if (v.scen) L.push(`תרחישים: רע ${money(v.scen.bear)}, רגיל ${money(v.scen.base)}, טוב ${money(v.scen.bull)}`);
   if (v.dcf && !v.dcf.neg) L.push(`שווי לפי תזרים מזומנים: ${money(v.dcf.v)}`);
   if (v.impl && !String(res.lead).includes('המחיר מניח')) L.push(implTxt(v, res.d));
-  L.push(`ציון: ${res.score ?? '—'} מתוך 100${res.scoreFull ? ` (לכל היותר ${SCORE_CAP}, כי נכשלה בבדיקה חיונית)` : ''}`);
+  L.push(`ציון: ${res.score ?? '—'} מתוך 100${has(res.scoreFull) ? ` (חצי מ־${res.scoreFull}, כי נכשלה בבדיקה חיונית)` : ''}`);
   { const t = repTxt(REP); if (t) L.push(t); }
   if (ANALYST) L.push(`אנליסטים: ${anSummary(ANALYST)}. זו דעתם, לא חלק מהמסקנה.`);
   L.push('', 'חישוב:', ...v.steps.map(s => `- ${s}`), `- מכפיל סופי: ${v.mult ?? '—'}`);
@@ -3832,6 +3831,8 @@ const topDay = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')
 // שם קצר: בלי סיומת משפטית, ובלי אותיות גדולות בלבד
 const topName = s => { let n = String(s || '').replace(/\s*\/[a-z ]{2,8}\/?\s*$/i, '').replace(/[\s,]+(inc|corp|corporation|co|company|companies|ltd|limited|plc|n\.?v|holdings?|group)\.?$/i, '').replace(/[\s,]+(inc|holdings?|group)\.?$/i, '').replace(/[,.\s&]+$/, '').trim() || String(s || ''); if (n.length > 4 && n === n.toUpperCase()) n = n.toLowerCase().replace(/(^|[\s\-&])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/(^|\s)([B-DF-HJ-NP-TV-Z][b-df-hj-np-tv-z]{1,2})(?=\s|$)/g, m => m.toUpperCase()); return n; };
 // שורה אחת: איפה החברה עומדת מול הענף שלה בכל אחד משלושת החלקים
+// נתון חסר שאינו קריטי: מה כתוב ליד החברה (המפתחות מ־scripts/top-lib.mjs ומ־top-daily.mjs)
+const TOP_GAP = { fcf: 'התזרים החופשי לא ידוע, ולא נתן לה יתרון', px: 'העלייה נמדדה מהמחיר הקרוב ביותר שנמצא', y3: 'נבדקה לפי 3 שנות דוחות בלבד', eq: 'ההון העצמי שלילי, ולכן היא אחרונה ברווחיות' };
 function topWhyLine(x, inSec) {
   const p = v => Math.min(99, Math.round(v * 100)), one = (v, best, txt) => v >= 0.995 ? best : `${txt} מ־${p(v)}%`;
   return `${inSec ? '' : `${TOP_SEC[x.sec] || TOP_SEC.Other}: `}${one(x.V, 'הזולה ביותר', 'זולה')}, ${one(x.Q, 'הרווחית ביותר', 'רווחית')}, ${one(x.M, 'עלתה הכי הרבה', 'עלתה יותר')}`;
@@ -3861,7 +3862,7 @@ function topSaved(t) {
   const r = window.SAP && SAP.last(t);
   if (!r || !r.verdict) return '';
   const d = new Date(r.at), day = isNaN(d) ? '' : ` מ־${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(2)}`;
-  return `<span class="sv"><i class="${/^v-[a-z]+$/.test(r.vc || '') ? r.vc : ''}"></i><span>${B(`הניתוח המלא${day}: ${r.verdict}${has(r.score) && !SAP.preCap(r) ? `, ${r.score}` : ''}`)}</span></span>`;
+  return `<span class="sv"><i class="${/^v-[a-z]+$/.test(r.vc || '') ? r.vc : ''}"></i><span>${B(`הניתוח המלא${day}: ${r.verdict}${has(r.score) && !SAP.oldRule(r) ? `, ${r.score}` : ''}`)}</span></span>`;
 }
 function drawTop() {
   const el = $('topSec'), fresh = !!TOP.fresh, X = TOP.fresh || TOP.pub, j = X && X.list, h = X && X.history;
@@ -3871,10 +3872,11 @@ function drawTop() {
   <p class="small">החברות עברו רק את הכללים שנבדקים מהדוחות. לא הוכח שהרשימה מנבאת עלייה, וזו לא המלצה.</p>
   ${secs.length ? `<label class="sf"><span>ענף</span><select id="topSel"><option value="">כל הענפים</option>${secs.map(([k, n]) => `<option value="${k}"${cur && cur[0] === k ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
   ${cur && rows.length < 10 ? `<p class="small few">${B(!rows.length ? 'אף חברה בענף הזה לא עברה את הכללים.' : rows.length === 1 ? 'רק חברה אחת בענף הזה עברה את הכללים.' : `רק ${rows.length} חברות בענף הזה עברו את הכללים.`)}</p>` : ''}
-  <ol>${rows.slice(0, 10).map((x, i) => `<li><button type="button" data-t="${esc(x.t)}"><span class="rk">${i + 1}</span><span class="nm"><bdi>${esc(topName(x.name))}</bdi></span><span class="tk">${B(x.t)}</span><span class="wy">${B(topWhyLine(x, !!cur))}</span>${x.nq ? `<span class="wy">בלי נתונים רבעוניים, נבדקה רק לפי הדוח השנתי</span>` : ''}${topSaved(x.t)}</button></li>`).join('')}</ol>
+  <ol>${rows.slice(0, 10).map((x, i) => `<li><button type="button" data-t="${esc(x.t)}"><span class="rk">${i + 1}</span><span class="nm"><bdi>${esc(topName(x.name))}</bdi></span><span class="tk">${B(x.t)}</span><span class="wy">${B(topWhyLine(x, !!cur))}</span>${x.nq ? `<span class="wy">בלי נתונים רבעוניים, נבדקה רק לפי הדוח השנתי</span>` : ''}${(Array.isArray(x.g) ? x.g : []).filter(k => Object.hasOwn(TOP_GAP, k)).map(k => `<span class="wy">${B(TOP_GAP[k])}</span>`).join('')}${topSaved(x.t)}</button></li>`).join('')}</ol>
   <details${open ? ' open' : ''}><summary>איך הרשימה נקבעת</summary>
   <p>${B(`נכנסות רק חברות שלא נכשלו באף כלל מספרי, גם לפי הדוח השנתי וגם לפי ארבעת הרבעונים האחרונים. חברה שאין לה נתונים רבעוניים נבדקת רק לפי הדוח השנתי, וכתוב לידה. תחזיות, אירועים חד־פעמיים ושאלות על העסק נבדקים רק בניתוח המלא, ולכן התוצאה שם יכולה להיות שונה.`)}</p>
   <p>${B(`הדירוג עצמו הוא לפי הדוח השנתי, ממוצע של שלושה חלקים, כל אחד מול חברות באותו ענף: מחיר ביחס לרווח ולתזרים, רווחיות העסק, והעלייה ב־12 החודשים בלי האחרון. האחוזים ליד כל חברה: מכמה מחברות הענף היא זולה יותר, רווחית יותר ועלתה יותר.`)}</p>
+  <p>${B('חברה שחסר לה נתון לא קריטי מדורגת, אבל החוסר אף פעם לא נותן לה יתרון, וכתוב לידה מה חסר. בלי שווי שוק, רווח, חוב או מחיר קודם היא לא נכנסת.')}</p>
   <p>${B(`דורגו ${Number(j.scored) || '—'} חברות, ו־${Number(j.pass) || '—'} עברו את הכללים. ${fresh ? `הזול והיקר לפי מחירי הסגירה של ${topDay(j.prices) || '—'}.` : `המחירים בדירוג הם מחירים רשמיים עד ${topDay(j.prices) || '—'}, שמתפרסמים באיחור.`} ${cur ? `בענף הזה עברו ${cur[2]}. ` : ''}בלחיצה על חברה נפתח הניתוח האחרון ששמור שלה. אם אין כזה, נעשה ניתוח חדש במחיר עדכני.`)}</p>
   <p>${B('בבדיקה על השנים 2015 עד 2026, לפני שנוספה הבדיקה של הרבעונים, עשר המובילות הניבו 11.7% בשנה והמדד 13.5%.')} ${B(topTrack(h))}</p></details>
   <div class="lk">${fresh ? '<button type="button" class="link" data-lk="off">חזרה למחירים הרשמיים</button>' : '<button type="button" class="link" data-lk="ask" aria-expanded="false" aria-controls="topKeyBox">לפי מחירי הסגירה האחרונים</button>'}

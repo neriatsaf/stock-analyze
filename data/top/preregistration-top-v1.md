@@ -115,3 +115,9 @@ A company with one of these gaps says so next to its name.
 
 Sources: MSCI Quality Indexes Methodology (May 2025, Appendix II), S&P DJI Factor Scores Methodology, Freyberger, Hoppner, Neuhierl and Weber, Missing Data in Asset Pricing Panels (2022), Chen and McCoy, Missing Values Handling for Machine Learning Portfolios (2022).
 The historical test above did not cover these rules and was not run again.
+
+What came out (added after the computation, no rule was changed because of it)
+- 732 of 738 companies are ranked (671 before). 22 got capital spending from their own statement, 6 were found under an old ticker, 9 use the nearest price, 15 have three annual reports, 5 have no free cash flow figure, 4 have negative equity.
+- Still out: Ferguson (changed its fiscal year, no full-year report since July 2025), Formula One Group (its annual figures include a company that was split off), Liberty Live and Skydance (no three full years), FedEx Freight and Sunbelt Rentals (trading for less than 10 months).
+- Synchrony Financial and Stifel left the list of companies that pass, because their debt is not clear from the reports.
+- The entry conditions changed, so both lists start a new forward record. The earlier ones are kept apart.

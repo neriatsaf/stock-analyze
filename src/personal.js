@@ -65,8 +65,9 @@
   /* ---------- מצב ---------- */
   const S = { items: {}, store: null, ready: false, ctx: null, last: null, clearArm: 0, open: null, opts: {}, panel: false, live: null, q: Promise.resolve() };
 
-  // ניתוח מלפני 0.9.40, שבו חברה שנכשלה בבדיקה חיונית יכלה לקבל יותר מ־50. המספר השמור לא משתנה, ורק נכתב לידו למה
-  const preCap = r => !!r && r.verdict === 'לא עומדת בכללים' && r.score > 50, CAPN = 'הציון הזה הוא מלפני הכלל שמגביל ל־50 חברה שנכשלה בבדיקה חיונית.';
+  // ניתוח מלפני 0.9.41, שבו חברה שנכשלה בבדיקה חיונית קיבלה את כל הציון (ועד 50 ב־0.9.40) ולא חצי ממנו. המספר השמור לא משתנה, ורק נכתב לידו למה
+  const verN = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (parseInt(x, 10) || 0), 0), oldRule = r => !!r && r.verdict === 'לא עומדת בכללים' && verN(r.ver) < verN('0.9.41');
+  const OLDN = 'הציון הזה לפי כלל קודם. היום חברה שנכשלה בבדיקה חיונית מקבלת חצי מהציון.';
   function recordOf(res, ctx) {
     const d = res.d || {}, v = res.val || {};
     return {
@@ -344,7 +345,7 @@
     const sl = $('srcList'), sd = $('srcDet'), sc = $('srcCount');
     if (!document.body.classList.contains('sap-viewing')) S.before = { html: rep.innerHTML, src: sl ? sl.innerHTML : '', srcHidden: sd ? sd.hidden : true, srcN: sc ? sc.textContent : '' };
     document.body.classList.add('sap-viewing');
-    const head = `<div class="sap-saved" role="note"><p><b>ניתוח שמור</b> מ־${dateS(r.at)} ${timeS(r.at)}${r.ver ? `, גרסה ${ltr(r.ver)}` : ''}. המסקנה והמספרים הם כפי שהיו אז.${preCap(r) ? ` ${CAPN.replace('50', ltr('50'))}` : ''}</p><div class="actions"><button type="button" class="sm" data-sap="again" data-t="${esc(t)}">ניתוח מחדש</button><button type="button" class="sm" data-sap="closeSaved">חזרה</button></div></div>`;
+    const head = `<div class="sap-saved" role="note"><p><b>ניתוח שמור</b> מ־${dateS(r.at)} ${timeS(r.at)}${r.ver ? `, גרסה ${ltr(r.ver)}` : ''}. המסקנה והמספרים הם כפי שהיו אז.${oldRule(r) ? ` ${OLDN}` : ''}</p><div class="actions"><button type="button" class="sm" data-sap="again" data-t="${esc(t)}">ניתוח מחדש</button><button type="button" class="sm" data-sap="closeSaved">חזרה</button></div></div>`;
     rep.innerHTML = head;
     if (snap && snap.html) {
       rep.appendChild(clean(snap.html));
@@ -371,7 +372,7 @@
   }
   function histHTML(e) {
     const rows = (e.hist || []).slice().reverse();
-    return `<ul class="sap-rec">${rows.map((r, i) => { const prev = rows[i + 1]; const mark = prev && prev.verdict && r.verdict !== prev.verdict ? ' <b>(השתנה)</b>' : ''; return `<li>${dateS(r.at)}: ${esc(r.verdict || '—')}${mark}, מחיר ${money(r.price)}, שווי הוגן ${money(r.fair)}, תשואה צפויה ${pctS(r.annual, 1)} לשנה, ציון ${fin(r.score) ? ltr(String(r.score)) + (preCap(r) ? ' (לפני ההגבלה ל־50)' : '') : '—'}${r.src === 'claude' ? ', נתונים מ־Claude' : ''}</li>`; }).join('')}</ul>`;
+    return `<ul class="sap-rec">${rows.map((r, i) => { const prev = rows[i + 1]; const mark = prev && prev.verdict && r.verdict !== prev.verdict ? ' <b>(השתנה)</b>' : ''; return `<li>${dateS(r.at)}: ${esc(r.verdict || '—')}${mark}, מחיר ${money(r.price)}, שווי הוגן ${money(r.fair)}, תשואה צפויה ${pctS(r.annual, 1)} לשנה, ציון ${fin(r.score) ? ltr(String(r.score)) + (oldRule(r) ? ' (לפי כלל קודם)' : '') : '—'}${r.src === 'claude' ? ', נתונים מ־Claude' : ''}</li>`; }).join('')}</ul>`;
   }
 
   /* ---------- פעולות ---------- */
@@ -498,7 +499,7 @@
     await showSaved(e.t, latest(e).at); S.back = back || null;
     return true;
   }
-  window.SAP = Object.freeze({ version: VERSION, init, saved, refresh, decorate, openLast, preCap, last: t => S.ready ? latest(find(normT(t))) : null, _state: S });
+  window.SAP = Object.freeze({ version: VERSION, init, saved, refresh, decorate, openLast, oldRule, last: t => S.ready ? latest(find(normT(t))) : null, _state: S });
   // מציגים את רשימת המעקב והחיפושים האחרונים כבר בפתיחת הדף, לא רק אחרי הניתוח הראשון
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => whenReady()); else setTimeout(() => whenReady(), 0);
 })();
