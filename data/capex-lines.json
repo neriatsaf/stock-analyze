@@ -1,5 +1,5 @@
 {
- "note": "Lines of the cash flow statement that are capital spending, for companies that report it under a tag of their own. Read by scripts/cashflow.mjs. Each line was chosen after reading the statement in the company's annual report. all: every line with this name in the investing section is added (several parts of the same company). Without all, only the first one, because the same statement repeats the line for a subsidiary. none: the statement has no such line.",
+ "note": "Lines of the cash flow statement that are capital spending, for companies that report it under a tag of their own. Read by scripts/cashflow.mjs. Each line was chosen after reading the statement in the company's annual report. all: every line with this name in the investing section is added (several parts of the same company). Without all, only the first one, because the same statement repeats the line for a subsidiary. A star at the end: the name starts like this. none: the statement has no such line.",
  "AM": {"all": ["Additions"]},
  "AR": {"first": ["Additions to unproved properties", "Drilling and completion costs", "Additions to other property and equipment"]},
  "CMS": {"all": ["Capital expenditures (excludes assets placed under finance lease)"]},
@@ -21,6 +21,6 @@
  "URI": {"first": ["Payments for purchases of rental equipment", "Payments for purchases of non-rental equipment and intangible assets"]},
  "VEEV": {"first": ["Long-term assets"]},
  "VLO": {"all": ["Capital expenditures", "Deferred turnaround and catalyst cost expenditures"]},
- "WTRG": {"first": ["Property, plant and equipment additions, including the debt component of allowance for funds used during construction"]},
+ "WTRG": {"first": ["Property, plant and equipment additions, including the debt component of*"]},
  "ABNB": {"none": 1}, "APP": {"none": 1}, "RPRX": {"none": 1}, "SYRE": {"none": 1}, "VNOM": {"none": 1}
 }

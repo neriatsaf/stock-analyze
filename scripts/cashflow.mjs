@@ -8,7 +8,7 @@ const norm = s => s.toLowerCase().replace(/[—–]/g, '-').replace(/[’']/g, "
 const day = s => { const t = Date.parse(String(s).replace(/\./g, '') + ' UTC'); return isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
 // סכום השורות הרשומות, לכל עמודה. שורה ראשונה שחסרה, או ערך חיובי (כניסה): אין נתון. תא ריק הוא אפס
 export function capexLines(rule, p) {
-  const names = (rule.first || rule.all || []).map(norm), rows = names.map(n => { const r = p.rows.filter(x => norm(x.label) === n && !/non-?cash|supplement/i.test(x.sec)); return rule.all ? r : r.slice(0, 1); });
+  const names = (rule.first || rule.all || []).map(norm), rows = names.map(n => { const r = p.rows.filter(x => (n.endsWith('*') ? norm(x.label).startsWith(n.slice(0, -1)) : norm(x.label) === n) && !/non-?cash|supplement/i.test(x.sec)); return rule.all ? r : r.slice(0, 1); });
   if (!names.length || rows.some(r => !r.length)) return null; const out = {};
   p.dates.forEach((d, i) => { const e = day(d), v = rows.flat().map(r => r.vals[i]); if (!e || v.some(x => x > 0) || v.every(x => x == null)) return; out[e] = Math.round(-v.reduce((a, x) => a + (x || 0), 0) * 10) / 10; });
   return Object.keys(out).length ? out : null;

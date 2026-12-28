@@ -11,12 +11,12 @@ const UA = process.env.SEC_UA, F = process.env.TOP_PX || 'data/top/px.json', KEE
 const now = process.env.TOP_NOW ? new Date(process.env.TOP_NOW) : new Date();
 export const symKey = t => t.replace(/[^A-Z0-9]/g, '');
 // הקובץ כתוב כשורות מופרדות ב־|. המחיר הוא הסגירה של היום שלפני תאריך הסליקה
-// byC: מזהה נייר הערך של היום לכל חברה. חברה שהחליפה סימול נמצאת לפיו גם תחת הסימול הישן, והשורות שלו קודמות לחברה אחרת שהשתמשה בסימול
+// byC: מזהה נייר הערך של היום לכל חברה. בקובץ שאין בו שורות של החברה תחת הסימול שלה (אותו מנפיק, שש הספרות הראשונות של המזהה),
+// היא נמצאת לפי המזהה תחת הסימול הישן, וחברה אחרת שהשתמשה בסימול נמחקת. סימול זמני ליד הסימול הרגיל (האניוול, יוני 2026) לא נקרא
 export function parse(txt, want, byC = {}) {
-  const out = {}, own = {};
-  for (const l of txt.split('\n')) { const x = l.split('|'); if (x.length < 6) continue; const c = byC[x[1]], t = c || want[symKey(x[2])], p = Number(x[5]); if (!t || !(p > 0.01) || !/^\d{8}$/.test(x[0])) continue; if (c) own[t] = 1; (out[t] = out[t] || []).push([x[0], p, x[1], !!c]); }
-  for (const t in own) out[t] = out[t].filter(x => x[3]);
-  for (const t in out) out[t] = out[t].map(x => x.slice(0, 3));
+  const out = {}, alt = {}, cur = {}; for (const c in byC) cur[byC[c]] = c;
+  for (const l of txt.split('\n')) { const x = l.split('|'), p = Number(x[5]); if (x.length < 6 || !(p > 0.01) || !/^\d{8}$/.test(x[0])) continue; const t = want[symKey(x[2])], u = byC[x[1]]; if (t) (out[t] = out[t] || []).push([x[0], p, x[1]]); else if (u) (alt[u] = alt[u] || []).push([x[0], p, x[1]]); }
+  for (const t in alt) if (!(out[t] || []).some(r => r[2].slice(0, 6) === cur[t].slice(0, 6))) out[t] = alt[t];
   for (const t in out) out[t].sort((a, b) => a[0] < b[0] ? -1 : 1);
   return out;
 }
