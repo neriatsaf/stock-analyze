@@ -16,7 +16,7 @@ jobs:
       - env:
           SEC_UA: ${{ secrets.SEC_UA }}
         run: |
-          node scripts/cashflow.mjs
-          TOP_SHARES= node scripts/top-prices.mjs 2>&1 | tail -30
+          node scripts/cashflow.mjs WTRG
+          TOP_REBUILD=1 node scripts/top-prices.mjs 2>&1 | tail -30
           git config user.name "top-data-bot"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data; git commit -qm "data: capital spending and old tickers" ; git push -q origin HEAD:${{ github.ref_name }}; echo status pushed
