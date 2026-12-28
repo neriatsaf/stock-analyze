@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-const UA = process.env.SEC_UA, F = process.env.TOP_PX || 'data/top/px.json', KEEP = 28; // 14 חודשים
+const UA = process.env.SEC_UA, F = process.env.TOP_PX || 'data/top/px.json', KEEP = 44; // 22 חודשים, כדי שיהיה מחיר גם לתאריך השווי הציבורי שבדוח השנתי
 const now = process.env.TOP_NOW ? new Date(process.env.TOP_NOW) : new Date();
 export const symKey = t => t.replace(/[^A-Z0-9]/g, '');
 // הקובץ כתוב כשורות מופרדות ב־|. המחיר הוא הסגירה של היום שלפני תאריך הסליקה
@@ -31,8 +31,10 @@ async function main() {
   const S = fs.existsSync(F) ? JSON.parse(fs.readFileSync(F, 'utf8')) : { src: 'SEC fails-to-deliver files, closing prices', files: {}, px: {}, jumps: {}, cus: {} };
   const want = { SPY: 'SPY' }; for (const f of fs.readdirSync('data/edgar')) if (/^[A-Z.]+\.json$/.test(f)) want[symKey(f.slice(0, -5))] = f.slice(0, -5);
   const list = halves(now, KEEP).reverse(); let add = 0;
+  // קובץ ישן שחסר (למשל כי הרשות פרסמה אותו באיחור) נקרא רק אם אין אחריו קבצים, אחרת בונים הכל מחדש פעם אחת
+  const known = Object.keys(S.files).sort(); if (process.env.TOP_REBUILD || (known.length && known[0] > list[4])) { S.files = {}; S.px = {}; S.jumps = {}; S.cus = {}; }
   for (const k of list) {
-    if (S.files[k]) continue;
+    if (S.files[k] || Object.keys(S.files).some(x => x > k)) continue;
     const r = await fetch(`https://www.sec.gov/files/data/fails-deliver-data/cnsfails${k}.zip`, { headers: { 'User-Agent': UA } });
     await new Promise(z => setTimeout(z, 300));
     if (!r.ok) { console.log(k, r.status); continue; }
