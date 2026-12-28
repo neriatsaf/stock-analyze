@@ -3831,7 +3831,7 @@ async function topOpen(b, key) {
 }
 // חברה שכבר נותחה כאן: גם תוצאת הניתוח המלא שלה, כדי שהמקום ברשימה לא ייקרא כהמלצה
 function topSaved(t) {
-  const st = window.SAP && SAP._state, I = st && st.ready && st.items, e = I && (I[t] || I[t.replace(/\./g, '-')] || I[t.replace(/-/g, '.')]), r = e && Array.isArray(e.hist) && e.hist[e.hist.length - 1];
+  const r = window.SAP && SAP.last(t);
   if (!r || !r.verdict) return '';
   const d = new Date(r.at), day = isNaN(d) ? '' : ` מ־${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(2)}`;
   return `<span class="sv"><i class="${/^v-[a-z]+$/.test(r.vc || '') ? r.vc : ''}"></i><span>${B(`הניתוח המלא${day}: ${r.verdict}${has(r.score) ? `, ${r.score}` : ''}`)}</span></span>`;
@@ -3846,19 +3846,23 @@ function drawTop() {
   <details${open ? ' open' : ''}><summary>איך הרשימה נקבעת</summary>
   <p>${B(`נכנסות רק חברות שלא נכשלו באף כלל מספרי, גם לפי הדוח השנתי וגם לפי ארבעת הרבעונים האחרונים. חברה שאין לה נתונים רבעוניים נבדקת רק לפי הדוח השנתי, וכתוב לידה. תחזיות, אירועים חד־פעמיים ושאלות על העסק נבדקים רק בניתוח המלא, ולכן התוצאה שם יכולה להיות שונה.`)}</p>
   <p>${B(`הדירוג עצמו הוא לפי הדוח השנתי, ממוצע של שלושה חלקים, כל אחד מול חברות באותו ענף: מחיר ביחס לרווח ולתזרים, רווחיות העסק, והעלייה ב־12 החודשים בלי האחרון. האחוזים ליד כל חברה: מכמה מחברות הענף היא זולה יותר, רווחית יותר ועלתה יותר.`)}</p>
-  <p>${B(`דורגו ${Number(j.scored) || '—'} חברות, ו־${Number(j.pass) || '—'} עברו את הכללים. ${fresh ? `הזול והיקר לפי מחירי הסגירה של ${topDay(j.prices) || '—'}.` : `המחירים בדירוג הם מחירים רשמיים עד ${topDay(j.prices) || '—'}, שמתפרסמים באיחור.`} בלחיצה על חברה נפתח ניתוח במחיר עדכני.`)}</p>
+  <p>${B(`דורגו ${Number(j.scored) || '—'} חברות, ו־${Number(j.pass) || '—'} עברו את הכללים. ${fresh ? `הזול והיקר לפי מחירי הסגירה של ${topDay(j.prices) || '—'}.` : `המחירים בדירוג הם מחירים רשמיים עד ${topDay(j.prices) || '—'}, שמתפרסמים באיחור.`} בלחיצה על חברה נפתח הניתוח האחרון ששמור שלה. אם אין כזה, נעשה ניתוח חדש במחיר עדכני.`)}</p>
   <p>${B('בבדיקה על השנים 2015 עד 2026, לפני שנוספה הבדיקה של הרבעונים, עשר המובילות הניבו 11.7% בשנה והמדד 13.5%.')} ${B(topTrack(h))}</p></details>
   <div class="lk">${fresh ? '<button type="button" class="link" data-lk="off">חזרה למחירים הרשמיים</button>' : '<button type="button" class="link" data-lk="ask" aria-expanded="false" aria-controls="topKeyBox">לפי מחירי הסגירה האחרונים</button>'}
   <form id="topKeyBox" hidden autocomplete="off"><label for="topKey">מפתח טיינגו שלך. הוא נשמר רק בדפדפן הזה.</label><div class="kr"><input id="topKey" class="n" type="password" autocomplete="off" spellcheck="false"><button type="submit" class="main">פתיחה</button></div></form>
   <div class="msg" id="topMsg" role="status"></div></div>`;
   el.hidden = false;
 }
-$('topSec').addEventListener('click', e => {
+// לחיצה על חברה: הניתוח השמור האחרון שלה נפתח מיד, עם התאריך וכפתור לניתוח מחדש. אם אין כזה, נעשה ניתוח חדש
+$('topSec').addEventListener('click', async e => {
   const b = e.target.closest && e.target.closest('button'); if (!b) return;
   if (b.dataset.lk === 'ask') { const f = $('topKeyBox'); f.hidden = !f.hidden; b.setAttribute('aria-expanded', String(!f.hidden)); if (!f.hidden) $('topKey').focus(); return; }
   if (b.dataset.lk === 'off') { store.set(TOP_KEY, null); TOP.fresh = null; drawTop(); say($('topMsg'), 'המפתח נמחק מהדפדפן הזה.', true); return; }
-  if (!b.dataset.t || busy) return;
-  $('q').value = b.dataset.t; $('goForm').requestSubmit(); window.scrollTo({ top: 0 });
+  const t = b.dataset.t; if (!t || busy) return;
+  const back = () => { const r = [...$('topSec').querySelectorAll('button[data-t]')].find(x => x.dataset.t === t); if (r) { r.focus({ preventScroll: true }); if (r.scrollIntoView) r.scrollIntoView({ block: 'center' }); } };
+  if (window.SAP && await SAP.openLast(t, back).catch(() => false)) { say($('goMsg'), '', true); return; }
+  if (busy) return;
+  $('q').value = t; $('goForm').requestSubmit(); window.scrollTo({ top: 0 });
 });
 $('topSec').addEventListener('submit', async e => {
   e.preventDefault(); const k = cleanKey($('topKey').value); if (!k) return;

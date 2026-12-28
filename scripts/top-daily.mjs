@@ -51,10 +51,10 @@ export function mcapOf(c, a, s, sh, price) {
   const g = c0.find((n, i) => c0.some((m, j) => j > i && near(n, m, 0.15))); return g ? g * price : null;
 }
 // כשהנתונים המרוכזים לא מספיקים: מספר המניות מתוך הדוח האחרון עצמו (top-classes.mjs). המניות שבידי הציבור לא יכולות להיות יותר מכל המניות,
-// ולכן זה נבדק מול השווי הציבורי שהחברה דיווחה (עד 20% סטייה)
+// ולכן זה נבדק מול השווי הציבורי שהחברה דיווחה (עד 20% סטייה, ו־25% כששתי הראיות כמעט זהות: רכישה עצמית מקטינה את מספר המניות מאז)
 export function mcapCl(x, s, price) {
   if (!x || !(x.n > 0) || x.why) return null; const n = x.n / s.f(x.d.replace(/-/g, ''));
-  if (x.f) { const t0 = Date.parse(x.f[0]), k = Object.keys(s.p).map(k => [Math.abs(Date.parse(iso(s.p[k][1])) - t0), k]).sort((a, b) => a[0] - b[0])[0]; if (k && k[0] < 25 * 864e5 && n < 0.8 * x.f[1] / s.p[k[1]][0]) return null; }
+  if (x.f) { const t0 = Date.parse(x.f[0]), k = Object.keys(s.p).map(k => [Math.abs(Date.parse(iso(s.p[k][1])) - t0), k]).sort((a, b) => a[0] - b[0])[0]; if (k && k[0] < 25 * 864e5 && n < (near(x.n, x.n2, 0.05) ? 0.75 : 0.8) * x.f[1] / s.p[k[1]][0]) return null; }
   return n * price;
 }
 // חצי החודש של תאריך

@@ -336,7 +336,7 @@
   // פותח ניתוח שמור במקום התוצאה, מהנתונים שנשמרו, בלי חיפוש ובלי מפתחות גישה
   async function showSaved(t, at) {
     const e = S.items[t], r = e && (e.hist || []).find(x => x.at === at); if (!r) return;
-    closeDlg($('sapHist')); closeDlg($('infoDlg'));
+    closeDlg($('sapHist')); closeDlg($('infoDlg')); S.back = null;
     const rep = $('report'); if (!rep) return;
     const snap = r.full ? await S.store.getFull(r.full).catch(() => null) : null;
     const sl = $('srcList'), sd = $('srcDet'), sc = $('srcCount');
@@ -365,6 +365,7 @@
     const sl = $('srcList'), sd = $('srcDet'), sc = $('srcCount');
     if (b && sl) sl.innerHTML = b.src; if (b && sd) sd.hidden = b.srcHidden; if (b && sc) sc.textContent = b.srcN;
     if (!b && sd) sd.hidden = true;
+    const f = S.back; S.back = null; if (f) f();
   }
   function histHTML(e) {
     const rows = (e.hist || []).slice().reverse();
@@ -486,7 +487,16 @@
     return readyP;
   }
 
-  window.SAP = Object.freeze({ version: VERSION, init, saved, refresh, decorate, _state: S });
+  // הניתוח האחרון ששמור למניה, אם יש: מוצג מיד, בלי חיפוש. מחזיר false כשאין, ואז מי שקרא מריץ ניתוח חדש
+  // קריאת הניתוחים השמורים יכולה עוד לא להסתיים כשלוחצים מיד אחרי פתיחת הדף, ולכן מחכים לה עד ארבע שניות. back: לאן חוזרים בלחיצה על ״חזרה״
+  const find = t => [t, t.replace(/\./g, '-'), t.replace(/-/g, '.')].map(k => S.items[k]).find(e => latest(e)) || null;
+  async function openLast(t, back) {
+    if (!S.ready) await Promise.race([whenReady(), new Promise(r => setTimeout(r, 4000))]);
+    const e = S.ready && find(normT(t)); if (!e) return false;
+    await showSaved(e.t, latest(e).at); S.back = back || null;
+    return true;
+  }
+  window.SAP = Object.freeze({ version: VERSION, init, saved, refresh, decorate, openLast, last: t => S.ready ? latest(find(normT(t))) : null, _state: S });
   // מציגים את רשימת המעקב והחיפושים האחרונים כבר בפתיחת הדף, לא רק אחרי הניתוח הראשון
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => whenReady()); else setTimeout(() => whenReady(), 0);
 })();
