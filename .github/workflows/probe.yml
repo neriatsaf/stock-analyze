@@ -7,12 +7,12 @@ on:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ github.ref_name }}' }
       - env:
           SEC_UA: ${{ secrets.SEC_UA }}
           URL: ${{ github.event.inputs.url }}
         run: |
-          case "$URL" in https://www.sec.gov/*|https://data.sec.gov/*) ;; *) echo "only sec.gov"; exit 1;; esac
-          curl -s -o /tmp/f -w "status %{http_code} size %{size_download}\n" -H "User-Agent: $SEC_UA" "$URL"
-          (unzip -l /tmp/f 2>/dev/null || head -c 300 /tmp/f) | head -20
+          node scripts/cf-probe.mjs $(echo "$URL" | tr ',' ' ')

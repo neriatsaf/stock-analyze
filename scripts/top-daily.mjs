@@ -70,8 +70,9 @@ export function withFresh(S, fresh, D) {
 }
 // בלי מחירים טריים הכול לפי המחיר הרשמי האחרון. עם מחירים טריים: שווי השוק לפי הסגירה האחרונה, והמגמה לפי ההגדרה עצמה, 12 חודשים בלי האחרון
 export function compute(D, S, SH, read) {
-  const O = Object.keys(S.files).sort().pop(), E = S.fk ? [O, shift(halfOf(D), -2)].sort()[0] : O, xs = [], out = {}, miss = [], no = r => { out[r] = (out[r] || 0) + 1; };
+  const O = Object.keys(S.files).sort().pop(), E = S.fk ? [O, shift(halfOf(D), -2)].sort()[0] : O, xs = [], out = {}, miss = [], left = {};
   for (const c of read()) {
+    const no = (r, k) => { out[r] = (out[r] || 0) + 1; left[c.t] = k ? r + ':' + k : r; };
     if (!c.sic) { no('sector'); continue; }
     const a = asOf(c, D, true); if (a.years.length < 4) { no('years'); continue; }
     if ((Date.parse(D) - Date.parse(a.years[a.years.length - 1].end)) / 864e5 > 500) { no('old'); continue; }
@@ -85,7 +86,7 @@ export function compute(D, S, SH, read) {
     if (!rq && (Date.parse(D) - Date.parse(x.end)) / 864e5 > 140) x.nq = 1; xs.push(x);
   }
   const all = score(oneClass(xs)), ok = all.filter(x => x.ok);
-  return { E, all, ok, out, miss, pd: ok.length ? ok.map(x => x.pd).sort().pop() : null };
+  return { E, all, ok, out, left, miss, pd: ok.length ? ok.map(x => x.pd).sort().pop() : null };
 }
 const r = (x, n) => Math.round(x * 10 ** n) / 10 ** n;
 // מניה שנמחקה מהמסחר או שאין לה מחיר בנקודה: לפי המחיר האחרון שהיה לה, ולא מושמטת.
