@@ -1,18 +1,21 @@
 name: probe
-# בדיקה קצרה שקובץ נתונים של רשות ניירות הערך זמין, בלי לשמור דבר.
 on:
   workflow_dispatch:
     inputs:
-      url: { description: 'כתובת לבדיקה', required: true }
+      url: { description: 'url', required: true }
+permissions: { contents: write }
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
     steps:
-      - env:
-          SEC_UA: ${{ secrets.SEC_UA }}
-          URL: ${{ github.event.inputs.url }}
-        run: |
-          case "$URL" in https://www.sec.gov/*|https://data.sec.gov/*) ;; *) echo "only sec.gov"; exit 1;; esac
-          curl -s -o /tmp/f -w "status %{http_code} size %{size_download}\n" -H "User-Agent: $SEC_UA" "$URL"
-          (unzip -l /tmp/f 2>/dev/null || head -c 300 /tmp/f) | head -20
+      - uses: actions/checkout@v4
+        with: { ref: '${{ github.ref_name }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - env: { TIINGO_KEY: '${{ secrets.TIINGO_KEY }}', PUB: 'LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQklqQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUF6UFR0S05yRnNnZ0JMMGIwazYwSwpBUSt5TUhkUHV2RHdJNHpYQmR3dnkydEs3aE9pa0F4ZldyaHlaMHpDYThnWlF5c0Uwa0FXYmlTd2ErcnlDbHE0ClE2K2FzekIvUlV1VXBiVGpOcXV3ZWY5N3lod29jMmdWYzRlSHhNMUg0YUpRVDJ1OC9Lcy95MnJveHdSejRmZGIKOHZNSEM5Wk1WVjdmaEVUN3JnUTROcC9HQ2V5aThrTUVNZXFSY3JxK0l1WXRIWHRmS0hybGNGRXhPNWRkc0hYegpqTTF4Rkx4SGl5c3ZnZDkvZjR6Ynl2NnVkSVNnWUFYWUdpSmxJbnhsd0cyZWZBMzI4RjBOTWNhWlY5M3I0VGJHCjluT0UweTZJUFoxQ21qdHNwU2RKbWlaWlFBWmtZVDgybUd6K0JocjBHYzROMDZGUGlKeUNWZC9pa2FJc0dCaGEKandJREFRQUIKLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg==' }
+        run: node scripts/fresh-check.mjs
+      - run: |
+          git config user.name "top-data-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data && git commit -qm "data: locked list [skip ci]" && git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"
