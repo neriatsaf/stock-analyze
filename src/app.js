@@ -938,7 +938,7 @@ const edDebtUnk = (y, prev) => !edDebtTag(y) ? !(has(y.bsDebt) || (pos(y.ltdCur)
 // (למשל סי־אף: 1,798 מול 1,455). מזהים לפי הרווח למניה כפול מספר המניות, כשהוא נמוך ביותר מ־5%. הרווח המלא נשאר ב־niC, להשוואה מול תזרים המזומנים, שגם הוא של כל הקבוצה
 function niOwn(y) {
   if (!pos(y.ni) || !pos(y.eps) || !pos(y.sh)) return y.ni;
-  const v = [1, 1e3, 1e6].map(k => y.eps * y.sh / 1e6 * k).find(v => v > y.ni * 0.4 && v < y.ni * 2.5); return v && v < y.ni * 0.95 ? Math.round(v * 10) / 10 : y.ni;
+  const v = [1, 1e3, 1e6].map(k => y.eps * y.sh / 1e6 * k).find(v => v > y.ni * 0.4 && v < y.ni * 2.5); return v && v * (1 + 0.005 / y.eps) < y.ni * 0.95 ? Math.round(v * 10) / 10 : y.ni;
 }
 function edYears(ed) {
   const ys = (ed && Array.isArray(ed.years) ? ed.years : []).filter(y => y && y.end).sort((a, b) => a.end < b.end ? -1 : 1).map(y => ({ ...y, ...(typeof ed.sic === 'number' ? { _sic: ed.sic } : {}) }));
@@ -3792,23 +3792,60 @@ function topTrack(h) {
   const avg = i => c.reduce((s, x) => s + x.m[1][i], 0) / c.length;
   return `מעקב מאז ${topDay(c[0].d)}: הרשימות ${pct(avg(0), 1)}, המדד ${pct(avg(1), 1)}, בממוצע על ${c.length === 1 ? 'רשימה אחת' : `${c.length} רשימות חודשיות`} ובלי דיבידנדים.`;
 }
-function drawTop(j, h) {
-  const el = $('topSec'); if (!topOk(j)) { el.hidden = true; el.textContent = ''; return; }
-  el.innerHTML = `<div class="top-h"><h2 id="topT">מובילות לפי הכללים</h2><span class="small">${B(topDay(j.date))}</span></div>
-  <p class="small">לא הוכח שהרשימה מנבאת עלייה, וזו לא המלצה.</p>
-  <ol>${j.top.slice(0, 10).map((x, i) => `<li><button type="button" data-t="${esc(x.t)}"><span class="rk">${i + 1}</span><span class="nm"><bdi>${esc(topName(x.name))}</bdi></span><span class="tk">${B(x.t)}</span><span class="wy">${B(topWhyLine(x))}</span></button></li>`).join('')}</ol>
-  <details><summary>איך הרשימה נקבעת</summary>
-  <p>${B(`נכנסות רק חברות שלא נכשלו באף כלל מספרי. הדירוג הוא ממוצע של שלושה חלקים, כל אחד מול חברות באותו ענף: מחיר ביחס לרווח ולתזרים, רווחיות העסק, והעלייה ב־12 החודשים בלי האחרון. האחוזים ליד כל חברה: מכמה מחברות הענף היא זולה יותר, רווחית יותר ועלתה יותר.`)}</p>
-  <p>${B(`דורגו ${Number(j.scored) || '—'} חברות, ו־${Number(j.pass) || '—'} עברו את הכללים. המחירים בדירוג הם מחירים רשמיים עד ${topDay(j.prices) || '—'}, שמתפרסמים באיחור. בלחיצה על חברה נפתח ניתוח במחיר עדכני.`)}</p>
-  <p>${B('בבדיקה על השנים 2015 עד 2026, עשר המובילות הניבו 11.7% בשנה והמדד 13.5%.')} ${B(topTrack(h))}</p></details>`;
+// הרשימה הנעולה (scripts/top-fresh.mjs): מוצפנת, ונפתחת רק עם מפתח טיינגו שממנו היא נבנתה. המפתח נשמר רק בדפדפן ולא נשלח לשום מקום
+const TOP_KEY = 'sa.key.tiingo', TOP = { pub: null, fresh: null };
+async function topOpen(b, key) {
+  const bin = x => Uint8Array.from(atob(x), c => c.charCodeAt(0)), k = String(key || '').trim().toLowerCase();
+  const m = await crypto.subtle.importKey('raw', new TextEncoder().encode(k), 'PBKDF2', false, ['deriveKey']);
+  const aes = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: bin(b.salt), iterations: b.it }, m, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bin(b.iv) }, aes, bin(b.ct))));
+}
+// חברה שכבר נותחה כאן: גם תוצאת הניתוח המלא שלה, כדי שהמקום ברשימה לא ייקרא כהמלצה
+function topSaved(t) {
+  const st = window.SAP && SAP._state, e = st && st.ready && st.items && st.items[t], r = e && Array.isArray(e.hist) && e.hist[e.hist.length - 1];
+  if (!r || !r.verdict) return '';
+  const d = new Date(r.at), day = isNaN(d) ? '' : ` מ־${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(2)}`;
+  return `<span class="sv"><i class="${/^v-[a-z]+$/.test(r.vc || '') ? r.vc : ''}"></i><span>${B(`הניתוח המלא${day}: ${r.verdict}${has(r.score) ? `, ${r.score}` : ''}`)}</span></span>`;
+}
+function drawTop() {
+  const el = $('topSec'), fresh = !!TOP.fresh, X = TOP.fresh || TOP.pub, j = X && X.list, h = X && X.history;
+  if (!topOk(j)) { el.hidden = true; el.textContent = ''; return; }
+  const open = !!el.querySelector('details[open]');
+  el.innerHTML = `<div class="top-h"><h2 id="topT">מובילות לפי הכללים</h2><span class="small">${B(fresh ? `מחירי ${topDay(j.prices)}` : topDay(j.date))}</span></div>
+  <p class="small">החברות עברו רק את הכללים שנבדקים מהדוחות. לא הוכח שהרשימה מנבאת עלייה, וזו לא המלצה.</p>
+  <ol>${j.top.slice(0, 10).map((x, i) => `<li><button type="button" data-t="${esc(x.t)}"><span class="rk">${i + 1}</span><span class="nm"><bdi>${esc(topName(x.name))}</bdi></span><span class="tk">${B(x.t)}</span><span class="wy">${B(topWhyLine(x))}</span>${topSaved(x.t)}</button></li>`).join('')}</ol>
+  <details${open ? ' open' : ''}><summary>איך הרשימה נקבעת</summary>
+  <p>${B(`נכנסות רק חברות שלא נכשלו באף כלל מספרי שנבדק מהדוחות השנתיים. תחזיות, אירועים חד־פעמיים ושאלות על העסק נבדקים רק בניתוח המלא, ולכן התוצאה שם יכולה להיות שונה.`)}</p>
+  <p>${B(`הדירוג הוא ממוצע של שלושה חלקים, כל אחד מול חברות באותו ענף: מחיר ביחס לרווח ולתזרים, רווחיות העסק, והעלייה ב־12 החודשים בלי האחרון. האחוזים ליד כל חברה: מכמה מחברות הענף היא זולה יותר, רווחית יותר ועלתה יותר.`)}</p>
+  <p>${B(`דורגו ${Number(j.scored) || '—'} חברות, ו־${Number(j.pass) || '—'} עברו את הכללים. ${fresh ? `הזול והיקר לפי מחירי הסגירה של ${topDay(j.prices) || '—'}.` : `המחירים בדירוג הם מחירים רשמיים עד ${topDay(j.prices) || '—'}, שמתפרסמים באיחור.`} בלחיצה על חברה נפתח ניתוח במחיר עדכני.`)}</p>
+  <p>${B('בבדיקה על השנים 2015 עד 2026, עשר המובילות הניבו 11.7% בשנה והמדד 13.5%.')} ${B(topTrack(h))}</p></details>
+  <div class="lk">${fresh ? '<button type="button" class="link" data-lk="off">חזרה למחירים הרשמיים</button>' : '<button type="button" class="link" data-lk="ask" aria-expanded="false" aria-controls="topKeyBox">לפי מחירי הסגירה האחרונים</button>'}
+  <form id="topKeyBox" hidden autocomplete="off"><label for="topKey">מפתח טיינגו שלך. הוא נשמר רק בדפדפן הזה.</label><div class="kr"><input id="topKey" class="n" type="password" autocomplete="off" spellcheck="false"><button type="submit" class="main">פתיחה</button></div></form>
+  <div class="msg" id="topMsg" role="status"></div></div>`;
   el.hidden = false;
 }
-$('topSec').addEventListener('click', e => { const b = e.target.closest && e.target.closest('button[data-t]'); if (!b || busy) return; $('q').value = b.dataset.t; $('goForm').requestSubmit(); window.scrollTo({ top: 0 }); });
-async function loadTop() {
-  const get = async f => { for (const u of TOP_URLS(f)) { try { const r = await fetch(u); if (r && r.ok) { const j = await r.json(); if (j && !Array.isArray(j)) return j; } } catch (e) {} } return null; };
-  if (TOP_SNAP) drawTop(TOP_SNAP.list, TOP_SNAP.history);
-  if (window.claude) return;
-  const [j, h] = await Promise.all([get('list'), get('history')]);
-  if (topOk(j) && !(TOP_SNAP && TOP_SNAP.list.date > j.date)) drawTop(j, h);
+$('topSec').addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('button'); if (!b) return;
+  if (b.dataset.lk === 'ask') { const f = $('topKeyBox'); f.hidden = !f.hidden; b.setAttribute('aria-expanded', String(!f.hidden)); if (!f.hidden) $('topKey').focus(); return; }
+  if (b.dataset.lk === 'off') { store.set(TOP_KEY, null); TOP.fresh = null; drawTop(); say($('topMsg'), 'המפתח נמחק מהדפדפן הזה.', true); return; }
+  if (!b.dataset.t || busy) return;
+  $('q').value = b.dataset.t; $('goForm').requestSubmit(); window.scrollTo({ top: 0 });
+});
+$('topSec').addEventListener('submit', async e => {
+  e.preventDefault(); const k = cleanKey($('topKey').value); if (!k) return;
+  say($('topMsg'), 'פותח…', true); const r = await topFresh(k);
+  if (r === true) { store.set(TOP_KEY, k); drawTop(); } else say($('topMsg'), r === 'none' ? 'הרשימה הזו עוד לא זמינה כאן. נסו שוב מאוחר יותר.' : 'המפתח הזה לא פתח את הרשימה. בדקו שהעתקתם את כולו.', false);
+});
+async function topGet(f) { for (const u of window.claude ? [`data/top/${f}.json`] : TOP_URLS(f)) { try { const r = await fetch(u); if (r && r.ok) { const j = await r.json(); if (j && !Array.isArray(j)) return j; } } catch (e) {} } return null; }
+async function topFresh(key) {
+  const b = await topGet('fresh'); if (!b || !b.ct) return 'none';
+  try { const o = await topOpen(b, key); if (!topOk(o && o.list)) return 'none'; TOP.fresh = o; return true; } catch (e) { return 'key'; }
 }
+async function loadTop() {
+  if (TOP_SNAP) { TOP.pub = TOP_SNAP; drawTop(); }
+  const k = cleanKey(store.get(TOP_KEY)), jobs = [k ? topFresh(k) : null];
+  if (!window.claude) jobs.push(Promise.all([topGet('list'), topGet('history')]).then(([j, h]) => { if (topOk(j) && !(TOP_SNAP && TOP_SNAP.list.date > j.date)) TOP.pub = { list: j, history: h }; }));
+  await Promise.all(jobs); drawTop();
+}
+document.addEventListener('sap:change', () => { if (!$('topKeyBox') || $('topKeyBox').hidden) drawTop(); });
 loadTop();

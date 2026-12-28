@@ -44,4 +44,18 @@ ok('forward record: first list of the month, bought at the first price after it,
   const H = T.track({ days: [{ d: '2026-12-28', ids }, { d: '2026-12-29', ids }, { d: '2027-01-02', ids }] }, S, {});
   assert.equal(H.cohorts.length, 2); assert.equal(H.cohorts[0].k, '202701a'); assert.deepEqual(H.cohorts[0].marks, { '202701b': [0.1, 0.02, 10] }); assert.equal(H.cohorts[1].k, '202701b');
 });
+const F = await import('../scripts/top-fresh.mjs');
+ok('locked list opens only with its key, and shows nothing without it', () => {
+  const o = { list: { top: [{ t: 'ZZQQ' }] }, history: { days: [] } }, b = F.seal(o, 'AbCdEf0123456789', '2026-12-28');
+  assert.deepEqual(F.unseal(b, ' abcdef0123456789 '), o); assert.throws(() => F.unseal(b, 'abcdef0123456780'));
+  assert.deepEqual(Object.keys(b).sort(), ['ct', 'date', 'it', 'iv', 'salt', 'v']); assert.ok(!JSON.stringify(b).includes('ZZQQ')); assert.equal((Buffer.from(b.ct, 'base64').length - 16) % 4096, 0);
+});
+ok('last close: yesterday before and during trading, today after it, nothing when unclear', () => {
+  const now = new Date('2026-12-28T15:00:00Z'), ts = '2026-12-28T14:59:00Z', want = new Set(['A', 'BRK.B', 'OLD']), ref = { date: '2026-12-24T00:00:00.000Z', close: 690 };
+  const r = (spyPrev, spyLast) => [{ ticker: 'spy', prevClose: spyPrev, tngoLast: spyLast, timestamp: ts }, { ticker: 'A', prevClose: 10, tngoLast: 11, timestamp: ts }, { ticker: 'BRK-B', prevClose: 500, tngoLast: 505, timestamp: ts }, { ticker: 'OLD', prevClose: 5, tngoLast: 5, timestamp: '2026-12-10T14:59:00Z' }, { ticker: 'NOTOURS', prevClose: 5, tngoLast: 5, timestamp: ts }];
+  assert.deepEqual(F.closes(r(690, 700), want, now, ref), { A: [10, '20261224'], 'BRK.B': [500, '20261224'] });
+  assert.deepEqual(F.closes(r(680, 690.5), want, now, ref).A, [11, '20261224']);
+  assert.deepEqual(F.closes(r(680, 720), want, now, ref), {}); assert.deepEqual(F.closes(r(690, 700), want, now, null), {});
+});
+ok('small earnings per share: rounding is not a minority share', () => { assert.equal(L.niOf({ ni: 3.1, eps: 0.02, sh: 138.2e6 }), 3.1); assert.ok(L.niOf({ ni: 78.8, eps: 0.1, sh: 661.9e6 }) < 70); });
 console.log(`top: ${n} passed`);

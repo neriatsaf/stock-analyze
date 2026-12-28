@@ -28,5 +28,13 @@ Live: official closing prices in the SEC fails-to-deliver files, published twice
 - No conclusion before 24 monthly cohorts have a 12-month result.
 
 ## Notes added after the test (28.12.2026)
-- Correction of data, not of the formula: for about 16 companies the profit field includes the minority share (CF Industries, Simon Property). The live list uses earnings per share times shares when that is more than 5% lower. The historical test ran before this correction.
+- Correction of data, not of the formula: for 37 companies in their latest year the profit field includes the share of minority owners (CF Industries, Simon Property) or preferred dividends. The live list uses earnings per share times shares when that is more than 5% lower, beyond the rounding of earnings per share. The historical test ran before this correction.
 - Not corrected, by design: one-time gains stay in the profit (Simon Property 2025 includes a non-cash gain of 2.9 billion dollars).
+
+## Price source variant, added 28.12.2026 (0.9.37)
+- The formula, the gate and the companies stay as registered. Only the price source differs, by the user's choice.
+- Locked list (data/top/fresh.json): market value and the split-adjusted price ratio use the last official close from Tiingo instead of the SEC files, so the trend is measured up to the last close and still leaves out the most recent month, as defined above.
+- It is encrypted with the user's own provider key. No provider prices and no ranking from them are readable in this repository.
+- It has its own forward record, inside the same encrypted file, starting 28.12.2026, measured with the same rules. The two records are never merged, and neither replaces the other.
+- No second historical test was run for it. The historical test used prices one month old, so it says nothing about the difference between the two price sources.
+- Seven maker companies with a finance arm (Deere, Caterpillar, Paccar, GM, Ford, CNH, Harley-Davidson) skip the debt and liquidity rules in a profitable year, as in the analyzer since 0.9.35.

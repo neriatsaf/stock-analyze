@@ -51,7 +51,7 @@ export function rules(a, fm, D) {
 // ואז הרווח למניה כפול מספר המניות נמוך ממנו ביותר מ־5%
 export function niOf(y) {
   if (!pos(y.ni) || !pos(y.eps) || !pos(y.sh)) return y.ni;
-  const v = [1, 1e3, 1e6].map(k => y.eps * y.sh / 1e6 * k).find(v => v > y.ni * 0.4 && v < y.ni * 2.5); return v && v < y.ni * 0.95 ? v : y.ni;
+  const v = [1, 1e3, 1e6].map(k => y.eps * y.sh / 1e6 * k).find(v => v > y.ni * 0.4 && v < y.ni * 2.5); return v && v * (1 + 0.005 / y.eps) < y.ni * 0.95 ? v : y.ni;
 }
 // x: { t, sic, a (asOf), mcap, mom, rules }
 export function measures(x) {

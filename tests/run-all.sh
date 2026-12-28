@@ -37,8 +37,10 @@ node "$D/v0931c.test.js"
 node "$D/v0932.test.js"
 node "$D/v0933.test.js"
 node "$D/v0934.test.js"
-node "$D/v0935.test.js"
+# הבדיקה הזו צריכה נתוני ספק שמורים, שלא נשמרים במאגר הציבורי. בלעדיהם כתוב במפורש שהיא לא רצה
+if [ -f "${FX:-/mnt/project-files/stock-app/accuracy/fixtures}/CAT.json" ] && [ -d "$D/../data/edgar" ]; then REPO="$D/.." node "$D/v0935.test.js"; else echo "SKIP v0935.test.js: אין כאן את נתוני הספק השמורים"; fi
 node "$D/v0936.test.js"
+node "$D/v0937.test.js"
 # גרסת האתר שאפשר להתקין: רק כשקובץ האפליקציה נמצא ליד הדף
 # ב־"a && b" set -e לא עוצר כשהבדיקה נכשלת, לכן if
 if [ -f "$(dirname "$H")/manifest.webmanifest" ]; then node "$D/web.test.js"; fi

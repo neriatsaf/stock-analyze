@@ -45,8 +45,5 @@ async function main() {
   const out = { list: { formula: 'v1', date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top }, history: H };
   fs.writeFileSync(F, JSON.stringify(seal(out, KEY, D)));
   console.log('locked list written');
-  // לבדיקה חד־פעמית בלבד: עותק שנפתח רק במפתח הפרטי של מי שביקש את הבדיקה
-  if (process.env.TOP_CHECK_PUB) { const k = crypto.randomBytes(32), iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', k, iv), t = JSON.stringify({ out, all: R.all.slice(0, 700).map(({ rules: q, ...x }) => ({ ...x, f: q && q.fails })), left: R.out });
-    fs.writeFileSync('data/top/check.json', JSON.stringify({ k: crypto.publicEncrypt({ key: Buffer.from(process.env.TOP_CHECK_PUB, 'base64').toString(), oaepHash: 'sha256' }, k).toString('base64'), iv: iv.toString('base64'), ct: Buffer.concat([c.update(t), c.final(), c.getAuthTag()]).toString('base64') })); }
 }
 if (!process.env.TOP_NO_RUN) await main();
