@@ -35,6 +35,8 @@ export function countShares(t, docs) {
     // לפי הסדר: סוגים שיש להם רווח למניה, סוגים שנספרים בממוצע המשוקלל, ואם הדוח לא מפרט: הסוג הנסחר לבדו או כל הסוגים, מי שקרוב יותר
     const opt = ks.length === 1 ? [P[tr]] : byE.includes(tr) ? [sum(byE, k => k === tr ? 1 : Math.max(0, get(isEps, k) / get(isEps, tr)))] : byW.length > 1 && byW.includes(tr) ? [sum(byW, () => 1)] : [P[tr], sum(ks, () => 1)];
     const n = opt.sort((a, b) => Math.abs(Math.log(a / n2)) - Math.abs(Math.log(b / n2)))[0];
+    // שותפות שהשותף הכללי מקבל חלק מהרווח (צ׳נייר פרטנרס): הרווח כולו חלקי הרווח ליחידה. שווי השוק שיוצא מתאר את כל הרווח, ולכן המחיר והרווח מדברים על אותו דבר
+    if (ks.length === 1 && n2 > n && n2 < 1.5 * n && now.some(f => /LimitedPartnershipUnit/.test(f.k))) return { n: Math.round(n2 / 1e4) / 100, n2: Math.round(n2 / 1e4) / 100, units: Math.round(n / 1e4) / 100, d, gp: 1 };
     return near(n, n2, Math.log(1.2)) ? { n: Math.round(n / q / 1e4) / 100, n2: Math.round(n2 / q / 1e4) / 100, d, ...(q > 1 ? { ads: q } : {}) } : { why: 'share count and earnings per share do not agree', n: Math.round(n / 1e4) / 100, n2: Math.round(n2 / 1e4) / 100 };
   }
   return { why: 'no earnings per share to compare with' };

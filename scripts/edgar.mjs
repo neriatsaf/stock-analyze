@@ -4,6 +4,7 @@
 //   node scripts/edgar.mjs AAPL MSFT NVDA  מעדכן את המניות האלה עכשיו
 import fs from 'node:fs';
 import path from 'node:path';
+import { applyCf } from './cashflow.mjs';
 
 // המאגר מבקש בכל בקשה שם ודרך ליצור קשר. הערך נשמר כסוד בהגדרות המאגר בגיטהאב (SEC_UA), למשל: "Stock Analyze yourname@example.com"
 const UA = process.env.SEC_UA || '';
@@ -316,6 +317,7 @@ async function main() {
     want = [...known, ...retry].slice(0, MAX);
   }
   const BS = fs.existsSync('data/edgar-bs.json') ? JSON.parse(fs.readFileSync('data/edgar-bs.json', 'utf8')) : {};
+  const CF = fs.existsSync('data/edgar-cf.json') ? JSON.parse(fs.readFileSync('data/edgar-cf.json', 'utf8')) : {};
   let ok = 0, miss = [];
   for (const t of want) {
     const x = byT[t]; if (!x) { miss.push(t); continue; }
@@ -340,6 +342,8 @@ async function main() {
       // חוב מטבלת המאזן בדוח (data/edgar-bs.json), לשנים בלי סעיף חוב מתויג
       const bs = (BS.t || {})[t] || {};
       for (const y of c.years) { const k = Object.keys(bs).find(e => Math.abs(Date.parse(e) - Date.parse(y.end)) <= 10 * 864e5); if (k && typeof bs[k].debt === 'number') { y.bsDebt = bs[k].debt; if (bs[k].ok) y.bsOk = true; if (bs[k].cur) y.bsCur = true; if (bs[k].lease) y.bsLease = true; if (typeof bs[k].curAmt === 'number') y.bsCurAmt = bs[k].curAmt; } }
+      // הוצאות השקעה מדוח התזרים עצמו (scripts/cashflow.mjs)
+      if (CF[t]) applyCf(c, CF[t]);
       const pit = c._pit; delete c._pit;
       fs.writeFileSync(path.join(OUT, t + '.json'), JSON.stringify(c));
       fs.writeFileSync(path.join(PIT, t + '.json'), JSON.stringify({ t, upd: c.upd, sic: c.sic, unit: c.unit, note: 'each value as first filed in a 10-K, choosing the concept filed first; filed = first filing date of revenue or net income; fd = filing date of a field filed more than 30 days later, and of shR/epsR (prior-year values as restated in the next 10-K)', years: pit, float: c.float }));

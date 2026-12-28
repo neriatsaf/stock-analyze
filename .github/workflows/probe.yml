@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       url: { description: 'כתובת לבדיקה', required: true }
+permissions:
+  contents: write
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -13,6 +15,8 @@ jobs:
         with: { ref: '${{ github.ref_name }}' }
       - env:
           SEC_UA: ${{ secrets.SEC_UA }}
-          URL: ${{ github.event.inputs.url }}
         run: |
-          node scripts/cf-probe.mjs $(echo "$URL" | tr ',' ' ')
+          node scripts/cashflow.mjs
+          TOP_SHARES= node scripts/top-prices.mjs 2>&1 | tail -30
+          git config user.name "top-data-bot"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data; git commit -qm "data: capital spending and old tickers" ; git push -q origin HEAD:${{ github.ref_name }}; echo status pushed

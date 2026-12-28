@@ -169,7 +169,7 @@ function riskSimAt(fm, Y) { const a = fm && fm[Y]; if (!a || !has(a.riskSim)) re
 function evalAt(c, Y, prices, erp, fm) {
   const D = `${Y}-12-31`, cut = new Date(Date.UTC(Y, 11, 31) - 90 * 864e5).toISOString().slice(0, 10);
   const ys = rowsAt(c, Y);
-  if (ys.length < 4) return null;
+  if (ys.length < (c.minY || 4)) return null; // minY: רק ברשימת המובילות, שמקבלת גם שלוש שנות דוחות
   const L = ys[ys.length - 1];
   if (!has(L.ni)) return null;
   // שווי שוק בסוף השנה: שווי הציבור האחרון שהוגש, כפול שינוי המחיר מאז. שווי שהקפיצה בו לא מוסברת במחיר (פי 3 ויותר) נחשב שגוי

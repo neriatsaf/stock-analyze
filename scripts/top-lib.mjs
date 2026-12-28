@@ -39,13 +39,17 @@ export function rules(a, fm, D) {
   const fl = f.length ? [{ d: f[0].d, v: f[0].v }] : [{ d: L.end, v: 1e4 }]; if (!(fl[0].v > 300)) fl[0].v = 1e4;
   const ks = Object.keys(fm || {}).map(Number).filter(y => !(fm[y].filed > D) && y <= Number(D.slice(0, 4))), k = ks.length ? Math.max(...ks) : null;
   const m = k && k >= Number(L.end.slice(0, 4)) ? { [Y]: fm[k], ...(fm[k - 1] ? { [Y - 1]: fm[k - 1] } : {}) } : null;
-  const run = ys => { try { return evalAt({ ...a, years: ys, float: fl }, Y, FLAT, 5, m); } catch { return null; } };
+  const run = ys => { try { return evalAt({ ...a, minY: 3, years: ys, float: fl }, Y, FLAT, 5, m); } catch { return null; } };
   // כמו באתר: הרווח של בעלי המניות הרגילות בכל הכללים, ובשני הכללים של הרווח מול התזרים הרווח של כל הקבוצה, כולל חלק המיעוט
   const own = run(a.years.map(y => ({ ...y, ni: niOf(y) }))), all = a.years.some(y => (has(y.niF) ? y.niF : y.ni) !== niOf(y)) ? run(a.years.map(y => ({ ...y, ni: has(y.niF) ? y.niF : y.ni }))) : own, CASH = ['fcf', 'ocf'];
   const r = all && own && { tested: [...own.tested.filter(k => !CASH.includes(k)), ...all.tested.filter(k => CASH.includes(k))], fails: [...own.fails.filter(k => !CASH.includes(k)), ...all.fails.filter(k => CASH.includes(k))] };
   if (!r) return null;
+  // שלוש שנות דוחות: מספר המניות נבדק על פני שנתיים, באותו סף
+  if (a.years.length === 3 && !r.tested.includes('shares')) { const s = splitAdjust(a.years); if (pos(s[0].shA) && pos(s[2].shA)) { r.tested.push('shares'); if (Math.sqrt(s[2].shA / s[0].shA) - 1 > 0.02) r.fails.push('shares'); } }
   const skip = FINARM.has(a.t) && niOf(L) > 0 ? new Set(['lev', 'liq']) : new Set(), f2 = v => [...new Set(v)].filter(k => !skip.has(k));
-  return { tested: f2(r.tested), fails: f2(r.fails) };
+  // כלל החוב חל על החברה, אבל החוב לא ידוע: בדיקת חובה בלי נתון, ולכן החברה לא נכנסת לרשימה
+  const noDebt = own.method === 'pe' && !skip.has('lev') && !r.tested.includes('lev');
+  return { tested: f2(r.tested), fails: f2(r.fails), ...(noDebt ? { noDebt } : {}) };
 }
 // אותם כללים ואותם ספים על ארבעת הרבעונים האחרונים והמאזן האחרון (q, ראו quarter ב־edgar.mjs). הם מחליפים את השנה האחרונה, ושאר השנים נשארות.
 // כלל שאין לו נתון שדווח ברבעון לא נבדק, ולא מכשיל. גורמי הסיכון מתעדכנים רק פעם בשנה, ולכן לא נבדקים כאן שוב.
@@ -73,8 +77,10 @@ export function measures(x) {
   const fin = sec === 'Money', ni = niOf(L);
   const ep = ni / x.mcap, fp = fin ? null : has(L.ocf) && has(L.capex) ? (L.ocf - L.capex) / x.mcap : null;
   const q = fin ? (pos(L.eq) ? ni / L.eq : null) : has(L.ocf) && pos(L.assets) ? L.ocf / L.assets : null;
-  if (!has(q) || (!fin && !has(fp))) return null;
-  return { t: x.t, cik: x.a.cik, sec, fin, ep, fp, q, mom: x.mom, mcap: x.mcap, end: L.end, ok: !!x.rules && x.rules.tested.length >= MIN_RULES && x.rules.fails.length === 0 && !(x.rq && x.rq.fails.length), rules: x.rules, rq: x.rq || null };
+  // נתון חסר (כללים שנקבעו מראש, 29.12.2026): הון שלילי בחברת פיננסים או נדל״ן הוא הדירוג הנמוך ביותר ברווחיות, ותזרים חופשי חסר לא מזכה.
+  // רווחיות שחסרה לגמרי היא נתון קריטי, והחברה בחוץ
+  const g = [], low = fin && has(L.eq) && L.eq <= 0; if (!has(q) && !low) return null; if (low) g.push('eq'); if (!fin && !has(fp)) g.push('fcf');
+  return { t: x.t, cik: x.a.cik, sec, fin, ep, fp, q, mom: x.mom, mcap: x.mcap, end: L.end, g, ok: !!x.rules && !x.rules.noDebt && x.rules.tested.length >= MIN_RULES && x.rules.fails.length === 0 && !(x.rq && x.rq.fails.length), rules: x.rules, rq: x.rq || null };
 }
 // דירוג 0 עד 1 בקבוצה, תיקו מקבל ממוצע
 export function rank01(v) {
@@ -86,9 +92,10 @@ export function score(ms) {
   const cnt = {}; for (const m of ms) cnt[m.sec] = (cnt[m.sec] || 0) + 1;
   const g = {}; for (const m of ms) { const k = cnt[m.sec] >= MIN_SECTOR ? m.sec : 'Other'; (g[k] = g[k] || []).push(m); }
   for (const l of Object.values(g)) {
-    const E = rank01(l.map(m => m.ep)), Q = rank01(l.map(m => m.q)), M = rank01(l.map(m => m.mom));
+    const E = rank01(l.map(m => m.ep)), Q = rank01(l.map(m => m.q == null ? -Infinity : m.q)), M = rank01(l.map(m => m.mom));
     const w = l.map((m, i) => m.fp == null ? -1 : i).filter(i => i >= 0), F = rank01(w.map(i => l[i].fp));
-    l.forEach((m, i) => { const f = w.indexOf(i); m.V = f >= 0 ? (E[i] + F[f]) / 2 : E[i]; m.Q = Q[i]; m.M = M[i]; m.s = (m.V + m.Q + m.M) / 3; });
+    l.forEach((m, i) => { const f = w.indexOf(i); // בלי תזרים חופשי: החצי הזה מקבל את דירוג הרווח, ולא יותר מאמצע הענף
+      m.V = f >= 0 ? (E[i] + F[f]) / 2 : m.fin ? E[i] : (E[i] + Math.min(E[i], 0.5)) / 2; m.Q = Q[i]; m.M = M[i]; m.s = (m.V + m.Q + m.M) / 3; });
   }
   return ms.sort((a, b) => b.s - a.s || (a.t < b.t ? -1 : 1));
 }
