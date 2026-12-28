@@ -11,7 +11,7 @@ name: jan
 on:
   workflow_dispatch:
     inputs:
-      mode: { description: 'keepalive | map | cik | facts | filings | fetch | run | drawdown', required: true, default: 'keepalive' }
+      mode: { description: 'keepalive | map | cik | facts | filings | fetch | run | drawdown | top', required: true, default: 'keepalive' }
       cache: { description: 'run id of the original price cache (tiingo-prices-v1-<id>)', required: true, default: '50726113693' }
       max_symbols: { description: 'new Tiingo symbols allowed this month (free plan: 500)', required: false, default: '450' }
       gap_ms: { description: 'milliseconds between Tiingo requests (free plan 76000; paid plan e.g. 1000)', required: false, default: '76000' }
@@ -65,6 +65,8 @@ jobs:
           node scripts/rules-pit.mjs
       - if: ${{ github.event.inputs.mode == 'drawdown' }}
         run: node scripts/drawdown.mjs
+      - if: ${{ github.event.inputs.mode == 'top' }}
+        run: node scripts/top-test.mjs
       - name: save point-in-time price cache
         if: ${{ github.event.inputs.mode == 'fetch' }}
         uses: actions/cache/save@v4
