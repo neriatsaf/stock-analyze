@@ -2,7 +2,7 @@
  "formula": "v1",
  "date": "2026-12-28",
  "prices": "2026-11-30",
- "scored": 651,
+ "scored": 652,
  "pass": 206,
  "top": [
   {
@@ -28,7 +28,7 @@
    "name": "MICRON TECHNOLOGY INC",
    "sec": "BusEq",
    "s": 0.965,
-   "V": 0.945,
+   "V": 0.946,
    "Q": 0.971,
    "M": 0.978,
    "ep": 0.1162,
