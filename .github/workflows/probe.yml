@@ -1,18 +1,23 @@
 name: probe
-# בדיקה קצרה שקובץ נתונים של רשות ניירות הערך זמין, בלי לשמור דבר.
 on:
   workflow_dispatch:
     inputs:
-      url: { description: 'כתובת לבדיקה', required: true }
+      url: { description: 'url', required: true }
+permissions: { contents: write }
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
-      - env:
-          SEC_UA: ${{ secrets.SEC_UA }}
-          URL: ${{ github.event.inputs.url }}
-        run: |
-          case "$URL" in https://www.sec.gov/*|https://data.sec.gov/*) ;; *) echo "only sec.gov"; exit 1;; esac
-          curl -s -o /tmp/f -w "status %{http_code} size %{size_download}\n" -H "User-Agent: $SEC_UA" "$URL"
-          (unzip -l /tmp/f 2>/dev/null || head -c 300 /tmp/f) | head -20
+      - uses: actions/checkout@v4
+        with: { ref: '${{ github.ref_name }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - env: { SEC_UA: '${{ secrets.SEC_UA }}' }
+        run: node scripts/ni-probe.mjs
+      - env: { SEC_UA: '${{ secrets.SEC_UA }}', TOP_SHARES: '1' }
+        run: node scripts/top-prices.mjs || true
+      - run: |
+          git config user.name "inspect-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data && git commit -qm "data: profit concepts check" && git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"
