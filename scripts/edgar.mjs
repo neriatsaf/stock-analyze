@@ -249,6 +249,13 @@ function quarter(facts, L) {
   for (const n of C.sh) { const r = rows(n, 'shares').filter(u => u.start && isQ(u) && days(u.start, u.end) < 100), a = last(r.filter(u => u.end === E)), b = a && r.find(u => u.accn === a.accn && Math.abs(days(u.end, E) - 365) <= 12); if (a && b && b.val > 0) o.shG = Math.round(a.val / b.val * 1e4) / 1e4; }
   return o;
 }
+// הדוחות התקופתיים האחרונים: [סוף התקופה, K לשנתי או Q לרבעוני, יום ההגשה], מהישן לחדש. לשורה של הדוח האחרון והבא
+export function reports(facts) {
+  const g = facts['us-gaap'] || {}, by = {};
+  for (const n of [...C.assets, ...C.ni, ...C.rev]) for (const u of ((g[n] || {}).units || {}).USD || []) { if (!/^10-[KQ]$/.test(u.form || '') || !u.accn || !(u.end <= u.filed)) continue; const b = by[u.accn] = by[u.accn] || { e: u.end, k: u.form[3], f: u.filed }; if (u.end > b.e) b.e = u.end; }
+  const o = {}; for (const b of Object.values(by)) if (days(b.e, b.f) < 200 && (!o[b.e] || b.f < o[b.e][2])) o[b.e] = [b.e, b.k, b.f];
+  return Object.values(o).sort((a, b) => a[0] < b[0] ? -1 : 1).slice(-6);
+}
 function compact(t, cik, j) {
   const facts = j.facts || {}, s = {};
   for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k), false, k === 'rev', ZERO_NOT_FINAL.has(k));
@@ -282,7 +289,7 @@ function compact(t, cik, j) {
   // f: תאריך ההגשה של הדוח שבו השווי פורסם. ערך אפס או שלילי הוא טעות בדיווח
   const float = fl.filter(u => /^10-K/.test(u.form || '') && u.val > 0).map(u => ({ d: u.end, f: u.filed, v: Math.round(u.val / 1e5) / 10 }))
     .sort((a, b) => a.d < b.d ? -1 : 1).filter((u, i, a) => !i || u.d !== a[i - 1].d).slice(-16);
-  return { t, cik, name: j.entityName || '', upd: new Date().toISOString().slice(0, 10), unit: 'USD millions, shares in units, eps in USD', src: 'SEC EDGAR companyfacts', years, ...(q ? { q } : {}), float, _pit: compactPit(t, ps, ends) };
+  return { t, cik, name: j.entityName || '', upd: new Date().toISOString().slice(0, 10), unit: 'USD millions, shares in units, eps in USD', src: 'SEC EDGAR companyfacts', years, ...(q ? { q } : {}), rep: reports(facts), float, _pit: compactPit(t, ps, ends) };
 }
 async function main() {
   if (!UA) { console.error('Missing SEC_UA: add a repository secret named SEC_UA with a name and email, for example "Neria name@example.com" (Settings, Secrets and variables, Actions).'); process.exit(1); }

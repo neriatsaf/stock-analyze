@@ -381,6 +381,8 @@ footer{padding-top:8px}
 .top-h h2{font-size:20px;margin:0}
 .top-h .small,.top>.small{color:var(--mute);margin:0}
 .top>.small{margin-top:4px}
+.top .sf{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px;color:var(--mute)}.top .sf select{flex:1;min-width:0;max-width:260px}
+.rep{margin:12px 0 0}.kpi span.cap{margin-top:4px}
 .top ol{list-style:none;margin:10px 0 0;padding:0}
 .top li+li{border-top:1px solid var(--line)}
 .top li button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:0 10px;width:100%;padding:12px 0;cursor:pointer;align-items:center}
@@ -451,7 +453,7 @@ main:has(#goMsg.busy) #topSec{opacity:.5;pointer-events:none}
   </section>
   <section class="mgrp" aria-labelledby="mAboutT"><h3 id="mAboutT">אודות</h3>
   <p id="goIntro"></p>
-  <details class="tip" id="scoreHow"><summary>איך נקבע הציון</summary><p class="small">כל בדיקה ושאלה שיש לה תשובה מקבלת נקודות לפי המשקל שלה: בדיקה חיונית או בדיקה במשקל גבוה 3, בדיקה רגילה 2 ותוספת 1. בדיקה שעוברת מקבלת את כל הנקודות, גבולית חצי ונכשלת אפס. תשובה בביטחון נמוך נספרת כגבולית. בדיקה או שאלה בלי נתון לא נספרת. הציון הוא אחוז הנקודות שהתקבלו מתוך מה שאפשר היה לקבל.</p><p class="small">המסקנה לא נקבעת לפי הציון אלא לפי הבדיקות עצמן: כישלון בבדיקה חיונית הוא ״לא עומדת בכללים״, כישלון בבדיקה אחרת, או נתון חסר בבדיקה חיונית או בבדיקת סימן אזהרה, הוא ״דורשת בדיקה״, ושאלה חשובה בלי תשובה בטוחה מגבילה את המסקנה ל״גבולית״.</p></details>
+  <details class="tip" id="scoreHow"><summary>איך נקבע הציון</summary><p class="small">כל בדיקה ושאלה שיש לה תשובה מקבלת נקודות לפי המשקל שלה: בדיקה חיונית או בדיקה במשקל גבוה 3, בדיקה רגילה 2 ותוספת 1. בדיקה שעוברת מקבלת את כל הנקודות, גבולית חצי ונכשלת אפס. תשובה בביטחון נמוך נספרת כגבולית. בדיקה או שאלה בלי נתון לא נספרת. הציון הוא אחוז הנקודות שהתקבלו מתוך מה שאפשר היה לקבל. חברה שנכשלה בבדיקה חיונית מקבלת 50 לכל היותר, גם אם שאר הבדיקות עברו.</p><p class="small">המסקנה לא נקבעת לפי הציון אלא לפי הבדיקות עצמן: כישלון בבדיקה חיונית הוא ״לא עומדת בכללים״, כישלון בבדיקה אחרת, או נתון חסר בבדיקה חיונית או בבדיקת סימן אזהרה, הוא ״דורשת בדיקה״, ושאלה חשובה בלי תשובה בטוחה מגבילה את המסקנה ל״גבולית״.</p></details>
   <p class="small">חישוב אוטומטי לפי כללים קבועים, על נתונים שעלולים להיות חסרים או שגויים. לא ייעוץ השקעות.</p>
   <button type="button" id="installBtn" class="sm" hidden>התקנה כאפליקציה</button>
   <p class="small" id="iosHint" hidden>להתקנה כאפליקציה: כפתור השיתוף בספארי, ואז ״הוספה למסך הבית״.</p>
@@ -606,7 +608,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.9.39', currency: '$' },
+  meta: { version: '0.9.40', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -734,7 +736,7 @@ function yn(v) { const s = String(v ?? '').trim(); return /^(yes|כן|true|1|y)$
 const AUTO = { on: false };
 // CFOLD: שנת התזרים האחרונה אצל הספק, כשהיא ישנה משנת הרווח ואין תזרים חדש יותר
 let CFWARN = [];
-let HIST = null, ANALYST = null, REVF = null, NIF = null, TTMY = null, DEEP = null, SANITY = [], CFOLD = null, DIL1 = null, QTR = null;
+let HIST = null, ANALYST = null, REVF = null, NIF = null, TTMY = null, DEEP = null, SANITY = [], CFOLD = null, DIL1 = null, QTR = null, REP = null;
 // מכפיל הסקטור לפני ההחלפה במכפיל הענף, ויחס ההתאמה בין התחזית לרווח בדוחות ('off' כשהפער גדול מדי)
 let SECM = null, BASISK = null, FCFNI = null;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
@@ -1255,6 +1257,21 @@ async function coFor(T0) {
   if (!CO[k]) { CO[k] = fetch(`data/co/${k}.json`).then(r => r.ok ? r.json() : null).catch(() => null); CO[k].then(j => { if (!j) delete CO[k]; }); }
   const j = await CO[k]; return j && Object.prototype.hasOwnProperty.call(j, T0) ? j[T0] : null;
 }
+// הדוחות שהוגשו: [סוף התקופה, K לשנתי או Q לרבעוני, יום ההגשה]. מאחד שני מקורות לפי סוף התקופה, והראשון קובע
+const isDay = s => /^\d{4}-\d\d-\d\d$/.test(String(s || '')), dayGap = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
+function repJoin(a, b) {
+  const g = r => Array.isArray(r) && isDay(r[0]) && isDay(r[2]) && dayGap(r[0], r[2]) > 5 && dayGap(r[0], r[2]) < 200, o = (a || []).filter(g);
+  for (const r of (b || []).filter(g)) if (!o.some(x => Math.abs(dayGap(x[0], r[0])) < 15)) o.push(r);
+  return o.sort((x, y) => x[0] < y[0] ? -1 : 1);
+}
+// הדוח הבא: לפי היום שבו הוגש הדוח המקביל בשנה שעברה. בלי דוח כזה: 40 יום אחרי סוף הרבעון, או 60 אחרי סוף השנה. תמיד הערכה, ולכן רק תחילת, אמצע או סוף החודש
+function repTxt(rep, now = new Date()) {
+  const R = repJoin(rep), L = R[R.length - 1]; if (!L) return '';
+  const D = s => { const [y, m, d] = s.split('-'); return `${+d}.${+m}.${y.slice(2)}`; }, plus = (s, n) => new Date(Date.parse(s) + n * 864e5), P = R.find(r => Math.abs(dayGap(r[0], L[0]) - 274) < 25);
+  const K = R.filter(r => r[1] === 'K').pop(), yr = K && Math.abs(dayGap(K[0], L[0]) - 274) < 25, est = P ? plus(P[2], 365) : plus(L[0], 91 + (yr ? 60 : 40));
+  const day = est.getUTCDate(), when = `${day <= 10 ? 'בתחילת' : day <= 20 ? 'באמצע' : 'בסוף'} ${MONTHS[est.getUTCMonth()]} ${est.getUTCFullYear()}`;
+  return `הדוח האחרון: ${L[1] === 'K' ? 'השנה' : 'הרבעון'} שנגמר${L[1] === 'K' ? 'ה' : ''} ב־${D(L[0])}, הוגש ב־${D(L[2])}. ${now - est > 10 * 864e5 ? `הבא היה צפוי ${when}, וייתכן שכבר הוגש` : `הבא צפוי בערך ${when}`}.`;
+}
 async function edgarFor(t) {
   const T0 = String(t || '').toUpperCase().replace(/-/g, '.');
   if (!/^[A-Z.]{1,6}$/.test(T0)) return null;
@@ -1521,6 +1538,7 @@ function ownTTM(o, ys, yOf) {
   if (has(o.profitYears) && run('ni') < o.profitYears && run('niR') >= o.profitYears) o.profitYears = run('ni');
 }
 function mergeEdgar(o, ed) {
+  if (Array.isArray(ed.rep) && ed.rep.length) o._rep = repJoin(ed.rep, o._rep);
   const ys = splitAdjust(edYears(ed)).slice(-10);
   if (!ys.length) return false;
   const yOf = y => effY(y.end, parseInt(y.end, 10));
@@ -1693,6 +1711,7 @@ async function fetchFMP(t, key) {
   const dil = dilutionFrom(rows.map(r => ({ r, sh: num(r.weightedAverageShsOutDil) })));
   if (dil != null) { o.dilution = dil; o._dil1 = dilution1(rows.map(r => ({ r, sh: num(r.weightedAverageShsOutDil) }))); noteEst(o, 'dilution', 'לפי מספר המניות בדוחות השנתיים'); }
   const [est, flt, qi, gc, pt, cf, ra] = await Promise.all([soft('analyst-estimates', '&period=annual'), soft('shares-float'), soft('income-statement', '&period=quarter&limit=8'), soft('grades-consensus'), soft('price-target-consensus'), soft('cash-flow-statement'), soft('ratios')]);
+  { const inc = core[1].status === 'fulfilled' && Array.isArray(core[1].value) ? core[1].value : [], f = (r, k) => [String(r.date || '').slice(0, 10), k, String(r.filingDate || r.fillingDate || '').slice(0, 10)]; o._rep = repJoin([...inc.slice(0, 2).map(r => f(r, 'K')), ...(Array.isArray(qi) ? qi : []).map(r => f(r, r.period === 'Q4' ? 'K' : 'Q'))]); }
   // תזרים, תגמול במניות, תשואה על ההון, כיסוי ריבית ונזילות מהדוחות השנתיים
   const cfs = Array.isArray(cf) ? cf : [];
   const fmpIr = indFind(o._industry), fmpFin = (fmpIr && (fmpIr.sec === 'financials' || methodOf(fmpIr) !== 'pe')) || ['financials', 'realestate'].includes(secCode(o._sector, o._industry, false));
@@ -2400,6 +2419,8 @@ function analyze(d, q, S) {
   res.score = max ? Math.round(got / max * 100) : null;
   const why = [];
   const mustFail = all.filter(r => r.must && r.s === 'fail');
+  // כישלון בבדיקה חיונית: הציון לא עולה על 50, כדי שלא ייראה טוב לצד ״לא עומדת בכללים״ (מ־0.9.40)
+  if (mustFail.length && res.score > SCORE_CAP) { res.scoreFull = res.score; res.score = SCORE_CAP; }
   const otherFail = all.filter(r => !r.must && !r.warn && !r.ctx && r.s === 'fail');
   const warnFail = all.filter(r => r.warn && r.s === 'fail');
   const open = all.filter(r => (r.must || r.red) && r.s === 'na' && !(S.ignoreUnk && res.qrows.includes(r)));
@@ -2577,6 +2598,7 @@ function hbars(items, fmt) {
   const mx = Math.max(...ok.map(i => Math.abs(i.v))) || 1;
   return items.map(i => `<div class="hb ${i.c || ''}"><span>${esc(i.l)}</span><span class="tr"><i style="width:${has(i.v) ? Math.max(2, Math.abs(i.v) / mx * 100).toFixed(1) : 0}%"></i></span><span class="v num">${esc(has(i.v) ? fmt(i.v) : '—')}</span></div>`).join('');
 }
+const SCORE_CAP = 50;
 function ringSVG(score) {
   const r = 26, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, score || 0));
   return `<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}" fill="none" stroke-width="7" style="stroke:color-mix(in srgb,var(--mute) 18%,transparent)"/><circle cx="32" cy="32" r="${r}" fill="none" stroke-width="7" stroke-linecap="round" transform="rotate(-90 32 32)" stroke-dasharray="${(c * p / 100).toFixed(1)} ${c.toFixed(1)}" style="stroke:var(--blue)"/></svg>`;
@@ -2890,8 +2912,9 @@ function render(res) {
     <div class="kpis">
       ${im && !im.over ? `<div class="kpi"><span>צמיחה שהמחיר מניח</span><b class="${implCls(im)}${hasRange(im) ? ' rng' : ''}">${N(implDisp(im))}</b><span>בשנה, ב־5 השנים הבאות</span>${imBr ? `<span class="kpi-br">${imBr}</span>` : ''}</div>`
         : `<div class="kpi"><span>המחיר מול טווח השווי</span><b class="${lossNow(d) ? '' : posCls(d.price, fr)}">${N(posTxt(d.price, fr))}</b>${im && im.over ? '<span>המחיר מניח צמיחה של יותר מ־100% בשנה</span>' : ''}${lossNow(d) && fr && pos(d.price) ? '<span>השווי נשען על תחזיות, והחברה הפסידה בשנה האחרונה</span>' : ''}</div>`}
-      <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div></div>
+      <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div>${res.scoreFull ? `<span class="cap">${B(`לכל היותר ${SCORE_CAP}, כי נכשלה בבדיקה חיונית`)}</span>` : ''}</div>
     </div>
+    ${REP && repTxt(REP) ? `<p class="small rep">${B(repTxt(REP))}</p>` : ''}
     ${AUTO.on && AUTO.fx ? `<details class="more fx-note"><summary>הסכומים הומרו לדולר${fxCur ? ` מ־<bdi class="num">${fxCur}</bdi>` : ''}</summary><div class="in"><p class="small">${B(AUTO.fx)}</p></div></details>` : ''}
     ${checksHTML(res, openQ)}
     ${analystHTML(d)}
@@ -2954,7 +2977,8 @@ function reportText(res) {
   if (v.scen) L.push(`תרחישים: רע ${money(v.scen.bear)}, רגיל ${money(v.scen.base)}, טוב ${money(v.scen.bull)}`);
   if (v.dcf && !v.dcf.neg) L.push(`שווי לפי תזרים מזומנים: ${money(v.dcf.v)}`);
   if (v.impl && !String(res.lead).includes('המחיר מניח')) L.push(implTxt(v, res.d));
-  L.push(`ציון: ${res.score ?? '—'} מתוך 100`);
+  L.push(`ציון: ${res.score ?? '—'} מתוך 100${res.scoreFull ? ` (לכל היותר ${SCORE_CAP}, כי נכשלה בבדיקה חיונית)` : ''}`);
+  { const t = repTxt(REP); if (t) L.push(t); }
   if (ANALYST) L.push(`אנליסטים: ${anSummary(ANALYST)}. זו דעתם, לא חלק מהמסקנה.`);
   L.push('', 'חישוב:', ...v.steps.map(s => `- ${s}`), `- מכפיל סופי: ${v.mult ?? '—'}`);
   L.push('', 'בדיקות:', ...res.rows.map(r => `- ${r.name}: ${r.v} (${ST[r.s]})`));
@@ -3530,7 +3554,7 @@ function applyData(data, opts) {
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
   for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-  AUTO.on = true; AUTO.sic = typeof opts.sic === 'number' ? opts.sic : null; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; QTR = opts.qtr || null; relabelFiscal();
+  AUTO.on = true; AUTO.sic = typeof opts.sic === 'number' ? opts.sic : null; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; QTR = opts.qtr || null; REP = opts.rep || null; relabelFiscal();
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   return n;
 }
@@ -3861,7 +3885,8 @@ async function goClaude(q0) {
     const L = hist[hist.length - 1], fy1 = Object.keys(revF).map(Number).filter(y => y > L.y).sort((a, b) => a - b)[0];
     if (pos(L.rev) && fy1 != null && revF[fy1] < 0.8 * L.rev) { revF = null; revFNote = `תחזית ההכנסות לא מוצגת בגרף, כי היא נמוכה בהרבה מההכנסות שדווחו (${Math.round(L.rev).toLocaleString('en-US')} מיליון ב־${L.y}), וכנראה נמדדת אחרת`; }
   }
-  const n = applyData(data, { sic: data._sic, ticker, hist, analyst: an, revF, niF, fx: fxNote, rfSrc: rfR && rfR.src, sanity: sanity(data, { mcap, hist, an, fd }), secM: imC ? imC.secM : sc.m });
+  const rep = data._rep && data._rep.length ? data._rep : null; delete data._rep;
+  const n = applyData(data, { rep, sic: data._sic, ticker, hist, analyst: an, revF, niF, fx: fxNote, rfSrc: rfR && rfR.src, sanity: sanity(data, { mcap, hist, an, fd }), secM: imC ? imC.secM : sc.m });
   for (const [k, b] of edEst) addSource({ label: FMAP[k].l, shown: b });
   if (revFNote) addSource({ label: 'תחזית הכנסות', shown: revFNote });
   if (an) addSource({ label: 'המלצות אנליסטים', shown: anSummary(an), period: an.date, source: an.src });
@@ -4258,8 +4283,9 @@ async function goProv(q) {
     clearSources();
     const cfOld = data._cfOld && !has(data.fcfTTM) ? data._cfOld : null, dil1 = data._dil1;
     // רבעונים רק בדולר, כי התחזיות בדולר
+    const rep = data._rep && data._rep.length ? data._rep : null; delete data._rep;
     const qtr = isUS && Array.isArray(data._qtr) ? data._qtr : null; delete data._qtr;
-    const n = applyData(data, { sic: data._sic, ticker: m.s, hist, analyst, revF, niF, ttmY, pyAvail, fcfNi, fx: fxNote, rfSrc: rfR && rfR.src, secM: im ? im.secM : secM, basisK, cfOld, dil1, qtr });
+    const n = applyData(data, { sic: data._sic, ticker: m.s, hist, analyst, revF, niF, ttmY, pyAvail, fcfNi, fx: fxNote, rfSrc: rfR && rfR.src, secM: im ? im.secM : secM, basisK, cfOld, dil1, qtr, rep });
     extraSources(xinfo, rfR, ir && im ? indTxt(ir, im) : null);
     if (fxNote) addSource({ label: 'המרת מטבע', shown: fxNote });
     if (analyst) addSource({ label: 'המלצות אנליסטים', shown: anSummary(analyst) });
@@ -4321,7 +4347,7 @@ function stopRun() {
 function clearResult() {
   setData({}, true); setQual({}, true); $('ticker').value = '';
   AUTO.on = false; AUTO.fx = null; AUTO.rfSrc = null; AUTO.pyAvail = null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = '';
-  HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); SANITY = []; CFWARN = []; CFOLD = null; DIL1 = null; QTR = null;
+  HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); SANITY = []; CFWARN = []; CFOLD = null; DIL1 = null; QTR = null; REP = null;
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   clearSources(); run();
@@ -4333,18 +4359,21 @@ run();
 
 /* ---------- מניות מובילות ---------- */
 // הרשימה מחושבת פעם ביום בגיטהאב (scripts/top-daily.mjs) ונשמרת ב־data/top/list.json. בדף בקלוד אין גישה לרשת, ולכן שם מוצג העותק שנכנס בזמן הבנייה
-const TOP_SNAP = {"list":{"formula":"v1","date":"2026-12-28","prices":"2026-11-30","scored":652,"pass":206,"top":[{"t":"CF","name":"CF INDUSTRIES HOLDINGS, INC.","sec":"Chems","s":0.976,"V":1,"Q":0.929,"M":1,"ep":0.0832,"fp":0.1031,"q":0.1953,"mom":0.5405,"p":119.5,"pd":"2026-11-30","mcap":17481,"end":"2025-12-31","qe":"2026-09-30"},{"t":"MU","name":"MICRON TECHNOLOGY INC","sec":"BusEq","s":0.965,"V":0.946,"Q":0.971,"M":0.978,"ep":0.1162,"fp":0.0806,"q":0.4578,"mom":1.2108,"p":646.95,"pd":"2026-11-30","mcap":731477,"end":"2026-09-03","qe":"2026-12-03"},{"t":"VIRT","name":"Virtu Financial, Inc.","sec":"Money","s":0.937,"V":0.902,"Q":0.91,"M":1,"ep":0.0924,"fp":null,"q":0.296,"mom":0.67,"p":57.28,"pd":"2026-11-30","mcap":5067,"end":"2025-12-31","qe":"2026-09-30"},{"t":"EXEL","name":"EXELIXIS, INC.","sec":"Hlth","s":0.887,"V":0.794,"Q":0.985,"M":0.882,"ep":0.0475,"fp":0.0532,"q":0.3109,"mom":0.6214,"p":67.45,"pd":"2026-11-25","mcap":16459,"end":"2026-01-02","qe":"2026-10-02"},{"t":"MAS","name":"Masco Corporation","sec":"Manuf","s":0.864,"V":0.761,"Q":0.944,"M":0.887,"ep":0.0483,"fp":0.0517,"q":0.1965,"mom":0.3568,"p":86.93,"pd":"2026-11-27","mcap":16757,"end":"2025-12-31","qe":"2026-09-30"},{"t":"FTI","name":"TechnipFMC plc","sec":"Manuf","s":0.838,"V":0.768,"Q":0.887,"M":0.859,"ep":0.0411,"fp":0.0617,"q":0.1744,"mom":0.3357,"p":60.36,"pd":"2026-11-30","mcap":23470,"end":"2025-12-31","qe":"2026-09-30"},{"t":"TRV","name":"Travelers Companies, Inc.","sec":"Money","s":0.836,"V":0.77,"Q":0.811,"M":0.926,"ep":0.0777,"fp":null,"q":0.1912,"mom":0.3442,"p":394.71,"pd":"2026-11-24","mcap":80894,"end":"2025-12-31","qe":"2026-09-30"},{"t":"SPG","name":"SIMON PROPERTY GROUP, INC.","sec":"Money","s":0.82,"V":0.623,"Q":1,"M":0.836,"ep":0.0608,"fp":null,"q":0.8879,"mom":0.254,"p":235.27,"pd":"2026-11-30","mcap":76079,"end":"2025-12-31","qe":"2026-09-30"},{"t":"ACGL","name":"ARCH CAPITAL GROUP LTD.","sec":"Money","s":0.811,"V":0.959,"Q":0.787,"M":0.689,"ep":0.1242,"fp":null,"q":0.1817,"mom":0.1258,"p":108.82,"pd":"2026-11-23","mcap":35424,"end":"2025-12-31","qe":"2026-09-30"},{"t":"GL","name":"GLOBE LIFE INC.","sec":"Money","s":0.798,"V":0.918,"Q":0.828,"M":0.648,"ep":0.0979,"fp":null,"q":0.1944,"mom":0.103,"p":157.21,"pd":"2026-11-30","mcap":11860,"end":"2025-12-31","qe":"2026-09-30"}]},"history":{"start":"2026-12-28","cohorts":[{"d":"2026-12-28","ids":["CF","MU","VIRT","EXEL","MAS","FTI","TRV","SPG","ACGL","GL"]}]}};
+const TOP_SNAP = {"list":{"formula":"v1","date":"2026-12-28","prices":"2026-11-30","scored":671,"pass":211,"top":[{"t":"CF","name":"CF INDUSTRIES HOLDINGS, INC.","sec":"Chems","s":0.976,"V":1,"Q":0.929,"M":1,"ep":0.0832,"fp":0.1031,"q":0.1953,"mom":0.5405,"p":119.5,"pd":"2026-11-30","mcap":17481,"end":"2025-12-31","qe":"2026-09-30"},{"t":"MU","name":"MICRON TECHNOLOGY INC","sec":"BusEq","s":0.965,"V":0.946,"Q":0.971,"M":0.978,"ep":0.1162,"fp":0.0806,"q":0.4578,"mom":1.2108,"p":646.95,"pd":"2026-11-30","mcap":731477,"end":"2026-09-03","qe":"2026-12-03"},{"t":"VIRT","name":"Virtu Financial, Inc.","sec":"Money","s":0.938,"V":0.899,"Q":0.915,"M":1,"ep":0.0924,"fp":null,"q":0.296,"mom":0.67,"p":57.28,"pd":"2026-11-30","mcap":5067,"end":"2025-12-31","qe":"2026-09-30"},{"t":"EXEL","name":"EXELIXIS, INC.","sec":"Hlth","s":0.89,"V":0.8,"Q":0.986,"M":0.886,"ep":0.0475,"fp":0.0532,"q":0.3109,"mom":0.6214,"p":67.45,"pd":"2026-11-25","mcap":16459,"end":"2026-01-02","qe":"2026-10-02"},{"t":"MAS","name":"Masco Corporation","sec":"Manuf","s":0.861,"V":0.764,"Q":0.944,"M":0.875,"ep":0.0483,"fp":0.0517,"q":0.1965,"mom":0.3568,"p":86.93,"pd":"2026-11-27","mcap":16757,"end":"2025-12-31","qe":"2026-09-30"},{"t":"TRV","name":"Travelers Companies, Inc.","sec":"Money","s":0.84,"V":0.775,"Q":0.814,"M":0.93,"ep":0.0777,"fp":null,"q":0.1912,"mom":0.3442,"p":394.71,"pd":"2026-11-24","mcap":80894,"end":"2025-12-31","qe":"2026-09-30"},{"t":"FTI","name":"TechnipFMC plc","sec":"Manuf","s":0.836,"V":0.771,"Q":0.889,"M":0.847,"ep":0.0411,"fp":0.0617,"q":0.1744,"mom":0.3357,"p":60.36,"pd":"2026-11-30","mcap":23470,"end":"2025-12-31","qe":"2026-09-30"},{"t":"SPG","name":"SIMON PROPERTY GROUP, INC.","sec":"Money","s":0.827,"V":0.636,"Q":1,"M":0.845,"ep":0.0608,"fp":null,"q":0.8879,"mom":0.254,"p":235.27,"pd":"2026-11-30","mcap":76079,"end":"2025-12-31","qe":"2026-09-30"},{"t":"ACGL","name":"ARCH CAPITAL GROUP LTD.","sec":"Money","s":0.817,"V":0.961,"Q":0.791,"M":0.698,"ep":0.1242,"fp":null,"q":0.1817,"mom":0.1258,"p":108.82,"pd":"2026-11-23","mcap":35424,"end":"2025-12-31","qe":"2026-09-30"},{"t":"GL","name":"GLOBE LIFE INC.","sec":"Money","s":0.801,"V":0.915,"Q":0.829,"M":0.659,"ep":0.0979,"fp":null,"q":0.1944,"mom":0.103,"p":157.21,"pd":"2026-11-30","mcap":11860,"end":"2025-12-31","qe":"2026-09-30"}],"sectors":{"BusEq":{"n":47,"top":[{"t":"MU","name":"MICRON TECHNOLOGY INC","sec":"BusEq","V":0.946,"Q":0.971,"M":0.978},{"t":"NTAP","name":"NetApp, Inc.","sec":"BusEq","V":0.741,"Q":0.712,"M":0.914},{"t":"FTNT","name":"FORTINET, INC.","sec":"BusEq","V":0.331,"Q":0.892,"M":0.942},{"t":"MANH","name":"MANHATTAN ASSOCIATES, INC.","sec":"BusEq","V":0.349,"Q":0.978,"M":0.82},{"t":"AAPL","name":"Apple Inc.","sec":"BusEq","V":0.442,"Q":0.95,"M":0.748},{"t":"LOGI","name":"LOGITECH INTERNATIONAL S.A.","sec":"BusEq","V":0.86,"Q":0.906,"M":0.338},{"t":"MTD","name":"Mettler-Toledo International Inc.","sec":"BusEq","V":0.414,"Q":0.899,"M":0.712},{"t":"JKHY","name":"JACK HENRY & ASSOCIATES, INC.","sec":"BusEq","V":0.788,"Q":0.885,"M":0.345},{"t":"KEYS","name":"KEYSIGHT TECHNOLOGIES, INC.","sec":"BusEq","V":0.615,"Q":0.59,"M":0.791},{"t":"UI","name":"UBIQUITI INC.","sec":"BusEq","V":0.396,"Q":0.964,"M":0.633}]},"Chems":{"n":3,"top":[{"t":"CF","name":"CF INDUSTRIES HOLDINGS, INC.","sec":"Chems","V":1,"Q":0.929,"M":1},{"t":"CHD","name":"CHURCH & DWIGHT CO., INC.","sec":"Chems","V":0.679,"Q":0.786,"M":0.857},{"t":"PPG","name":"PPG INDUSTRIES INC","sec":"Chems","V":0.857,"Q":0.429,"M":0.357}]},"Durbl":{"n":2,"top":[{"t":"PCAR","name":"PACCAR Inc","sec":"Durbl","V":0.688,"Q":0.625,"M":0.375},{"t":"TSLA","name":"Tesla, Inc.","sec":"Durbl","V":0.188,"Q":0.75,"M":0.25}]},"Enrgy":{"n":4,"top":[{"t":"SLB","name":"SLB LIMITED/NV","sec":"Enrgy","V":0.429,"Q":0.429,"M":0.571},{"t":"XOM","name":"Exxon Mobil Corporation","sec":"Enrgy","V":0.214,"Q":0.286,"M":0.643},{"t":"CVX","name":"Chevron Corp","sec":"Enrgy","V":0.071,"Q":0.214,"M":0.786},{"t":"HAL","name":"HALLIBURTON COMPANY","sec":"Enrgy","V":0.429,"Q":0.357,"M":0.214}]},"Hlth":{"n":16,"top":[{"t":"EXEL","name":"EXELIXIS, INC.","sec":"Hlth","V":0.8,"Q":0.986,"M":0.886},{"t":"DXCM","name":"DEXCOM, INC.","sec":"Hlth","V":0.486,"Q":0.957,"M":0.6},{"t":"UTHR","name":"United Therapeutics Corporation","sec":"Hlth","V":0.779,"Q":0.9,"M":0.357},{"t":"WST","name":"WEST PHARMACEUTICAL SERVICES, INC.","sec":"Hlth","V":0.307,"Q":0.857,"M":0.829},{"t":"RMD","name":"ResMed Inc.","sec":"Hlth","V":0.764,"Q":0.914,"M":0.229},{"t":"JNJ","name":"Johnson & Johnson","sec":"Hlth","V":0.579,"Q":0.657,"M":0.657},{"t":"ZTS","name":"Zoetis Inc.","sec":"Hlth","V":0.929,"Q":0.886,"M":0.057},{"t":"REGN","name":"REGENERON PHARMACEUTICALS, INC.","sec":"Hlth","V":0.721,"Q":0.643,"M":0.486},{"t":"NBIX","name":"NEUROCRINE BIOSCIENCES, INC.","sec":"Hlth","V":0.6,"Q":0.829,"M":0.414},{"t":"UHS","name":"UNIVERSAL HEALTH SERVICES, INC.","sec":"Hlth","V":0.964,"Q":0.614,"M":0.157}]},"Manuf":{"n":28,"top":[{"t":"MAS","name":"Masco Corporation","sec":"Manuf","V":0.764,"Q":0.944,"M":0.875},{"t":"FTI","name":"TechnipFMC plc","sec":"Manuf","V":0.771,"Q":0.889,"M":0.847},{"t":"LMT","name":"LOCKHEED MARTIN CORPORATION","sec":"Manuf","V":0.66,"Q":0.806,"M":0.806},{"t":"NDSN","name":"NORDSON CORPORATION","sec":"Manuf","V":0.556,"Q":0.75,"M":0.861},{"t":"DECK","name":"DECKERS OUTDOOR CORP","sec":"Manuf","V":0.986,"Q":1,"M":0.167},{"t":"MLI","name":"MUELLER INDUSTRIES, INC","sec":"Manuf","V":0.924,"Q":0.958,"M":0.222},{"t":"ITW","name":"ILLINOIS TOOL WORKS INC","sec":"Manuf","V":0.514,"Q":0.931,"M":0.597},{"t":"WTS","name":"WATTS WATER TECHNOLOGIES INC","sec":"Manuf","V":0.361,"Q":0.778,"M":0.833},{"t":"SNA","name":"Snap-on Inc","sec":"Manuf","V":0.806,"Q":0.736,"M":0.403},{"t":"GGG","name":"GRACO INC.","sec":"Manuf","V":0.778,"Q":0.972,"M":0.153}]},"Money":{"n":59,"top":[{"t":"VIRT","name":"Virtu Financial, Inc.","sec":"Money","V":0.899,"Q":0.915,"M":1},{"t":"TRV","name":"Travelers Companies, Inc.","sec":"Money","V":0.775,"Q":0.814,"M":0.93},{"t":"SPG","name":"SIMON PROPERTY GROUP, INC.","sec":"Money","V":0.636,"Q":1,"M":0.845},{"t":"ACGL","name":"ARCH CAPITAL GROUP LTD.","sec":"Money","V":0.961,"Q":0.791,"M":0.698},{"t":"GL","name":"GLOBE LIFE INC.","sec":"Money","V":0.915,"Q":0.829,"M":0.659},{"t":"CINF","name":"CINCINNATI FINANCIAL CORPORATION","sec":"Money","V":0.791,"Q":0.729,"M":0.752},{"t":"PGR","name":"PROGRESSIVE CORP/OH/","sec":"Money","V":0.798,"Q":0.961,"M":0.504},{"t":"LAMR","name":"LAMAR ADVERTISING CO/NEW","sec":"Money","V":0.372,"Q":0.984,"M":0.86},{"t":"AIZ","name":"Assurant, Inc.","sec":"Money","V":0.574,"Q":0.705,"M":0.922},{"t":"AMP","name":"AMERIPRISE FINANCIAL, INC.","sec":"Money","V":0.806,"Q":0.977,"M":0.411}]},"NoDur":{"n":10,"top":[{"t":"TPR","name":"Tapestry, Inc","sec":"NoDur","V":0.86,"Q":1,"M":0.2},{"t":"BF.B","name":"Brown-Forman Corporation","sec":"NoDur","V":0.72,"Q":0.56,"M":0.6},{"t":"PM","name":"Philip Morris International Inc.","sec":"NoDur","V":0.38,"Q":0.72,"M":0.68},{"t":"CTAS","name":"Cintas Corporation","sec":"NoDur","V":0.14,"Q":0.88,"M":0.72},{"t":"LULU","name":"lululemon athletica inc.","sec":"NoDur","V":0.92,"Q":0.76,"M":0},{"t":"MNST","name":"Monster Beverage Corp","sec":"NoDur","V":0.18,"Q":0.84,"M":0.52},{"t":"RL","name":"Ralph Lauren Corporation","sec":"NoDur","V":0.32,"Q":0.6,"M":0.56},{"t":"NYT","name":"THE NEW YORK TIMES COMPANY","sec":"NoDur","V":0.38,"Q":0.8,"M":0.28},{"t":"NWSA","name":"NEWS CORPORATION","sec":"NoDur","V":0.6,"Q":0.32,"M":0.32},{"t":"HRL","name":"Hormel Foods Corporation","sec":"NoDur","V":0.6,"Q":0.36,"M":0.16}]},"Other":{"n":22,"top":[{"t":"INCY","name":"INCYTE CORPORATION","sec":"Other","V":0.693,"Q":0.841,"M":0.807},{"t":"EXPD","name":"EXPEDITORS INTERNATIONAL OF WASHINGTON, INC.","sec":"Other","V":0.449,"Q":0.864,"M":0.886},{"t":"V","name":"VISA INC.","sec":"Other","V":0.307,"Q":0.92,"M":0.818},{"t":"MA","name":"Mastercard Incorporated","sec":"Other","V":0.25,"Q":0.977,"M":0.739},{"t":"ALLE","name":"Allegion plc","sec":"Other","V":0.551,"Q":0.648,"M":0.75},{"t":"ACN","name":"Accenture plc","sec":"Other","V":0.824,"Q":0.75,"M":0.295},{"t":"NVR","name":"NVR, Inc.","sec":"Other","V":0.886,"Q":0.83,"M":0.136},{"t":"BKNG","name":"Booking Holdings Inc.","sec":"Other","V":0.795,"Q":0.966,"M":0.08},{"t":"ODFL","name":"OLD DOMINION FREIGHT LINE, INC.","sec":"Other","V":0.273,"Q":0.909,"M":0.602},{"t":"EME","name":"EMCOR Group, Inc.","sec":"Other","V":0.574,"Q":0.625,"M":0.568}]},"Shops":{"n":19,"top":[{"t":"BBY","name":"BEST BUY CO., INC.","sec":"Shops","V":0.897,"Q":0.466,"M":0.931},{"t":"WSM","name":"WILLIAMS-SONOMA, INC.","sec":"Shops","V":0.647,"Q":0.948,"M":0.621},{"t":"GWW","name":"W.W. GRAINGER, INC.","sec":"Shops","V":0.19,"Q":0.914,"M":0.897},{"t":"TGT","name":"TARGET CORPORATION","sec":"Shops","V":0.629,"Q":0.362,"M":1},{"t":"FAST","name":"FASTENAL CO","sec":"Shops","V":0.095,"Q":0.983,"M":0.862},{"t":"ROST","name":"Ross Stores, Inc.","sec":"Shops","V":0.345,"Q":0.845,"M":0.69},{"t":"AIT","name":"APPLIED INDUSTRIAL TECHNOLOGIES, INC.","sec":"Shops","V":0.569,"Q":0.672,"M":0.603},{"t":"PAG","name":"Penske Automotive Group, Inc.","sec":"Shops","V":0.862,"Q":0.121,"M":0.81},{"t":"TEL","name":"TE CONNECTIVITY PLC","sec":"Shops","V":0.879,"Q":0.724,"M":0.19},{"t":"CASY","name":"CASEY’S GENERAL STORES, INC.","sec":"Shops","V":0.25,"Q":0.603,"M":0.759}]},"Telcm":{"n":1,"top":[{"t":"FOXA","name":"Fox Corp","sec":"Telcm","V":0.188,"Q":0.25,"M":0.5}]},"Utils":{"n":0,"top":[]}}},"history":{"start":"2026-12-28","cohorts":[{"d":"2026-12-28","ids":["CF","MU","VIRT","EXEL","MAS","FTI","TRV","SPG","ACGL","GL"]}]}};
 const TOP_URLS = f => [`https://raw.githubusercontent.com/neriatsaf/stock-analyze/main/data/top/${f}.json`, `data/top/${f}.json`];
 const TOP_SEC = { NoDur: 'מוצרי צריכה', Durbl: 'רכב ומוצרים לבית', Manuf: 'תעשייה', Enrgy: 'אנרגיה', Chems: 'כימיה', BusEq: 'טכנולוגיה', Telcm: 'תקשורת', Utils: 'חשמל, גז ומים', Shops: 'מסחר', Hlth: 'בריאות', Money: 'פיננסים ונדל״ן', Other: 'שירותים ואחר' };
 const topDay = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? `${+m[3]}.${+m[2]}.${m[1].slice(2)}` : null; };
 // שם קצר: בלי סיומת משפטית, ובלי אותיות גדולות בלבד
-const topName = s => { let n = String(s || '').replace(/[\s,]+(inc|corp|corporation|co|company|companies|ltd|limited|plc|n\.?v|holdings?|group)\.?$/i, '').replace(/[\s,]+(inc|holdings?|group)\.?$/i, '').replace(/[,.\s&]+$/, '').trim() || String(s || ''); if (n.length > 4 && n === n.toUpperCase()) n = n.toLowerCase().replace(/(^|[\s\-&])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/(^|\s)([B-DF-HJ-NP-TV-Z][b-df-hj-np-tv-z]{1,2})(?=\s|$)/g, m => m.toUpperCase()); return n; };
+const topName = s => { let n = String(s || '').replace(/\s*\/[a-z ]{2,8}\/?\s*$/i, '').replace(/[\s,]+(inc|corp|corporation|co|company|companies|ltd|limited|plc|n\.?v|holdings?|group)\.?$/i, '').replace(/[\s,]+(inc|holdings?|group)\.?$/i, '').replace(/[,.\s&]+$/, '').trim() || String(s || ''); if (n.length > 4 && n === n.toUpperCase()) n = n.toLowerCase().replace(/(^|[\s\-&])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/(^|\s)([B-DF-HJ-NP-TV-Z][b-df-hj-np-tv-z]{1,2})(?=\s|$)/g, m => m.toUpperCase()); return n; };
 // שורה אחת: איפה החברה עומדת מול הענף שלה בכל אחד משלושת החלקים
-function topWhyLine(x) {
+function topWhyLine(x, inSec) {
   const p = v => Math.min(99, Math.round(v * 100)), one = (v, best, txt) => v >= 0.995 ? best : `${txt} מ־${p(v)}%`;
-  return `${TOP_SEC[x.sec] || TOP_SEC.Other}: ${one(x.V, 'הזולה ביותר', 'זולה')}, ${one(x.Q, 'הרווחית ביותר', 'רווחית')}, ${one(x.M, 'עלתה הכי הרבה', 'עלתה יותר')}`;
+  return `${inSec ? '' : `${TOP_SEC[x.sec] || TOP_SEC.Other}: `}${one(x.V, 'הזולה ביותר', 'זולה')}, ${one(x.Q, 'הרווחית ביותר', 'רווחית')}, ${one(x.M, 'עלתה הכי הרבה', 'עלתה יותר')}`;
 }
-const topOk = j => !!(j && topDay(j.date) && Array.isArray(j.top) && j.top.length && j.top.every(x => x && /^[A-Z][A-Z.\-]{0,9}$/.test(x.t) && [x.V, x.Q, x.M].every(v => typeof v === 'number' && v >= 0 && v <= 1)));
+const topRowOk = x => !!(x && /^[A-Z][A-Z.\-]{0,9}$/.test(x.t) && [x.V, x.Q, x.M].every(v => typeof v === 'number' && v >= 0 && v <= 1));
+const topOk = j => !!(j && topDay(j.date) && Array.isArray(j.top) && j.top.length && j.top.every(topRowOk));
+// הענפים שיש ברשימה: [מפתח, שם, כמה עברו את הכללים, המובילות]. בקובץ ישן בלי ענפים אין סינון
+const topSecs = j => Object.entries((j && j.sectors) || {}).filter(([k, s]) => TOP_SEC[k] && s && Array.isArray(s.top) && s.top.every(topRowOk)).map(([k, s]) => [k, TOP_SEC[k], Number(s.n) || 0, s.top]).sort((a, b) => a[1].localeCompare(b[1], 'he'));
 // תוצאת המעקב: המחזור הוותיק ביותר שיש לו כבר תוצאה, מול המדד באותם ימים
 function topTrack(h) {
   const c = ((h && h.cohorts) || []).map(c => ({ d: c.d, m: Object.entries(c.marks || {}).sort((a, b) => a[0] < b[0] ? -1 : 1).pop() })).filter(c => c.m && c.m[1].every(v => typeof v === 'number'));
@@ -4353,7 +4382,7 @@ function topTrack(h) {
   return `מעקב מאז ${topDay(c[0].d)}: הרשימות ${pct(avg(0), 1)}, המדד ${pct(avg(1), 1)}, בממוצע על ${c.length === 1 ? 'רשימה אחת' : `${c.length} רשימות חודשיות`} ובלי דיבידנדים.`;
 }
 // הרשימה הנעולה (scripts/top-fresh.mjs): מוצפנת, ונפתחת רק עם מפתח טיינגו שממנו היא נבנתה. המפתח נשמר רק בדפדפן ולא נשלח לשום מקום
-const TOP_KEY = 'sa.key.tiingo', TOP = { pub: null, fresh: null };
+const TOP_KEY = 'sa.key.tiingo', TOP = { pub: null, fresh: null, sec: '' };
 async function topOpen(b, key) {
   if (!(b.it >= 1e5 && b.it <= 1e6)) throw new Error('bad file'); // קובץ פגום לא יתקע את הדפדפן
   const bin = x => Uint8Array.from(atob(x), c => c.charCodeAt(0)), k = String(key || '').trim().toLowerCase();
@@ -4363,35 +4392,42 @@ async function topOpen(b, key) {
 }
 // חברה שכבר נותחה כאן: גם תוצאת הניתוח המלא שלה, כדי שהמקום ברשימה לא ייקרא כהמלצה
 function topSaved(t) {
-  const st = window.SAP && SAP._state, I = st && st.ready && st.items, e = I && (I[t] || I[t.replace(/\./g, '-')] || I[t.replace(/-/g, '.')]), r = e && Array.isArray(e.hist) && e.hist[e.hist.length - 1];
+  const r = window.SAP && SAP.last(t);
   if (!r || !r.verdict) return '';
   const d = new Date(r.at), day = isNaN(d) ? '' : ` מ־${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(2)}`;
-  return `<span class="sv"><i class="${/^v-[a-z]+$/.test(r.vc || '') ? r.vc : ''}"></i><span>${B(`הניתוח המלא${day}: ${r.verdict}${has(r.score) ? `, ${r.score}` : ''}`)}</span></span>`;
+  return `<span class="sv"><i class="${/^v-[a-z]+$/.test(r.vc || '') ? r.vc : ''}"></i><span>${B(`הניתוח המלא${day}: ${r.verdict}${has(r.score) && !SAP.preCap(r) ? `, ${r.score}` : ''}`)}</span></span>`;
 }
 function drawTop() {
   const el = $('topSec'), fresh = !!TOP.fresh, X = TOP.fresh || TOP.pub, j = X && X.list, h = X && X.history;
   if (!topOk(j)) { el.hidden = true; el.textContent = ''; return; }
-  const open = !!el.querySelector('details[open]');
+  const open = !!el.querySelector('details[open]'), secs = topSecs(j), cur = secs.find(s => s[0] === TOP.sec) || null, rows = cur ? cur[3] : j.top;
   el.innerHTML = `<div class="top-h"><h2 id="topT">מובילות לפי הכללים</h2><span class="small">${B(fresh ? `מחירי ${topDay(j.prices)}` : topDay(j.date))}</span></div>
   <p class="small">החברות עברו רק את הכללים שנבדקים מהדוחות. לא הוכח שהרשימה מנבאת עלייה, וזו לא המלצה.</p>
-  <ol>${j.top.slice(0, 10).map((x, i) => `<li><button type="button" data-t="${esc(x.t)}"><span class="rk">${i + 1}</span><span class="nm"><bdi>${esc(topName(x.name))}</bdi></span><span class="tk">${B(x.t)}</span><span class="wy">${B(topWhyLine(x))}</span>${x.nq ? `<span class="wy">בלי נתונים רבעוניים, נבדקה רק לפי הדוח השנתי</span>` : ''}${topSaved(x.t)}</button></li>`).join('')}</ol>
+  ${secs.length ? `<label class="sf"><span>ענף</span><select id="topSel"><option value="">כל הענפים</option>${secs.map(([k, n]) => `<option value="${k}"${cur && cur[0] === k ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
+  ${cur && rows.length < 10 ? `<p class="small few">${B(!rows.length ? 'אף חברה בענף הזה לא עברה את הכללים.' : rows.length === 1 ? 'רק חברה אחת בענף הזה עברה את הכללים.' : `רק ${rows.length} חברות בענף הזה עברו את הכללים.`)}</p>` : ''}
+  <ol>${rows.slice(0, 10).map((x, i) => `<li><button type="button" data-t="${esc(x.t)}"><span class="rk">${i + 1}</span><span class="nm"><bdi>${esc(topName(x.name))}</bdi></span><span class="tk">${B(x.t)}</span><span class="wy">${B(topWhyLine(x, !!cur))}</span>${x.nq ? `<span class="wy">בלי נתונים רבעוניים, נבדקה רק לפי הדוח השנתי</span>` : ''}${topSaved(x.t)}</button></li>`).join('')}</ol>
   <details${open ? ' open' : ''}><summary>איך הרשימה נקבעת</summary>
   <p>${B(`נכנסות רק חברות שלא נכשלו באף כלל מספרי, גם לפי הדוח השנתי וגם לפי ארבעת הרבעונים האחרונים. חברה שאין לה נתונים רבעוניים נבדקת רק לפי הדוח השנתי, וכתוב לידה. תחזיות, אירועים חד־פעמיים ושאלות על העסק נבדקים רק בניתוח המלא, ולכן התוצאה שם יכולה להיות שונה.`)}</p>
   <p>${B(`הדירוג עצמו הוא לפי הדוח השנתי, ממוצע של שלושה חלקים, כל אחד מול חברות באותו ענף: מחיר ביחס לרווח ולתזרים, רווחיות העסק, והעלייה ב־12 החודשים בלי האחרון. האחוזים ליד כל חברה: מכמה מחברות הענף היא זולה יותר, רווחית יותר ועלתה יותר.`)}</p>
-  <p>${B(`דורגו ${Number(j.scored) || '—'} חברות, ו־${Number(j.pass) || '—'} עברו את הכללים. ${fresh ? `הזול והיקר לפי מחירי הסגירה של ${topDay(j.prices) || '—'}.` : `המחירים בדירוג הם מחירים רשמיים עד ${topDay(j.prices) || '—'}, שמתפרסמים באיחור.`} בלחיצה על חברה נפתח ניתוח במחיר עדכני.`)}</p>
+  <p>${B(`דורגו ${Number(j.scored) || '—'} חברות, ו־${Number(j.pass) || '—'} עברו את הכללים. ${fresh ? `הזול והיקר לפי מחירי הסגירה של ${topDay(j.prices) || '—'}.` : `המחירים בדירוג הם מחירים רשמיים עד ${topDay(j.prices) || '—'}, שמתפרסמים באיחור.`} ${cur ? `בענף הזה עברו ${cur[2]}. ` : ''}בלחיצה על חברה נפתח הניתוח האחרון ששמור שלה. אם אין כזה, נעשה ניתוח חדש במחיר עדכני.`)}</p>
   <p>${B('בבדיקה על השנים 2015 עד 2026, לפני שנוספה הבדיקה של הרבעונים, עשר המובילות הניבו 11.7% בשנה והמדד 13.5%.')} ${B(topTrack(h))}</p></details>
   <div class="lk">${fresh ? '<button type="button" class="link" data-lk="off">חזרה למחירים הרשמיים</button>' : '<button type="button" class="link" data-lk="ask" aria-expanded="false" aria-controls="topKeyBox">לפי מחירי הסגירה האחרונים</button>'}
   <form id="topKeyBox" hidden autocomplete="off"><label for="topKey">מפתח טיינגו שלך. הוא נשמר רק בדפדפן הזה.</label><div class="kr"><input id="topKey" class="n" type="password" autocomplete="off" spellcheck="false"><button type="submit" class="main">פתיחה</button></div></form>
   <div class="msg" id="topMsg" role="status"></div></div>`;
   el.hidden = false;
 }
-$('topSec').addEventListener('click', e => {
+// לחיצה על חברה: הניתוח השמור האחרון שלה נפתח מיד, עם התאריך וכפתור לניתוח מחדש. אם אין כזה, נעשה ניתוח חדש
+$('topSec').addEventListener('click', async e => {
   const b = e.target.closest && e.target.closest('button'); if (!b) return;
   if (b.dataset.lk === 'ask') { const f = $('topKeyBox'); f.hidden = !f.hidden; b.setAttribute('aria-expanded', String(!f.hidden)); if (!f.hidden) $('topKey').focus(); return; }
   if (b.dataset.lk === 'off') { store.set(TOP_KEY, null); TOP.fresh = null; drawTop(); say($('topMsg'), 'המפתח נמחק מהדפדפן הזה.', true); return; }
-  if (!b.dataset.t || busy) return;
-  $('q').value = b.dataset.t; $('goForm').requestSubmit(); window.scrollTo({ top: 0 });
+  const t = b.dataset.t; if (!t || busy) return;
+  const back = () => { const r = [...$('topSec').querySelectorAll('button[data-t]')].find(x => x.dataset.t === t); if (r) { r.focus({ preventScroll: true }); if (r.scrollIntoView) r.scrollIntoView({ block: 'center' }); } };
+  if (window.SAP && await SAP.openLast(t, back).catch(() => false)) { say($('goMsg'), '', true); return; }
+  if (busy) return;
+  $('q').value = t; $('goForm').requestSubmit(); window.scrollTo({ top: 0 });
 });
+$('topSec').addEventListener('change', e => { if (e.target.id !== 'topSel') return; TOP.sec = e.target.value; drawTop(); $('topSel').focus({ preventScroll: true }); });
 $('topSec').addEventListener('submit', async e => {
   e.preventDefault(); const k = cleanKey($('topKey').value); if (!k) return;
   say($('topMsg'), 'פותח…', true); const r = await topFresh(k);
@@ -4479,6 +4515,8 @@ loadTop();
   /* ---------- מצב ---------- */
   const S = { items: {}, store: null, ready: false, ctx: null, last: null, clearArm: 0, open: null, opts: {}, panel: false, live: null, q: Promise.resolve() };
 
+  // ניתוח מלפני 0.9.40, שבו חברה שנכשלה בבדיקה חיונית יכלה לקבל יותר מ־50. המספר השמור לא משתנה, ורק נכתב לידו למה
+  const preCap = r => !!r && r.verdict === 'לא עומדת בכללים' && r.score > 50, CAPN = 'הציון הזה הוא מלפני הכלל שמגביל ל־50 חברה שנכשלה בבדיקה חיונית.';
   function recordOf(res, ctx) {
     const d = res.d || {}, v = res.val || {};
     return {
@@ -4750,13 +4788,13 @@ loadTop();
   // פותח ניתוח שמור במקום התוצאה, מהנתונים שנשמרו, בלי חיפוש ובלי מפתחות גישה
   async function showSaved(t, at) {
     const e = S.items[t], r = e && (e.hist || []).find(x => x.at === at); if (!r) return;
-    closeDlg($('sapHist')); closeDlg($('infoDlg'));
+    closeDlg($('sapHist')); closeDlg($('infoDlg')); S.back = null;
     const rep = $('report'); if (!rep) return;
     const snap = r.full ? await S.store.getFull(r.full).catch(() => null) : null;
     const sl = $('srcList'), sd = $('srcDet'), sc = $('srcCount');
     if (!document.body.classList.contains('sap-viewing')) S.before = { html: rep.innerHTML, src: sl ? sl.innerHTML : '', srcHidden: sd ? sd.hidden : true, srcN: sc ? sc.textContent : '' };
     document.body.classList.add('sap-viewing');
-    const head = `<div class="sap-saved" role="note"><p><b>ניתוח שמור</b> מ־${dateS(r.at)} ${timeS(r.at)}${r.ver ? `, גרסה ${ltr(r.ver)}` : ''}. המסקנה והמספרים הם כפי שהיו אז.</p><div class="actions"><button type="button" class="sm" data-sap="again" data-t="${esc(t)}">ניתוח מחדש</button><button type="button" class="sm" data-sap="closeSaved">חזרה</button></div></div>`;
+    const head = `<div class="sap-saved" role="note"><p><b>ניתוח שמור</b> מ־${dateS(r.at)} ${timeS(r.at)}${r.ver ? `, גרסה ${ltr(r.ver)}` : ''}. המסקנה והמספרים הם כפי שהיו אז.${preCap(r) ? ` ${CAPN.replace('50', ltr('50'))}` : ''}</p><div class="actions"><button type="button" class="sm" data-sap="again" data-t="${esc(t)}">ניתוח מחדש</button><button type="button" class="sm" data-sap="closeSaved">חזרה</button></div></div>`;
     rep.innerHTML = head;
     if (snap && snap.html) {
       rep.appendChild(clean(snap.html));
@@ -4779,10 +4817,11 @@ loadTop();
     const sl = $('srcList'), sd = $('srcDet'), sc = $('srcCount');
     if (b && sl) sl.innerHTML = b.src; if (b && sd) sd.hidden = b.srcHidden; if (b && sc) sc.textContent = b.srcN;
     if (!b && sd) sd.hidden = true;
+    const f = S.back; S.back = null; if (f) f();
   }
   function histHTML(e) {
     const rows = (e.hist || []).slice().reverse();
-    return `<ul class="sap-rec">${rows.map((r, i) => { const prev = rows[i + 1]; const mark = prev && prev.verdict && r.verdict !== prev.verdict ? ' <b>(השתנה)</b>' : ''; return `<li>${dateS(r.at)}: ${esc(r.verdict || '—')}${mark}, מחיר ${money(r.price)}, שווי הוגן ${money(r.fair)}, תשואה צפויה ${pctS(r.annual, 1)} לשנה, ציון ${fin(r.score) ? ltr(String(r.score)) : '—'}${r.src === 'claude' ? ', נתונים מ־Claude' : ''}</li>`; }).join('')}</ul>`;
+    return `<ul class="sap-rec">${rows.map((r, i) => { const prev = rows[i + 1]; const mark = prev && prev.verdict && r.verdict !== prev.verdict ? ' <b>(השתנה)</b>' : ''; return `<li>${dateS(r.at)}: ${esc(r.verdict || '—')}${mark}, מחיר ${money(r.price)}, שווי הוגן ${money(r.fair)}, תשואה צפויה ${pctS(r.annual, 1)} לשנה, ציון ${fin(r.score) ? ltr(String(r.score)) + (preCap(r) ? ' (לפני ההגבלה ל־50)' : '') : '—'}${r.src === 'claude' ? ', נתונים מ־Claude' : ''}</li>`; }).join('')}</ul>`;
   }
 
   /* ---------- פעולות ---------- */
@@ -4900,7 +4939,16 @@ loadTop();
     return readyP;
   }
 
-  window.SAP = Object.freeze({ version: VERSION, init, saved, refresh, decorate, _state: S });
+  // הניתוח האחרון ששמור למניה, אם יש: מוצג מיד, בלי חיפוש. מחזיר false כשאין, ואז מי שקרא מריץ ניתוח חדש
+  // קריאת הניתוחים השמורים יכולה עוד לא להסתיים כשלוחצים מיד אחרי פתיחת הדף, ולכן מחכים לה עד ארבע שניות. back: לאן חוזרים בלחיצה על ״חזרה״
+  const find = t => [t, t.replace(/\./g, '-'), t.replace(/-/g, '.')].map(k => S.items[k]).find(e => latest(e)) || null;
+  async function openLast(t, back) {
+    if (!S.ready) await Promise.race([whenReady(), new Promise(r => setTimeout(r, 4000))]);
+    const e = S.ready && find(normT(t)); if (!e) return false;
+    await showSaved(e.t, latest(e).at); S.back = back || null;
+    return true;
+  }
+  window.SAP = Object.freeze({ version: VERSION, init, saved, refresh, decorate, openLast, preCap, last: t => S.ready ? latest(find(normT(t))) : null, _state: S });
   // מציגים את רשימת המעקב והחיפושים האחרונים כבר בפתיחת הדף, לא רק אחרי הניתוח הראשון
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => whenReady()); else setTimeout(() => whenReady(), 0);
 })();

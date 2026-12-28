@@ -73,4 +73,16 @@ A correction of data. The formula, the weights, the thresholds and the entry gat
 
 Known limits
 - Prices are not adjusted for spin-offs, so the trend of a company that spun off a large part looks weaker than the holder's result (Honeywell, DuPont).
-- About 20 companies have no usable market value, mostly because the share count is reported by class (Visa, Berkshire Hathaway, Hershey), and are not ranked.
+- About 20 companies had no usable market value, mostly because the share count is reported by class (Visa, Berkshire Hathaway, Hershey). Fixed in 0.9.40, see below.
+
+## Share counts by class, 28.12.2026 (0.9.40)
+A correction of data. The formula, the weights, the thresholds and the entry gate did not change.
+- When the bulk data gives no usable market value, the count is read from the company's last report. Each class counts by its earnings per share against the traded class. A class with no right to the profit is not counted, because the reported profit excludes its part too.
+- The count is accepted only if it agrees within 20% with a second figure from the same reports (profit of the common holders over earnings per share, or the weighted average count), and is not below the shares held by the public. A depositary share is converted by the ratio in its title.
+- 19 of 22 companies are ranked now. Out: Cheniere Partners (part of the profit goes to the general partner), Liberty Media Formula One (its annual figures include a company that was split off) and TKO (no capital spending in the data).
+- About 25 more companies are not ranked because their capital spending is not tagged under a usual name (ConocoPhillips, Airbnb, NextEra). This is not new.
+- The list also gives up to ten leading companies for each sector, by the same score. The forward record still follows only the main list of ten.
+- The ten companies stayed the same. The lists saved earlier that day stay as saved.
+
+Known limit
+- In a company where part of the group belongs to partners (Ryan Specialty, Ares, Sunoco), cash flow is of the whole group and the market value is of the traded class, so it looks cheaper on that part. None of them passes the entry rules today.

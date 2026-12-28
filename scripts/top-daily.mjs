@@ -50,6 +50,13 @@ export function mcapOf(c, a, s, sh, price) {
   if (fl) { const t0 = Date.parse(fl.d), k = Object.keys(s.p).map(x => [Math.abs(Date.parse(iso(s.p[x][1])) - t0), x]).sort((x, y) => x[0] - y[0])[0]; if (k && k[0] < 25 * 864e5) { const ref = fl.v * price / s.p[k[1]][0], g = c0.find(n => n * price / ref > 0.85 && n * price / ref < 6); return g ? g * price : null; } }
   const g = c0.find((n, i) => c0.some((m, j) => j > i && near(n, m, 0.15))); return g ? g * price : null;
 }
+// כשהנתונים המרוכזים לא מספיקים: מספר המניות מתוך הדוח האחרון עצמו (top-classes.mjs). המניות שבידי הציבור לא יכולות להיות יותר מכל המניות,
+// ולכן זה נבדק מול השווי הציבורי שהחברה דיווחה (עד 20% סטייה, ו־25% כששתי הראיות כמעט זהות: רכישה עצמית מקטינה את מספר המניות מאז)
+export function mcapCl(x, s, price) {
+  if (!x || !(x.n > 0) || x.why) return null; const n = x.n / s.f(x.d.replace(/-/g, ''));
+  if (x.f) { const t0 = Date.parse(x.f[0]), k = Object.keys(s.p).map(k => [Math.abs(Date.parse(iso(s.p[k][1])) - t0), k]).sort((a, b) => a[0] - b[0])[0]; if (k && k[0] < 25 * 864e5 && n < (near(x.n, x.n2, 0.05) ? 0.75 : 0.8) * x.f[1] / s.p[k[1]][0]) return null; }
+  return n * price;
+}
 // חצי החודש של תאריך
 export const halfOf = D => `${D.slice(0, 4)}${D.slice(5, 7)}${Number(D.slice(8, 10)) <= 15 ? 'a' : 'b'}`;
 // מחירים טריים (fresh: { T: [מחיר, YYYYMMDD] }): נכנסים כנקודת מחיר נוספת אחרי הרשמיים, עם אותה בדיקת פיצולים
@@ -63,7 +70,7 @@ export function withFresh(S, fresh, D) {
 }
 // בלי מחירים טריים הכול לפי המחיר הרשמי האחרון. עם מחירים טריים: שווי השוק לפי הסגירה האחרונה, והמגמה לפי ההגדרה עצמה, 12 חודשים בלי האחרון
 export function compute(D, S, SH, read) {
-  const O = Object.keys(S.files).sort().pop(), E = S.fk ? [O, shift(halfOf(D), -2)].sort()[0] : O, xs = [], out = {}, no = r => { out[r] = (out[r] || 0) + 1; };
+  const O = Object.keys(S.files).sort().pop(), E = S.fk ? [O, shift(halfOf(D), -2)].sort()[0] : O, xs = [], out = {}, miss = [], no = r => { out[r] = (out[r] || 0) + 1; };
   for (const c of read()) {
     if (!c.sic) { no('sector'); continue; }
     const a = asOf(c, D, true); if (a.years.length < 4) { no('years'); continue; }
@@ -71,14 +78,14 @@ export function compute(D, S, SH, read) {
     const s = series(c.t, S, SH[c.t]); if (!s || s.bad) { no(s ? 'split' : 'price'); continue; }
     const p1 = at(s, E, [-1]), p0 = at(s, shift(E, -22), [1, -1]); if (!p1 || !p0) { no('price'); continue; }
     const pv = S.fk ? s.p[S.fk] : p1; if (!pv) { no('fresh'); continue; }
-    const mc = mcapOf(c, a, s, SH[c.t], pv[0]); if (!mc) { no('mcap'); continue; }
+    const mc = mcapOf(c, a, s, SH[c.t], pv[0]) || mcapCl(S.cl && S.cl[c.t], s, pv[0]); if (!mc) { no('mcap'); miss.push([c.t, c.cik]); continue; }
     const ru = rules(a, c._fm, D), rq = rulesQ(a, D, ru), x = measures({ t: c.t, sic: c.sic, a, mcap: mc, mom: p1[0] / p0[0] - 1, rules: ru, rq }); if (!x) { no('data'); continue; }
     x.name = c.name; x.p = pv[0]; x.pd = iso(pv[1]);
     // בלי נתונים רבעוניים, אף שהשנה האחרונה נגמרה לפני יותר מ־140 יום ודוח רבעוני היה אמור להתפרסם: נבדקה רק לפי הדוח השנתי, וכתוב כך ברשימה
     if (!rq && (Date.parse(D) - Date.parse(x.end)) / 864e5 > 140) x.nq = 1; xs.push(x);
   }
   const all = score(oneClass(xs)), ok = all.filter(x => x.ok);
-  return { E, all, ok, out, pd: ok.length ? ok.map(x => x.pd).sort().pop() : null };
+  return { E, all, ok, out, miss, pd: ok.length ? ok.map(x => x.pd).sort().pop() : null };
 }
 const r = (x, n) => Math.round(x * 10 ** n) / 10 ** n;
 // מניה שנמחקה מהמסחר או שאין לה מחיר בנקודה: לפי המחיר האחרון שהיה לה, ולא מושמטת.
@@ -96,6 +103,12 @@ export function track(H, S, SH) {
   return H;
 }
 export const topRows = ok => ok.slice(0, 10).map(x => ({ t: x.t, name: x.name, sec: x.sec, s: r(x.s, 3), V: r(x.V, 3), Q: r(x.Q, 3), M: r(x.M, 3), ep: r(x.ep, 4), fp: x.fp == null ? null : r(x.fp, 4), q: r(x.q, 4), mom: r(x.mom, 4), p: r(x.p, 2), pd: x.pd, mcap: Math.round(x.mcap), end: x.end, ...(x.rq ? { qe: x.rq.end } : {}), ...(x.nq ? { nq: 1 } : {}) }));
+// לכל ענף: כמה חברות עברו את הכללים, ועשר המובילות בו. אותו ציון, כי הוא כבר מחושב מול החברות באותו ענף
+export function bySector(all, ok) {
+  const o = {}, c = (x, n) => Math.round(x * 10 ** n) / 10 ** n; for (const x of all) o[x.sec] = o[x.sec] || { n: 0, top: [] };
+  for (const x of ok) { const s = o[x.sec]; s.n++; if (s.top.length < 10) s.top.push({ t: x.t, name: x.name, sec: x.sec, V: c(x.V, 3), Q: c(x.Q, 3), M: c(x.M, 3), ...(x.nq ? { nq: 1 } : {}) }); }
+  return Object.fromEntries(Object.entries(o).sort(([a], [b]) => a < b ? -1 : 1));
+}
 export const readCos = J => () => fs.readdirSync('data/edgar').filter(f => /^[A-Z.]+\.json$/.test(f)).map(f => { const c = J('data/edgar/' + f), fl = J('data/filings/' + f); c._fm = fl && fl.years; return c; }).filter(c => Array.isArray(c.years));
 // רשימה של יום שכבר נשמר לא נדרסת: מה שנרשם ראשון הוא מה שנמדד
 export function addDay(H, D, pd, ids) { if (H.days.some(d => d.d === D)) return H; H.days.push({ d: D, e: pd, ids }); H.days.sort((a, b) => a.d < b.d ? -1 : 1); return H; }
@@ -107,16 +120,17 @@ export function record(H, D, extra = {}) {
 }
 function main() {
   const J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, D = process.env.TOP_DATE || new Date().toISOString().slice(0, 10);
-  const S = J('data/top/px.json'), SH = J('data/top/shares.json'); if (!S || !SH) throw new Error('no prices'); S.ev = J('data/top/splits.json') || {};
+  const S = J('data/top/px.json'), SH = J('data/top/shares.json'); if (!S || !SH) throw new Error('no prices'); S.ev = J('data/top/splits.json') || {}; S.cl = J('data/top/classes.json') || {};
   const R = compute(D, S, SH, readCos(J));
   console.log('quarterly gate removed', R.all.filter(x => x.rules && x.rules.tested.length >= 4 && !x.rules.fails.length && x.rq && x.rq.fails.length).length, 'annual only', R.all.filter(x => x.ok && x.nq).length);
+  if (R.miss.length) console.log('no market value:', R.miss.map(x => `${x[0]} (${(S.cl[x[0]] || {}).why || 'below the public float'})`).join(', '));
   console.log('scored', R.all.length, 'pass', R.ok.length, 'left out', JSON.stringify(R.out), 'prices', R.pd);
   if (R.all.length < 350 || R.ok.length < 50) throw new Error('too few companies, old list kept');
   const top = topRows(R.ok);
   const H = record(J('data/top/history.json'), D);
   addDay(H, D, R.pd, top.map(x => x.t));
   track(H, S, SH); for (const p of H.prev || []) track(p, S, SH);
-  fs.writeFileSync('data/top/list.json', JSON.stringify({ formula: 'v1', date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top }, null, 1));
+  fs.writeFileSync('data/top/list.json', JSON.stringify({ formula: 'v1', date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top, sectors: bySector(R.all, R.ok) }));
   fs.writeFileSync('data/top/history.json', JSON.stringify(H));
   if (process.env.TOP_ALL) fs.writeFileSync(process.env.TOP_ALL, JSON.stringify(R.all.map(({ rules: q, rq, ...x }) => ({ ...x, f: q && q.fails, n: q && q.tested.length, fq: rq && rq.fails, tq: rq && rq.tested })))); // לבדיקה בלבד, לא נשמר במאגר
   console.log(top.map((x, i) => `${i + 1}. ${x.t} ${x.sec} ${x.s} V${x.V} Q${x.Q} M${x.M}`).join('\n'));

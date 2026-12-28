@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { evidence, secGet } from './top-splits.mjs';
-import { unsure, withFresh, compute, topRows, readCos, addDay, track, record } from './top-daily.mjs';
+import { bySector, unsure, withFresh, compute, topRows, readCos, addDay, track, record } from './top-daily.mjs';
 const F = 'data/top/fresh.json', IT = 310000, PAD = 4096;
 const derive = (key, salt, it) => crypto.pbkdf2Sync(key.trim().toLowerCase(), salt, it, 32, 'sha256');
 export function seal(o, key, date) {
@@ -34,7 +34,7 @@ export function closes(rows, want, days) {
 async function main() {
   const KEY = process.env.TIINGO_KEY; if (!KEY) { console.log('TIINGO_KEY is missing, locked list skipped'); return; }
   const J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, now = new Date(), D = now.toISOString().slice(0, 10);
-  const S = { ...J('data/top/px.json'), ev: J('data/top/splits.json') || {} }, SH = J('data/top/shares.json'), want = new Set(Object.keys(S.px));
+  const S = { ...J('data/top/px.json'), ev: J('data/top/splits.json') || {}, cl: J('data/top/classes.json') || {} }, SH = J('data/top/shares.json'), want = new Set(Object.keys(S.px));
   // שתי בקשות ביום. במגבלה (429) אין ניסיון חוזר: הרשימה של אתמול נשארת
   const get = async u => { const r = await fetch('https://api.tiingo.com/' + u, { headers: { Authorization: `Token ${KEY}`, 'Content-Type': 'application/json' } }); if (!r.ok) throw new Error('status ' + r.status); return r.json(); };
   let rows, ref; try { ref = await get(`tiingo/daily/spy/prices?startDate=${new Date(now - 10 * 864e5).toISOString().slice(0, 10)}`); rows = await get('iex/'); } catch (e) { console.log('prices not available', /^status \d+$/.test(e.message) ? e.message : ''); process.exitCode = 1; return; }
@@ -50,7 +50,7 @@ async function main() {
   if (was && was.prices > R.pd) { console.log('older prices, old list kept'); return; }
   H = record(H, D, { prices: 'last close' });
   addDay(H, D, R.pd, top.map(x => x.t)); track(H, S, SH); for (const p of H.prev || []) track(p, S, SH);
-  const out = { list: { formula: 'v1', date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top }, history: H };
+  const out = { list: { formula: 'v1', date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top, sectors: bySector(R.all, R.ok) }, history: H };
   fs.writeFileSync(F, JSON.stringify(seal(out, KEY, D)));
   console.log('locked list written');
 }

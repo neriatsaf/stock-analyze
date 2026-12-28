@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { evidence, secGet } from './top-splits.mjs';
+import { classes } from './top-classes.mjs';
 const UA = process.env.SEC_UA, F = process.env.TOP_PX || 'data/top/px.json', KEEP = 44; // 22 חודשים, כדי שיהיה מחיר גם לתאריך השווי הציבורי שבדוח השנתי
 const now = process.env.TOP_NOW ? new Date(process.env.TOP_NOW) : new Date();
 export const symKey = t => t.replace(/[^A-Z0-9]/g, '');
@@ -76,4 +77,10 @@ async function splits() {
   for (const t in DB) { for (const d in DB[t]) if (!(S.jumps[t] || []).some(j => j[0] === d)) delete DB[t][d]; if (!Object.keys(DB[t]).length) delete DB[t]; }
   fs.writeFileSync(G, JSON.stringify(DB, null, 1)); console.log('unclear price jumps', need.length, 'newly settled', n, 'still open', JSON.stringify(open));
 }
-if (!process.env.TOP_NO_RUN) { await shares(await main()); await splits(); }
+// חברות שאין להן שווי שוק מהנתונים המרוכזים: מספר המניות מתוך הדוח האחרון שלהן
+async function byClass() {
+  const D = path.dirname(F), J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, { compute, readCos } = await import('./top-daily.mjs'), day = now.toISOString().slice(0, 10), G = path.join(D, 'classes.json');
+  const need = compute(day, { ...J(F), ev: J(path.join(D, 'splits.json')) || {} }, J(path.join(D, 'shares.json')), readCos(J)).miss, old = J(G) || {}, DB = await classes(need, secGet(UA), Object.fromEntries(Object.entries(old).filter(([t]) => need.some(x => x[0] === t))), day);
+  fs.writeFileSync(G, '{\n' + Object.entries(DB).map(([t, x]) => ` ${JSON.stringify(t)}: ${JSON.stringify(x)}`).join(',\n') + '\n}\n'); console.log('share classes', need.length, 'settled', Object.values(DB).filter(x => x.n && !x.why).length);
+}
+if (!process.env.TOP_NO_RUN) { await shares(await main()); await splits(); await byClass(); }

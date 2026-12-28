@@ -202,7 +202,7 @@ function yn(v) { const s = String(v ?? '').trim(); return /^(yes|כן|true|1|y)$
 const AUTO = { on: false };
 // CFOLD: שנת התזרים האחרונה אצל הספק, כשהיא ישנה משנת הרווח ואין תזרים חדש יותר
 let CFWARN = [];
-let HIST = null, ANALYST = null, REVF = null, NIF = null, TTMY = null, DEEP = null, SANITY = [], CFOLD = null, DIL1 = null, QTR = null;
+let HIST = null, ANALYST = null, REVF = null, NIF = null, TTMY = null, DEEP = null, SANITY = [], CFOLD = null, DIL1 = null, QTR = null, REP = null;
 // מכפיל הסקטור לפני ההחלפה במכפיל הענף, ויחס ההתאמה בין התחזית לרווח בדוחות ('off' כשהפער גדול מדי)
 let SECM = null, BASISK = null, FCFNI = null;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
@@ -723,6 +723,21 @@ async function coFor(T0) {
   if (!CO[k]) { CO[k] = fetch(`data/co/${k}.json`).then(r => r.ok ? r.json() : null).catch(() => null); CO[k].then(j => { if (!j) delete CO[k]; }); }
   const j = await CO[k]; return j && Object.prototype.hasOwnProperty.call(j, T0) ? j[T0] : null;
 }
+// הדוחות שהוגשו: [סוף התקופה, K לשנתי או Q לרבעוני, יום ההגשה]. מאחד שני מקורות לפי סוף התקופה, והראשון קובע
+const isDay = s => /^\d{4}-\d\d-\d\d$/.test(String(s || '')), dayGap = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
+function repJoin(a, b) {
+  const g = r => Array.isArray(r) && isDay(r[0]) && isDay(r[2]) && dayGap(r[0], r[2]) > 5 && dayGap(r[0], r[2]) < 200, o = (a || []).filter(g);
+  for (const r of (b || []).filter(g)) if (!o.some(x => Math.abs(dayGap(x[0], r[0])) < 15)) o.push(r);
+  return o.sort((x, y) => x[0] < y[0] ? -1 : 1);
+}
+// הדוח הבא: לפי היום שבו הוגש הדוח המקביל בשנה שעברה. בלי דוח כזה: 40 יום אחרי סוף הרבעון, או 60 אחרי סוף השנה. תמיד הערכה, ולכן רק תחילת, אמצע או סוף החודש
+function repTxt(rep, now = new Date()) {
+  const R = repJoin(rep), L = R[R.length - 1]; if (!L) return '';
+  const D = s => { const [y, m, d] = s.split('-'); return `${+d}.${+m}.${y.slice(2)}`; }, plus = (s, n) => new Date(Date.parse(s) + n * 864e5), P = R.find(r => Math.abs(dayGap(r[0], L[0]) - 274) < 25);
+  const K = R.filter(r => r[1] === 'K').pop(), yr = K && Math.abs(dayGap(K[0], L[0]) - 274) < 25, est = P ? plus(P[2], 365) : plus(L[0], 91 + (yr ? 60 : 40));
+  const day = est.getUTCDate(), when = `${day <= 10 ? 'בתחילת' : day <= 20 ? 'באמצע' : 'בסוף'} ${MONTHS[est.getUTCMonth()]} ${est.getUTCFullYear()}`;
+  return `הדוח האחרון: ${L[1] === 'K' ? 'השנה' : 'הרבעון'} שנגמר${L[1] === 'K' ? 'ה' : ''} ב־${D(L[0])}, הוגש ב־${D(L[2])}. ${now - est > 10 * 864e5 ? `הבא היה צפוי ${when}, וייתכן שכבר הוגש` : `הבא צפוי בערך ${when}`}.`;
+}
 async function edgarFor(t) {
   const T0 = String(t || '').toUpperCase().replace(/-/g, '.');
   if (!/^[A-Z.]{1,6}$/.test(T0)) return null;
@@ -989,6 +1004,7 @@ function ownTTM(o, ys, yOf) {
   if (has(o.profitYears) && run('ni') < o.profitYears && run('niR') >= o.profitYears) o.profitYears = run('ni');
 }
 function mergeEdgar(o, ed) {
+  if (Array.isArray(ed.rep) && ed.rep.length) o._rep = repJoin(ed.rep, o._rep);
   const ys = splitAdjust(edYears(ed)).slice(-10);
   if (!ys.length) return false;
   const yOf = y => effY(y.end, parseInt(y.end, 10));
@@ -1161,6 +1177,7 @@ async function fetchFMP(t, key) {
   const dil = dilutionFrom(rows.map(r => ({ r, sh: num(r.weightedAverageShsOutDil) })));
   if (dil != null) { o.dilution = dil; o._dil1 = dilution1(rows.map(r => ({ r, sh: num(r.weightedAverageShsOutDil) }))); noteEst(o, 'dilution', 'לפי מספר המניות בדוחות השנתיים'); }
   const [est, flt, qi, gc, pt, cf, ra] = await Promise.all([soft('analyst-estimates', '&period=annual'), soft('shares-float'), soft('income-statement', '&period=quarter&limit=8'), soft('grades-consensus'), soft('price-target-consensus'), soft('cash-flow-statement'), soft('ratios')]);
+  { const inc = core[1].status === 'fulfilled' && Array.isArray(core[1].value) ? core[1].value : [], f = (r, k) => [String(r.date || '').slice(0, 10), k, String(r.filingDate || r.fillingDate || '').slice(0, 10)]; o._rep = repJoin([...inc.slice(0, 2).map(r => f(r, 'K')), ...(Array.isArray(qi) ? qi : []).map(r => f(r, r.period === 'Q4' ? 'K' : 'Q'))]); }
   // תזרים, תגמול במניות, תשואה על ההון, כיסוי ריבית ונזילות מהדוחות השנתיים
   const cfs = Array.isArray(cf) ? cf : [];
   const fmpIr = indFind(o._industry), fmpFin = (fmpIr && (fmpIr.sec === 'financials' || methodOf(fmpIr) !== 'pe')) || ['financials', 'realestate'].includes(secCode(o._sector, o._industry, false));
@@ -1868,6 +1885,8 @@ function analyze(d, q, S) {
   res.score = max ? Math.round(got / max * 100) : null;
   const why = [];
   const mustFail = all.filter(r => r.must && r.s === 'fail');
+  // כישלון בבדיקה חיונית: הציון לא עולה על 50, כדי שלא ייראה טוב לצד ״לא עומדת בכללים״ (מ־0.9.40)
+  if (mustFail.length && res.score > SCORE_CAP) { res.scoreFull = res.score; res.score = SCORE_CAP; }
   const otherFail = all.filter(r => !r.must && !r.warn && !r.ctx && r.s === 'fail');
   const warnFail = all.filter(r => r.warn && r.s === 'fail');
   const open = all.filter(r => (r.must || r.red) && r.s === 'na' && !(S.ignoreUnk && res.qrows.includes(r)));
@@ -2045,6 +2064,7 @@ function hbars(items, fmt) {
   const mx = Math.max(...ok.map(i => Math.abs(i.v))) || 1;
   return items.map(i => `<div class="hb ${i.c || ''}"><span>${esc(i.l)}</span><span class="tr"><i style="width:${has(i.v) ? Math.max(2, Math.abs(i.v) / mx * 100).toFixed(1) : 0}%"></i></span><span class="v num">${esc(has(i.v) ? fmt(i.v) : '—')}</span></div>`).join('');
 }
+const SCORE_CAP = 50;
 function ringSVG(score) {
   const r = 26, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, score || 0));
   return `<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}" fill="none" stroke-width="7" style="stroke:color-mix(in srgb,var(--mute) 18%,transparent)"/><circle cx="32" cy="32" r="${r}" fill="none" stroke-width="7" stroke-linecap="round" transform="rotate(-90 32 32)" stroke-dasharray="${(c * p / 100).toFixed(1)} ${c.toFixed(1)}" style="stroke:var(--blue)"/></svg>`;
@@ -2358,8 +2378,9 @@ function render(res) {
     <div class="kpis">
       ${im && !im.over ? `<div class="kpi"><span>צמיחה שהמחיר מניח</span><b class="${implCls(im)}${hasRange(im) ? ' rng' : ''}">${N(implDisp(im))}</b><span>בשנה, ב־5 השנים הבאות</span>${imBr ? `<span class="kpi-br">${imBr}</span>` : ''}</div>`
         : `<div class="kpi"><span>המחיר מול טווח השווי</span><b class="${lossNow(d) ? '' : posCls(d.price, fr)}">${N(posTxt(d.price, fr))}</b>${im && im.over ? '<span>המחיר מניח צמיחה של יותר מ־100% בשנה</span>' : ''}${lossNow(d) && fr && pos(d.price) ? '<span>השווי נשען על תחזיות, והחברה הפסידה בשנה האחרונה</span>' : ''}</div>`}
-      <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div></div>
+      <div class="kpi"><div class="ring">${ringSVG(res.score)}<div><span>ציון</span><b>${N(res.score ?? '—')}</b></div></div>${res.scoreFull ? `<span class="cap">${B(`לכל היותר ${SCORE_CAP}, כי נכשלה בבדיקה חיונית`)}</span>` : ''}</div>
     </div>
+    ${REP && repTxt(REP) ? `<p class="small rep">${B(repTxt(REP))}</p>` : ''}
     ${AUTO.on && AUTO.fx ? `<details class="more fx-note"><summary>הסכומים הומרו לדולר${fxCur ? ` מ־<bdi class="num">${fxCur}</bdi>` : ''}</summary><div class="in"><p class="small">${B(AUTO.fx)}</p></div></details>` : ''}
     ${checksHTML(res, openQ)}
     ${analystHTML(d)}
@@ -2422,7 +2443,8 @@ function reportText(res) {
   if (v.scen) L.push(`תרחישים: רע ${money(v.scen.bear)}, רגיל ${money(v.scen.base)}, טוב ${money(v.scen.bull)}`);
   if (v.dcf && !v.dcf.neg) L.push(`שווי לפי תזרים מזומנים: ${money(v.dcf.v)}`);
   if (v.impl && !String(res.lead).includes('המחיר מניח')) L.push(implTxt(v, res.d));
-  L.push(`ציון: ${res.score ?? '—'} מתוך 100`);
+  L.push(`ציון: ${res.score ?? '—'} מתוך 100${res.scoreFull ? ` (לכל היותר ${SCORE_CAP}, כי נכשלה בבדיקה חיונית)` : ''}`);
+  { const t = repTxt(REP); if (t) L.push(t); }
   if (ANALYST) L.push(`אנליסטים: ${anSummary(ANALYST)}. זו דעתם, לא חלק מהמסקנה.`);
   L.push('', 'חישוב:', ...v.steps.map(s => `- ${s}`), `- מכפיל סופי: ${v.mult ?? '—'}`);
   L.push('', 'בדיקות:', ...res.rows.map(r => `- ${r.name}: ${r.v} (${ST[r.s]})`));
@@ -2998,7 +3020,7 @@ function applyData(data, opts) {
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
   for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-  AUTO.on = true; AUTO.sic = typeof opts.sic === 'number' ? opts.sic : null; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; QTR = opts.qtr || null; relabelFiscal();
+  AUTO.on = true; AUTO.sic = typeof opts.sic === 'number' ? opts.sic : null; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; QTR = opts.qtr || null; REP = opts.rep || null; relabelFiscal();
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   return n;
 }
@@ -3329,7 +3351,8 @@ async function goClaude(q0) {
     const L = hist[hist.length - 1], fy1 = Object.keys(revF).map(Number).filter(y => y > L.y).sort((a, b) => a - b)[0];
     if (pos(L.rev) && fy1 != null && revF[fy1] < 0.8 * L.rev) { revF = null; revFNote = `תחזית ההכנסות לא מוצגת בגרף, כי היא נמוכה בהרבה מההכנסות שדווחו (${Math.round(L.rev).toLocaleString('en-US')} מיליון ב־${L.y}), וכנראה נמדדת אחרת`; }
   }
-  const n = applyData(data, { sic: data._sic, ticker, hist, analyst: an, revF, niF, fx: fxNote, rfSrc: rfR && rfR.src, sanity: sanity(data, { mcap, hist, an, fd }), secM: imC ? imC.secM : sc.m });
+  const rep = data._rep && data._rep.length ? data._rep : null; delete data._rep;
+  const n = applyData(data, { rep, sic: data._sic, ticker, hist, analyst: an, revF, niF, fx: fxNote, rfSrc: rfR && rfR.src, sanity: sanity(data, { mcap, hist, an, fd }), secM: imC ? imC.secM : sc.m });
   for (const [k, b] of edEst) addSource({ label: FMAP[k].l, shown: b });
   if (revFNote) addSource({ label: 'תחזית הכנסות', shown: revFNote });
   if (an) addSource({ label: 'המלצות אנליסטים', shown: anSummary(an), period: an.date, source: an.src });
@@ -3726,8 +3749,9 @@ async function goProv(q) {
     clearSources();
     const cfOld = data._cfOld && !has(data.fcfTTM) ? data._cfOld : null, dil1 = data._dil1;
     // רבעונים רק בדולר, כי התחזיות בדולר
+    const rep = data._rep && data._rep.length ? data._rep : null; delete data._rep;
     const qtr = isUS && Array.isArray(data._qtr) ? data._qtr : null; delete data._qtr;
-    const n = applyData(data, { sic: data._sic, ticker: m.s, hist, analyst, revF, niF, ttmY, pyAvail, fcfNi, fx: fxNote, rfSrc: rfR && rfR.src, secM: im ? im.secM : secM, basisK, cfOld, dil1, qtr });
+    const n = applyData(data, { sic: data._sic, ticker: m.s, hist, analyst, revF, niF, ttmY, pyAvail, fcfNi, fx: fxNote, rfSrc: rfR && rfR.src, secM: im ? im.secM : secM, basisK, cfOld, dil1, qtr, rep });
     extraSources(xinfo, rfR, ir && im ? indTxt(ir, im) : null);
     if (fxNote) addSource({ label: 'המרת מטבע', shown: fxNote });
     if (analyst) addSource({ label: 'המלצות אנליסטים', shown: anSummary(analyst) });
@@ -3789,7 +3813,7 @@ function stopRun() {
 function clearResult() {
   setData({}, true); setQual({}, true); $('ticker').value = '';
   AUTO.on = false; AUTO.fx = null; AUTO.rfSrc = null; AUTO.pyAvail = null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = '';
-  HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); SANITY = []; CFWARN = []; CFOLD = null; DIL1 = null; QTR = null;
+  HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); SANITY = []; CFWARN = []; CFOLD = null; DIL1 = null; QTR = null; REP = null;
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   clearSources(); run();
@@ -3806,13 +3830,16 @@ const TOP_URLS = f => [`https://raw.githubusercontent.com/neriatsaf/stock-analyz
 const TOP_SEC = { NoDur: 'מוצרי צריכה', Durbl: 'רכב ומוצרים לבית', Manuf: 'תעשייה', Enrgy: 'אנרגיה', Chems: 'כימיה', BusEq: 'טכנולוגיה', Telcm: 'תקשורת', Utils: 'חשמל, גז ומים', Shops: 'מסחר', Hlth: 'בריאות', Money: 'פיננסים ונדל״ן', Other: 'שירותים ואחר' };
 const topDay = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? `${+m[3]}.${+m[2]}.${m[1].slice(2)}` : null; };
 // שם קצר: בלי סיומת משפטית, ובלי אותיות גדולות בלבד
-const topName = s => { let n = String(s || '').replace(/[\s,]+(inc|corp|corporation|co|company|companies|ltd|limited|plc|n\.?v|holdings?|group)\.?$/i, '').replace(/[\s,]+(inc|holdings?|group)\.?$/i, '').replace(/[,.\s&]+$/, '').trim() || String(s || ''); if (n.length > 4 && n === n.toUpperCase()) n = n.toLowerCase().replace(/(^|[\s\-&])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/(^|\s)([B-DF-HJ-NP-TV-Z][b-df-hj-np-tv-z]{1,2})(?=\s|$)/g, m => m.toUpperCase()); return n; };
+const topName = s => { let n = String(s || '').replace(/\s*\/[a-z ]{2,8}\/?\s*$/i, '').replace(/[\s,]+(inc|corp|corporation|co|company|companies|ltd|limited|plc|n\.?v|holdings?|group)\.?$/i, '').replace(/[\s,]+(inc|holdings?|group)\.?$/i, '').replace(/[,.\s&]+$/, '').trim() || String(s || ''); if (n.length > 4 && n === n.toUpperCase()) n = n.toLowerCase().replace(/(^|[\s\-&])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/(^|\s)([B-DF-HJ-NP-TV-Z][b-df-hj-np-tv-z]{1,2})(?=\s|$)/g, m => m.toUpperCase()); return n; };
 // שורה אחת: איפה החברה עומדת מול הענף שלה בכל אחד משלושת החלקים
-function topWhyLine(x) {
+function topWhyLine(x, inSec) {
   const p = v => Math.min(99, Math.round(v * 100)), one = (v, best, txt) => v >= 0.995 ? best : `${txt} מ־${p(v)}%`;
-  return `${TOP_SEC[x.sec] || TOP_SEC.Other}: ${one(x.V, 'הזולה ביותר', 'זולה')}, ${one(x.Q, 'הרווחית ביותר', 'רווחית')}, ${one(x.M, 'עלתה הכי הרבה', 'עלתה יותר')}`;
+  return `${inSec ? '' : `${TOP_SEC[x.sec] || TOP_SEC.Other}: `}${one(x.V, 'הזולה ביותר', 'זולה')}, ${one(x.Q, 'הרווחית ביותר', 'רווחית')}, ${one(x.M, 'עלתה הכי הרבה', 'עלתה יותר')}`;
 }
-const topOk = j => !!(j && topDay(j.date) && Array.isArray(j.top) && j.top.length && j.top.every(x => x && /^[A-Z][A-Z.\-]{0,9}$/.test(x.t) && [x.V, x.Q, x.M].every(v => typeof v === 'number' && v >= 0 && v <= 1)));
+const topRowOk = x => !!(x && /^[A-Z][A-Z.\-]{0,9}$/.test(x.t) && [x.V, x.Q, x.M].every(v => typeof v === 'number' && v >= 0 && v <= 1));
+const topOk = j => !!(j && topDay(j.date) && Array.isArray(j.top) && j.top.length && j.top.every(topRowOk));
+// הענפים שיש ברשימה: [מפתח, שם, כמה עברו את הכללים, המובילות]. בקובץ ישן בלי ענפים אין סינון
+const topSecs = j => Object.entries((j && j.sectors) || {}).filter(([k, s]) => TOP_SEC[k] && s && Array.isArray(s.top) && s.top.every(topRowOk)).map(([k, s]) => [k, TOP_SEC[k], Number(s.n) || 0, s.top]).sort((a, b) => a[1].localeCompare(b[1], 'he'));
 // תוצאת המעקב: המחזור הוותיק ביותר שיש לו כבר תוצאה, מול המדד באותם ימים
 function topTrack(h) {
   const c = ((h && h.cohorts) || []).map(c => ({ d: c.d, m: Object.entries(c.marks || {}).sort((a, b) => a[0] < b[0] ? -1 : 1).pop() })).filter(c => c.m && c.m[1].every(v => typeof v === 'number'));
@@ -3821,7 +3848,7 @@ function topTrack(h) {
   return `מעקב מאז ${topDay(c[0].d)}: הרשימות ${pct(avg(0), 1)}, המדד ${pct(avg(1), 1)}, בממוצע על ${c.length === 1 ? 'רשימה אחת' : `${c.length} רשימות חודשיות`} ובלי דיבידנדים.`;
 }
 // הרשימה הנעולה (scripts/top-fresh.mjs): מוצפנת, ונפתחת רק עם מפתח טיינגו שממנו היא נבנתה. המפתח נשמר רק בדפדפן ולא נשלח לשום מקום
-const TOP_KEY = 'sa.key.tiingo', TOP = { pub: null, fresh: null };
+const TOP_KEY = 'sa.key.tiingo', TOP = { pub: null, fresh: null, sec: '' };
 async function topOpen(b, key) {
   if (!(b.it >= 1e5 && b.it <= 1e6)) throw new Error('bad file'); // קובץ פגום לא יתקע את הדפדפן
   const bin = x => Uint8Array.from(atob(x), c => c.charCodeAt(0)), k = String(key || '').trim().toLowerCase();
@@ -3831,35 +3858,42 @@ async function topOpen(b, key) {
 }
 // חברה שכבר נותחה כאן: גם תוצאת הניתוח המלא שלה, כדי שהמקום ברשימה לא ייקרא כהמלצה
 function topSaved(t) {
-  const st = window.SAP && SAP._state, I = st && st.ready && st.items, e = I && (I[t] || I[t.replace(/\./g, '-')] || I[t.replace(/-/g, '.')]), r = e && Array.isArray(e.hist) && e.hist[e.hist.length - 1];
+  const r = window.SAP && SAP.last(t);
   if (!r || !r.verdict) return '';
   const d = new Date(r.at), day = isNaN(d) ? '' : ` מ־${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(2)}`;
-  return `<span class="sv"><i class="${/^v-[a-z]+$/.test(r.vc || '') ? r.vc : ''}"></i><span>${B(`הניתוח המלא${day}: ${r.verdict}${has(r.score) ? `, ${r.score}` : ''}`)}</span></span>`;
+  return `<span class="sv"><i class="${/^v-[a-z]+$/.test(r.vc || '') ? r.vc : ''}"></i><span>${B(`הניתוח המלא${day}: ${r.verdict}${has(r.score) && !SAP.preCap(r) ? `, ${r.score}` : ''}`)}</span></span>`;
 }
 function drawTop() {
   const el = $('topSec'), fresh = !!TOP.fresh, X = TOP.fresh || TOP.pub, j = X && X.list, h = X && X.history;
   if (!topOk(j)) { el.hidden = true; el.textContent = ''; return; }
-  const open = !!el.querySelector('details[open]');
+  const open = !!el.querySelector('details[open]'), secs = topSecs(j), cur = secs.find(s => s[0] === TOP.sec) || null, rows = cur ? cur[3] : j.top;
   el.innerHTML = `<div class="top-h"><h2 id="topT">מובילות לפי הכללים</h2><span class="small">${B(fresh ? `מחירי ${topDay(j.prices)}` : topDay(j.date))}</span></div>
   <p class="small">החברות עברו רק את הכללים שנבדקים מהדוחות. לא הוכח שהרשימה מנבאת עלייה, וזו לא המלצה.</p>
-  <ol>${j.top.slice(0, 10).map((x, i) => `<li><button type="button" data-t="${esc(x.t)}"><span class="rk">${i + 1}</span><span class="nm"><bdi>${esc(topName(x.name))}</bdi></span><span class="tk">${B(x.t)}</span><span class="wy">${B(topWhyLine(x))}</span>${x.nq ? `<span class="wy">בלי נתונים רבעוניים, נבדקה רק לפי הדוח השנתי</span>` : ''}${topSaved(x.t)}</button></li>`).join('')}</ol>
+  ${secs.length ? `<label class="sf"><span>ענף</span><select id="topSel"><option value="">כל הענפים</option>${secs.map(([k, n]) => `<option value="${k}"${cur && cur[0] === k ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
+  ${cur && rows.length < 10 ? `<p class="small few">${B(!rows.length ? 'אף חברה בענף הזה לא עברה את הכללים.' : rows.length === 1 ? 'רק חברה אחת בענף הזה עברה את הכללים.' : `רק ${rows.length} חברות בענף הזה עברו את הכללים.`)}</p>` : ''}
+  <ol>${rows.slice(0, 10).map((x, i) => `<li><button type="button" data-t="${esc(x.t)}"><span class="rk">${i + 1}</span><span class="nm"><bdi>${esc(topName(x.name))}</bdi></span><span class="tk">${B(x.t)}</span><span class="wy">${B(topWhyLine(x, !!cur))}</span>${x.nq ? `<span class="wy">בלי נתונים רבעוניים, נבדקה רק לפי הדוח השנתי</span>` : ''}${topSaved(x.t)}</button></li>`).join('')}</ol>
   <details${open ? ' open' : ''}><summary>איך הרשימה נקבעת</summary>
   <p>${B(`נכנסות רק חברות שלא נכשלו באף כלל מספרי, גם לפי הדוח השנתי וגם לפי ארבעת הרבעונים האחרונים. חברה שאין לה נתונים רבעוניים נבדקת רק לפי הדוח השנתי, וכתוב לידה. תחזיות, אירועים חד־פעמיים ושאלות על העסק נבדקים רק בניתוח המלא, ולכן התוצאה שם יכולה להיות שונה.`)}</p>
   <p>${B(`הדירוג עצמו הוא לפי הדוח השנתי, ממוצע של שלושה חלקים, כל אחד מול חברות באותו ענף: מחיר ביחס לרווח ולתזרים, רווחיות העסק, והעלייה ב־12 החודשים בלי האחרון. האחוזים ליד כל חברה: מכמה מחברות הענף היא זולה יותר, רווחית יותר ועלתה יותר.`)}</p>
-  <p>${B(`דורגו ${Number(j.scored) || '—'} חברות, ו־${Number(j.pass) || '—'} עברו את הכללים. ${fresh ? `הזול והיקר לפי מחירי הסגירה של ${topDay(j.prices) || '—'}.` : `המחירים בדירוג הם מחירים רשמיים עד ${topDay(j.prices) || '—'}, שמתפרסמים באיחור.`} בלחיצה על חברה נפתח ניתוח במחיר עדכני.`)}</p>
+  <p>${B(`דורגו ${Number(j.scored) || '—'} חברות, ו־${Number(j.pass) || '—'} עברו את הכללים. ${fresh ? `הזול והיקר לפי מחירי הסגירה של ${topDay(j.prices) || '—'}.` : `המחירים בדירוג הם מחירים רשמיים עד ${topDay(j.prices) || '—'}, שמתפרסמים באיחור.`} ${cur ? `בענף הזה עברו ${cur[2]}. ` : ''}בלחיצה על חברה נפתח הניתוח האחרון ששמור שלה. אם אין כזה, נעשה ניתוח חדש במחיר עדכני.`)}</p>
   <p>${B('בבדיקה על השנים 2015 עד 2026, לפני שנוספה הבדיקה של הרבעונים, עשר המובילות הניבו 11.7% בשנה והמדד 13.5%.')} ${B(topTrack(h))}</p></details>
   <div class="lk">${fresh ? '<button type="button" class="link" data-lk="off">חזרה למחירים הרשמיים</button>' : '<button type="button" class="link" data-lk="ask" aria-expanded="false" aria-controls="topKeyBox">לפי מחירי הסגירה האחרונים</button>'}
   <form id="topKeyBox" hidden autocomplete="off"><label for="topKey">מפתח טיינגו שלך. הוא נשמר רק בדפדפן הזה.</label><div class="kr"><input id="topKey" class="n" type="password" autocomplete="off" spellcheck="false"><button type="submit" class="main">פתיחה</button></div></form>
   <div class="msg" id="topMsg" role="status"></div></div>`;
   el.hidden = false;
 }
-$('topSec').addEventListener('click', e => {
+// לחיצה על חברה: הניתוח השמור האחרון שלה נפתח מיד, עם התאריך וכפתור לניתוח מחדש. אם אין כזה, נעשה ניתוח חדש
+$('topSec').addEventListener('click', async e => {
   const b = e.target.closest && e.target.closest('button'); if (!b) return;
   if (b.dataset.lk === 'ask') { const f = $('topKeyBox'); f.hidden = !f.hidden; b.setAttribute('aria-expanded', String(!f.hidden)); if (!f.hidden) $('topKey').focus(); return; }
   if (b.dataset.lk === 'off') { store.set(TOP_KEY, null); TOP.fresh = null; drawTop(); say($('topMsg'), 'המפתח נמחק מהדפדפן הזה.', true); return; }
-  if (!b.dataset.t || busy) return;
-  $('q').value = b.dataset.t; $('goForm').requestSubmit(); window.scrollTo({ top: 0 });
+  const t = b.dataset.t; if (!t || busy) return;
+  const back = () => { const r = [...$('topSec').querySelectorAll('button[data-t]')].find(x => x.dataset.t === t); if (r) { r.focus({ preventScroll: true }); if (r.scrollIntoView) r.scrollIntoView({ block: 'center' }); } };
+  if (window.SAP && await SAP.openLast(t, back).catch(() => false)) { say($('goMsg'), '', true); return; }
+  if (busy) return;
+  $('q').value = t; $('goForm').requestSubmit(); window.scrollTo({ top: 0 });
 });
+$('topSec').addEventListener('change', e => { if (e.target.id !== 'topSel') return; TOP.sec = e.target.value; drawTop(); $('topSel').focus({ preventScroll: true }); });
 $('topSec').addEventListener('submit', async e => {
   e.preventDefault(); const k = cleanKey($('topKey').value); if (!k) return;
   say($('topMsg'), 'פותח…', true); const r = await topFresh(k);
