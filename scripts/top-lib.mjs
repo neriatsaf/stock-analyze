@@ -40,19 +40,16 @@ export function rules(a, fm, D) {
   const ks = Object.keys(fm || {}).map(Number).filter(y => !(fm[y].filed > D) && y <= Number(D.slice(0, 4))), k = ks.length ? Math.max(...ks) : null;
   const m = k && k >= Number(L.end.slice(0, 4)) ? { [Y]: fm[k], ...(fm[k - 1] ? { [Y - 1]: fm[k - 1] } : {}) } : null;
   const run = ys => { try { return evalAt({ ...a, years: ys, float: fl }, Y, FLAT, 5, m); } catch { return null; } };
-  // כמו באתר מגרסה 0.9.37: הרווח של בעלי המניות בכל הכללים, ובשני הכללים של הרווח מול התזרים הרווח של כל הקבוצה
-  const all = run(a.years), own = a.years.some(y => niOf(y) !== y.ni) ? run(a.years.map(y => ({ ...y, ni: niOf(y) }))) : all, CASH = ['fcf', 'ocf'];
+  // כמו באתר: הרווח של בעלי המניות הרגילות בכל הכללים, ובשני הכללים של הרווח מול התזרים הרווח של כל הקבוצה, כולל חלק המיעוט
+  const own = run(a.years.map(y => ({ ...y, ni: niOf(y) }))), all = a.years.some(y => (has(y.niF) ? y.niF : y.ni) !== niOf(y)) ? run(a.years.map(y => ({ ...y, ni: has(y.niF) ? y.niF : y.ni }))) : own, CASH = ['fcf', 'ocf'];
   const r = all && own && { tested: [...own.tested.filter(k => !CASH.includes(k)), ...all.tested.filter(k => CASH.includes(k))], fails: [...own.fails.filter(k => !CASH.includes(k)), ...all.fails.filter(k => CASH.includes(k))] };
   if (!r) return null;
-  const skip = FINARM.has(a.t) && L.ni > 0 ? new Set(['lev', 'liq']) : new Set(), f2 = v => [...new Set(v)].filter(k => !skip.has(k));
+  const skip = FINARM.has(a.t) && niOf(L) > 0 ? new Set(['lev', 'liq']) : new Set(), f2 = v => [...new Set(v)].filter(k => !skip.has(k));
   return { tested: f2(r.tested), fails: f2(r.fails) };
 }
-// הרווח ששייך לבעלי המניות הרגילות. אצל חלק מהחברות הסעיף בדוח כולל גם את חלק המיעוט (למשל סי־אף וסיימון),
-// ואז הרווח למניה כפול מספר המניות נמוך ממנו ביותר מ־5%
-export function niOf(y) {
-  if (!pos(y.ni) || !pos(y.eps) || !pos(y.sh)) return y.ni;
-  const v = [1, 1e3, 1e6].map(k => y.eps * y.sh / 1e6 * k).find(v => v > y.ni * 0.4 && v < y.ni * 2.5); return v && v * (1 + 0.005 / y.eps) < y.ni * 0.95 ? v : y.ni;
-}
+// הרווח ששייך לבעלי המניות הרגילות, ישירות מהדוחות (niA, ראו ownProfit ב־edgar.mjs), כשהוא רחוק ביותר מ־5% מהרווח שבדוח.
+// הרווח שבדוח כולל אצל חלק מהחברות גם את חלק המיעוט (סי־אף, סיימון) או דיבידנד למניות בכורה
+export function niOf(y) { return has(y.ni) && has(y.niA) && Math.abs(y.niA - y.ni) > 0.05 * Math.abs(y.ni) ? y.niA : y.ni; }
 // x: { t, sic, a (asOf), mcap, mom, rules }
 export function measures(x) {
   const L = x.a.years[x.a.years.length - 1], sec = ff12(x.sic); if (!L || !sec || !pos(x.mcap) || !has(x.mom) || !has(L.ni)) return null;
@@ -78,4 +75,5 @@ export function score(ms) {
   }
   return ms.sort((a, b) => b.s - a.s || (a.t < b.t ? -1 : 1));
 }
-export function oneClass(ms) { const seen = new Set(); return ms.filter(m => { const k = m.cik || m.t; if (seen.has(k)) return false; seen.add(k); return true; }); }
+// מניה אחת לכל חברה (למשל אלפאבית), לפני הדירוג, כדי שחברה לא תיספר פעמיים מול הענף שלה. נשאר הסימול הקצר, ואז לפי האלף־בית
+export function oneClass(ms) { const seen = new Set(); return [...ms].sort((a, b) => a.t.length - b.t.length || (a.t < b.t ? -1 : 1)).filter(m => { const k = m.cik || m.t; if (seen.has(k)) return false; seen.add(k); return true; }); }

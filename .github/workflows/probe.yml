@@ -15,8 +15,6 @@ jobs:
         with: { node-version: 20 }
       - env: { SEC_UA: '${{ secrets.SEC_UA }}' }
         run: node scripts/ni-probe.mjs
-      - env: { SEC_UA: '${{ secrets.SEC_UA }}', TOP_SHARES: '1' }
-        run: node scripts/top-prices.mjs || true
       - run: |
           git config user.name "inspect-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

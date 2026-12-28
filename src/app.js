@@ -932,17 +932,15 @@ const edDebtEv = y => (!edDebtTag(y) && (pos(y.debtEvF) || pos(y.debtEvI))) || (
 // התגים לבד טועים לפעמים גם כשטבלת הפירעון מסכימה איתם (וויליס טאוורס ווטסון, AT&T), ולכן לא מוצג חוב שנשען רק עליהם
 const edBsNeeded = (y, prev) => !has(y.bsDebt) && !!prev && has(prev.bsDebt) && edDebtTag(y);
 const edDebtUnk = (y, prev) => !edDebtTag(y) ? !(has(y.bsDebt) || (pos(y.ltdCur) && has(y.intExp) && y.intExp <= 0.15 * y.ltdCur)) : (edDebtEv(y) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && y.intExp > 0.15 * edDebtBase(y, prev)) || (matPart(y, edDebtOf(y)) && !has(y.bsDebt)) || !!debtPick(y, edDebtRaw(y)).unk || edBsNeeded(y, prev));
+// הרווח ששייך לבעלי המניות הרגילות. אצל חלק מהחברות סעיף הרווח בדוח כולל גם את החלק של בעלי מיעוט בחברות בנות, או דיבידנד למניות בכורה
+// (למשל סי־אף: 1,798 מול 1,455). נלקח ישירות מהדוחות (niA, ראו ownProfit ב־scripts/edgar.mjs), רק כשהפער גדול מ־5%.
+// הרווח של כל הקבוצה (niF, כולל חלק המיעוט) נשאר ב־niC, להשוואה מול תזרים המזומנים, שגם הוא של כל הקבוצה
+function niOwn(y) { return has(y.ni) && has(y.niA) && Math.abs(y.niA - y.ni) > 0.05 * Math.abs(y.ni) ? y.niA : y.ni; }
 // שנים מהמאגר, מהישנה לחדשה, בלי הכנסות שלא יכולות להיות נכונות: רווח נקי גדול פי 3 מההכנסות בשתי שנים ומעלה
 // (כנראה נלקח מושג הכנסות חלקי, למשל בבנקים ובקרנות ריט), או שנה שההכנסות בה קופצות פי 30 מול שתי השנים הסמוכות
-// הרווח ששייך לבעלי המניות הרגילות. אצל חלק מהחברות סעיף הרווח בדוח כולל גם את החלק של בעלי מיעוט בחברות בנות, או דיבידנד למניות בכורה
-// (למשל סי־אף: 1,798 מול 1,455). מזהים לפי הרווח למניה כפול מספר המניות, כשהוא נמוך ביותר מ־5%. הרווח המלא נשאר ב־niC, להשוואה מול תזרים המזומנים, שגם הוא של כל הקבוצה
-function niOwn(y) {
-  if (!pos(y.ni) || !pos(y.eps) || !pos(y.sh)) return y.ni;
-  const v = [1, 1e3, 1e6].map(k => y.eps * y.sh / 1e6 * k).find(v => v > y.ni * 0.4 && v < y.ni * 2.5); return v && v * (1 + 0.005 / y.eps) < y.ni * 0.95 ? Math.round(v * 10) / 10 : y.ni;
-}
 function edYears(ed) {
   const ys = (ed && Array.isArray(ed.years) ? ed.years : []).filter(y => y && y.end).sort((a, b) => a.end < b.end ? -1 : 1).map(y => ({ ...y, ...(typeof ed.sic === 'number' ? { _sic: ed.sic } : {}) }));
-  for (const y of ys) { y.niC = y.ni; y.ni = niOwn(y); }
+  for (const y of ys) { y.niR = y.ni; y.niC = has(y.niF) ? y.niF : y.ni; y.ni = niOwn(y); }
   // בנק: ההכנסות הן הכנסות ריבית נטו ועוד הכנסות שאינן מריבית, כשמושג ההכנסות חסר או קטן מהן בהרבה
   for (const y of ys) { const b = (pos(y.nii) ? y.nii : 0) + (pos(y.nonii) ? y.nonii : 0); if (pos(y.nii) && has(y.nonii) && (!pos(y.rev) || y.rev < 0.5 * b)) { y.rev = Math.round(b * 10) / 10; y._revBank = true; } }
   const tooSmall = ys.slice(-10).filter(y => pos(y.rev) && pos(y.ni) && y.ni > 3 * y.rev && y.ni > 20).length >= 2;
@@ -963,6 +961,33 @@ function roicNote(o, src) {
   if (o._est) o._est = o._est.filter(e => e[0] !== 'roic');
   if (used.length && nU) noteEst(o, 'roic', `מ${/^[A-Za-z]/.test(src) ? '־' : ''}${src}, לפי השנים ${used.join(', ')}. ${nU === 1 ? 'שנה אחת לא נכנסה, כי חסר בה' : `${nU} שנים לא נכנסו, כי חסרים בהן`} חוב ידוע או רווח תפעולי`);
 }
+// חוב שנפרע בשנה הקרובה, מהדוח השנתי. כשטבלת המאזן מראה חלק שוטף שהוא רק חלק מהחוב, הוא כולל כבר את הכול: גם את החלק השוטף של החוב הארוך וגם הלוואות קצרות.
+// בלעדיה: הגדול מבין טבלת הפירעון והחלק השוטף, ועוד הלוואות קצרות, אלא אם זה אותו סכום שדווח בשני סעיפים (לומנטום 2026). בלי אף נתון: לא ידוע, ולא אפס
+function edDueOf(y) {
+  const M = has(y.curM) ? y.curM : null, C = has(y.ltdCur) ? y.ltdCur : null, S = pos(y.std) ? y.std : 0, B = y.bsCurAmt, r = v => Math.round(v * 10) / 10;
+  if (pos(C) && pos(B) && !y.bsLease && B >= 0.97 * C && B < 0.95 * y.bsDebt) return r(B);
+  if (M == null && C == null) return S ? r(S) : null;
+  const L = Math.max(M || 0, C || 0);
+  return r(S && [L, M, C].some(v => pos(v) && Math.abs(v - S) <= 0.03 * Math.max(v, S)) ? Math.max(L, S) : L + S);
+}
+// רווח 12 החודשים אצל הספק (או מהחיפוש) כולל לפעמים את חלק המיעוט או את הדיבידנד למניות הבכורה. בודקים לפי השנה האחרונה שיש גם אצלו וגם במאגר:
+// כשהרווח שלו שם שווה לרווח שלפני התיקון, מתקנים את כל השנים, ומהרווח של 12 החודשים יורד הפער של אותה שנה
+function ownTTM(o, ys, yOf) {
+  const H = o._histRef || [], F = o._factsRef, eq = (a, b) => has(a) && has(b) && Math.abs(a - b) <= 0.02 * Math.max(Math.abs(a), Math.abs(b)), last = ys[ys.length - 1];
+  const h = H.find(x => x.y === yOf(last)); if (last.ni === last.niR || !h || !eq(h.ni, last.niR)) return;
+  const was = H.map(x => x.ni).filter(has), top = Math.max(...was);
+  for (const x of H) { const y = ys.find(q => yOf(q) === x.y); if (y && y.ni !== y.niR && eq(x.ni, y.niR)) x.ni = y.ni; }
+  if (F && eq(F.niA, last.niR)) F.niA = last.ni;
+  if (F && Array.isArray(F.nis)) F.nis = F.nis.map(v => { const y = ys.find(q => q.ni !== q.niR && eq(v, q.niR)); return y ? y.ni : v; });
+  if (has(o.niTTM)) {
+    const old = o.niTTM; o.niTTM = r1(eq(old, last.niR) ? last.ni : old - (last.niR - last.ni));
+    if (has(o.niPeak) && (eq(o.niPeak, top) || eq(o.niPeak, old))) o.niPeak = Math.max(o.niTTM, ...H.map(x => x.ni).filter(has));
+    noteEst(o, 'niTTM', `בלי ${Math.round(last.niR - last.ni).toLocaleString('en-US')} מיליון ששייכים לבעלי מיעוט או למניות בכורה, לפי הדוח השנתי (${last.end})`);
+  }
+  // שנה שהייתה רווחית רק לפני התיקון לא נספרת כרווחית
+  const run = k => { let n = 0; for (let i = ys.length - 1; i >= 0 && pos(ys[i][k]); i--) n++; return n; };
+  if (has(o.profitYears) && run('ni') < o.profitYears && run('niR') >= o.profitYears) o.profitYears = run('ni');
+}
 function mergeEdgar(o, ed) {
   const ys = splitAdjust(edYears(ed)).slice(-10);
   if (!ys.length) return false;
@@ -979,13 +1004,14 @@ function mergeEdgar(o, ed) {
   const last = ys[ys.length - 1];
   // תזרים, תגמול ומאזן מהדוחות רק מאותה שנת כספים כמו הרווח וההכנסות, כדי לא לערבב שנים
   // בדף בקלוד התאריך מגיע מהשנה האחרונה שהחיפוש מצא (_fyHint)
-  const fyD = o._fyEndDate || o._fyHint, sameFy = !fyD || Math.abs(Date.parse(fyD) - Date.parse(last.end)) <= 10 * 864e5;
+  const fyD = o._fyEndDate || o._fyHint, sameFy = fyD ? Math.abs(Date.parse(fyD) - Date.parse(last.end)) <= 10 * 864e5 : !has(o._fyHintY) || o._fyHintY <= yOf(last);
+  ownTTM(o, ys, yOf);
   if (typeof ed.sic === 'number') o._sic = ed.sic;
   const badProvFcf = fcfGeOcf(o.fcfTTM, o._ocf, isFin(o, o._sic ?? null));
   if ((!has(o.fcfTTM) || badProvFcf) && has(fcfOf(last)) && !fcfGeOcf(fcfOf(last), last.ocf, isFin(o, o._sic ?? null)) && sameFy) { o.fcfTTM = fcfOf(last); o._ocf = last.ocf; if (has(last.dna)) o._dna = last.dna; if (badProvFcf) noteEst(o, 'fcfTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התזרים החופשי היה שווה או גדול מהתזרים מפעילות`); else if (o._cfOld) noteEst(o, 'fcfTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התזרים עוד של ${o._cfOld}`); }
   if (!has(o.sbcTTM) && has(last.sbc) && sameFy) o.sbcTTM = last.sbc;
-  // חוב שנפרע בשנה הקרובה: הפירעון של השנה הבאה בטבלת הפירעון (או החלק השוטף של החוב הארוך), ועוד הלוואות קצרות. בלי נתון כזה הוא נשאר לא ידוע ולא אפס
-  if (!has(o.debtDue) && sameFy) { const dl = has(last.curM) ? last.curM : has(last.ltdCur) ? last.ltdCur : null; if (has(dl)) o.debtDue = Math.round((dl + (pos(last.std) ? last.std : 0)) * 10) / 10; else if (has(o.debt) && o.debt <= 0) o.debtDue = 0; }
+  // חוב שנפרע בשנה הקרובה: ראו edDueOf. בלי נתון כזה הוא נשאר לא ידוע ולא אפס
+  if (!has(o.debtDue) && sameFy) { const v = edDueOf(last); if (has(v)) { o.debtDue = v; noteEst(o, 'debtDue', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך`); } else if (has(o.debt) && o.debt <= 0) o.debtDue = 0; }
   if (o._cfOld && sameFy && !has(o._dna) && has(last.dna)) o._dna = last.dna;
   if (o._balOld && sameFy) {
     if (!has(o.cash) && (has(last.cash) || has(last.sti))) { o.cash = cashOf(last); noteEst(o, 'cash', `מהדוח השנתי (${last.end}) במאגר, כי אצל הספק המאזן עוד של ${o._balOld}`); }
@@ -993,7 +1019,7 @@ function mergeEdgar(o, ed) {
   }
   // הספק מדווח לפעמים תגמול במניות אפס כשבדוח השנתי מאותו תאריך יש תגמול: לוקחים מהדוח
   else if (o.sbcTTM === 0 && pos(last.sbc) && o._fyEndDate && Math.abs(Date.parse(o._fyEndDate) - Date.parse(last.end)) <= 10 * 864e5) { o.sbcTTM = last.sbc; noteEst(o, 'sbcTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התגמול במניות לאותו תאריך הוא אפס`); }
-  if (!has(o._dna) && has(last.dna)) o._dna = last.dna;
+  if (!has(o._dna) && has(last.dna) && sameFy) o._dna = last.dna; // הפחת מחובר לרווח של 12 החודשים, ולכן רק מאותה שנה
   if (!has(o._eq) && has(last.eq)) o._eq = last.eq - (pos(last.pref) ? last.pref : 0);
   // בלי אף מושג חוב בדוח אבל עם הוצאות ריבית, החוב כנראה דווח במושג אחר, ואז אין תשואה על ההון לאותה שנה (ולא חוב אפס)
   // ריבית זניחה (עד 0.2% מההכנסות) לא מעידה על חוב חסר: חברה בלי חוב משלמת לפעמים ריבית קטנה על חכירות או מסגרות
@@ -1016,8 +1042,8 @@ function mergeEdgar(o, ed) {
     const provNewer = has(o.profitYears) && o._pyAvail != null && o.profitYears < o._pyAvail && has(o._histLastY) && o._histLastY > yOf(last);
     if (!provNewer && ys.length > (o._pyAvail || 0)) o._pyAvail = ys.length;
     if (py > (o.profitYears || 0) && !provNewer) { o.profitYears = py; noteEst(o, 'profitYears', `לפי ${ys.length} שנים בדוחות במאגר של רשות ניירות הערך`); } }
-  if (!has(o.intCov) && pos(last.intExp) && has(last.opInc)) o.intCov = r1(last.opInc / last.intExp);
-  if (!has(o.curRatio) && pos(last.curL) && has(last.curA)) o.curRatio = Math.round(last.curA / last.curL * 100) / 100;
+  if (!has(o.intCov) && pos(last.intExp) && has(last.opInc)) { o.intCov = r1(last.opInc / last.intExp); if (!sameFy) noteEst(o, 'intCov', `מהדוח השנתי האחרון במאגר (${last.end}), שקודם לשנה האחרונה שנמצאה`); }
+  if (!has(o.curRatio) && pos(last.curL) && has(last.curA)) { o.curRatio = Math.round(last.curA / last.curL * 100) / 100; if (!sameFy) noteEst(o, 'curRatio', `מהדוח השנתי האחרון במאגר (${last.end}), שקודם לשנה האחרונה שנמצאה`); }
   // רווח למניה בעבר, מותאם לפיצולים. שנים שאי אפשר להתאים לא נכנסות
   const eh = []; for (let i = ys.length - 1; i >= 0 && has(ys[i].epsA); i--) eh.unshift({ y: yOf(ys[i]), eps: ys[i].epsA });
   if (eh.length >= 3) o._epsH = eh.slice(-6);
@@ -1251,7 +1277,7 @@ async function fetchAV(t, key, base, ed) {
   };
   if (has(num(ov.PercentInsiders))) o.insiderPct = r1(num(ov.PercentInsiders));
   // תזרים מהדוחות השנתיים, ותשואה על ההון, כיסוי ריבית ונזילות מהדוחות שכבר נמשכו
-  const cfa = fresh ? eys.slice(0, 5).map(y => ({ fiscalDateEnding: y.end, operatingCashflow: u(y.ocf), capitalExpenditures: u(y.capex), netIncome: u(y.ni), depreciationDepletionAndAmortization: u(y.dna) }))
+  const cfa = fresh ? eys.slice(0, 5).map(y => ({ fiscalDateEnding: y.end, operatingCashflow: u(y.ocf), capitalExpenditures: u(y.capex), netIncome: u(y.niC), depreciationDepletionAndAmortization: u(y.dna) }))
     : ((await softQ('CASH_FLOW')) || {}).annualReports || [];
   if (fresh) noteEst(o, 'revTTM', `מהדוח השנתי האחרון במאגר של רשות ניירות הערך (${eys[0].end}), כדי לחסוך בקשות מ־Alpha Vantage. בלי דוחות רבעוניים`);
   const avIr = indFind(o._industry), avFin = (avIr && (avIr.sec === 'financials' || methodOf(avIr) !== 'pe')) || ['financials', 'realestate'].includes(secCode(o._sector, o._industry, !!o._secAV));
@@ -1773,7 +1799,7 @@ const CHECKS = [
   { id: 'first', name: 'מתי החברה תרוויח', types: 'g', red: 1, why: 'ככל שהרווח הראשון רחוק יותר, התחזית פחות אמינה.', thr: () => `תוך ${T.fpPass} שנים. שנה נוספת גבולי`,
     run: c => { const f = c.x.first; if (f == null) return c.x.f.slice(1).some(has) ? { v: 'אין רווח בתחזית', s: 'fail' } : NA; return { v: f === 0 ? 'כבר רווחית' : String(fyL(f)), s: f <= T.fpPass ? 'pass' : f <= T.fpPass + 1 ? 'border' : 'fail' }; } },
   { id: 'runway', name: 'מזומן עד הרווח', types: 'gs', must: 1, why: 'חברה שנגמר לה הכסף לפני שהיא מרוויחה נאלצת להנפיק מניות במחיר נמוך.', thr: () => `מזומן פי ${T.runPass} מסך ההפסדים הצפויים עד הרווח. פי 1 גבולי`,
-    run: c => { if (c.x.need <= 0 && c.x.needKnown) return { v: 'אין הפסדים צפויים', s: 'pass' }; if (!has(c.d.cash)) return NA; if (c.x.need <= 0) return NA; const due = has(c.d.debtDue) ? Math.max(0, c.d.debtDue) : null; const r = (c.d.cash - (due || 0)) / c.x.need; return { v: due ? `${mil(c.d.cash)} פחות ${mil(due)} חוב שנפרע בשנה, מול ${mil(c.x.need)}` : due === 0 ? `${mil(c.d.cash)} מול ${mil(c.x.need)}` : `${mil(c.d.cash)} מול ${mil(c.x.need)}. החוב שנפרע בשנה הקרובה לא ידוע, ולכן לא הורד`, s: c.x.first == null ? 'fail' : r >= T.runPass ? 'pass' : r >= 1 ? 'border' : 'fail' }; } },
+    run: c => { if (c.x.need <= 0 && c.x.needKnown) { const D = c.d; if (lossNow(D) && has(D.cash) && pos(D.debtDue) && D.debtDue > D.cash) return { v: `אין הפסדים צפויים, אבל המזומן (${mil(D.cash)}) לא מכסה את החוב שנפרע בשנה (${mil(D.debtDue)})`, s: 'fail' }; return { v: 'אין הפסדים צפויים', s: 'pass' }; } if (!has(c.d.cash)) return NA; if (c.x.need <= 0) return NA; const due = has(c.d.debtDue) ? Math.max(0, c.d.debtDue) : null; const r = (c.d.cash - (due || 0)) / c.x.need; return { v: due ? `${mil(c.d.cash)} פחות ${mil(due)} חוב שנפרע בשנה, מול ${mil(c.x.need)}` : due === 0 ? `${mil(c.d.cash)} מול ${mil(c.x.need)}` : `${mil(c.d.cash)} מול ${mil(c.x.need)}. החוב שנפרע בשנה הקרובה לא ידוע, ולכן לא הורד`, s: c.x.first == null ? 'fail' : r >= T.runPass ? 'pass' : r >= 1 ? 'border' : 'fail' }; } },
   { id: 'narrow', name: 'ההפסדים מצטמצמים', types: 'g', red: 1, why: 'הפסד שלא קטן משנה לשנה מראה שהעסק עוד לא מצא דרך להרוויח.', thr: () => 'כל שנה הפסד קטן יותר, עד רווח',
     run: c => { const s = c.x.f; if (!has(s[0])) return has(c.d.niTTM) && c.d.niTTM >= 0 ? SKIP('לא מפסידה') : NA; if (s[0] >= 0) return SKIP('לא מפסידה'); let ok = true, n = 0; for (let i = 1; i <= 5 && has(s[i]); i++) { n++; if (s[i] <= s[i - 1]) { ok = false; break; } if (s[i] > 0) break; } return n ? { v: ok ? 'מצטמצמים' : 'לא מצטמצמים', s: ok ? 'pass' : 'fail' } : NA; } },
   { id: 'margin', name: 'שולי רווח צפויים', types: 'g', info: 1, why: 'שוליים נמוכים מאוד לעומת הסקטור מעידים שהתחזית אולי אופטימית.', thr: () => 'להשוות למתחרים',
@@ -3277,7 +3303,9 @@ async function goClaude(q0) {
   data.method = irC ? methodOf(irC) : secCode(out.sector, '', false) === 'realestate' ? 'reit' : 'pe';
   const hx = (Array.isArray(out.history) ? out.history : []).map(h => ({ y: effY(h && h.fiscalYearEnd, parseInt(h && h.year, 10)), fcf: num(h && h.freeCashFlow), ocf: num(h && h.operatingCashFlow), ni: num(h && h.netIncome), op: num(h && h.operatingIncome), eq: num(h && h.equity), eps: num(h && h.dilutedEps), pe: num(h && h.pe) })).filter(h => h.y > 1990).sort((a, b) => a.y - b.y);
   const kx = fxNote && cv0 ? cv0.rate : 1;
-  { const hl = (Array.isArray(out.history) ? out.history : []).filter(h => h && has(num(h.netIncome)) && /^\d{4}-\d{2}-\d{2}$/.test(h.fiscalYearEnd || '')).map(h => h.fiscalYearEnd).sort().pop(); if (hl) data._fyHint = hl; }
+  // סוף השנה האחרונה שדווחה. שנה שעוד לא נגמרה היא הערכה של החיפוש ולא דוח. כשיש רק שנה בלי תאריך, משווים לפיה
+  { const hs = (Array.isArray(out.history) ? out.history : []).filter(h => h && has(num(h.netIncome))), T0 = new Date(Date.now()).toISOString().slice(0, 10), full = h => /^\d{4}-\d{2}-\d{2}$/.test(h.fiscalYearEnd || '');
+    const hl = hs.filter(h => full(h) && h.fiscalYearEnd <= T0).map(h => h.fiscalYearEnd).sort().pop(), hy = hs.filter(h => !full(h)).map(h => parseInt(h.year, 10)).filter(y => y > 1990).sort((a, b) => a - b).pop(); if (hl) data._fyHint = hl; else if (hy) data._fyHintY = hy; }
   if (hx.length) {
     data._fcfH = hx.map(h => ({ y: h.y, fcf: h.fcf, ocf: h.ocf, ni: h.ni }));
     data._roeH = hx.map(h => pos(h.eq) && has(h.ni) ? h.ni / h.eq : null).filter(has);
@@ -3288,13 +3316,13 @@ async function goClaude(q0) {
   if ((data._peH || []).length < 2 && Array.isArray(out._peFill)) { data._peH = out._peFill; addSource({ label: 'מכפיל הרווח בעבר', shown: `${out._peFill.length} שנים, מהחיפוש הממוקד` }); }
   if (pos(num(out.depreciation))) data._dna = num(out.depreciation) * kx;
   if (pos(num(out.operatingCashFlow)) && has(data.fcfTTM)) data._ocf = num(out.operatingCashFlow) * kx;
-  if (!cur || cur === 'USD') { const ed = await edgarFor(ticker).catch(() => null); if (my !== RUN) return; if (ed) mergeEdgar(data, ed); const fl = await filingsFor(ticker).catch(() => null); if (my !== RUN) return; if (fl) mergeFilings(data, fl); }
+  if (!cur || cur === 'USD') { const ed = await edgarFor(ticker).catch(() => null); if (my !== RUN) return; if (ed) { data._histRef = hist; mergeEdgar(data, ed); delete data._histRef; delete data._fyHintY; } const fl = await filingsFor(ticker).catch(() => null); if (my !== RUN) return; if (fl) mergeFilings(data, fl); }
   const xinfo = finishExtra(data, hist);
   const tr = out.treasury10y && typeof out.treasury10y === 'object' ? out.treasury10y : null, trv = tr && num(tr.value);
   const rfR = trv > 0.5 && trv < 15 ? { v: trv, src: `${typeof tr.date === 'string' ? tr.date.slice(0, 20) : ''}, חיפוש ברשת` } : null;
   if (rfR) data.rf = rfR.v;
   extraSources(xinfo, rfR, irC && imC ? indTxt(irC, imC) : null, true);
-  const edEst = (data._est || []).filter(([k]) => ['debt', 'cash', 'ni1', 'ni2', 'ni3'].includes(k) && FMAP[k]);
+  const edEst = (data._est || []).filter(([k]) => ['debt', 'debtDue', 'cash', 'niTTM', 'curRatio', 'intCov', 'ni1', 'ni2', 'ni3'].includes(k) && FMAP[k]);
   let revFNote = null;
   // בנק: תחזית ההכנסות נמוכה ביותר מ־20% מהשנה האחרונה שדווחה, כנראה מדד אחר (נטו מול ברוטו). לא מציגים אותה בגרף
   if (data.method === 'bank' && revF && Array.isArray(hist) && hist.length) {
@@ -3684,7 +3712,7 @@ async function goProv(q) {
     busyMsg(`משלים היסטוריה של ${m.s}…`);
     const ed = isUS ? ed0 : null;
     if (my !== RUN) return;
-    if (ed) { data._pyAvail = pyAvail; data._histLastY = Array.isArray(hist) && hist.length ? hist[hist.length - 1].y : null; mergeEdgar(data, ed); pyAvail = data._pyAvail; delete data._pyAvail; delete data._histLastY; }
+    if (ed) { data._pyAvail = pyAvail; data._histLastY = Array.isArray(hist) && hist.length ? hist[hist.length - 1].y : null; data._histRef = hist; data._factsRef = facts; mergeEdgar(data, ed); delete data._histRef; delete data._factsRef; pyAvail = data._pyAvail; delete data._pyAvail; delete data._histLastY; }
     const fl = isUS ? await filingsFor(m.s).catch(e => { if (e && e.name === 'AbortError') throw e; return null; }) : null;
     if (my !== RUN) return;
     if (fl) mergeFilings(data, fl);
@@ -3795,6 +3823,7 @@ function topTrack(h) {
 // הרשימה הנעולה (scripts/top-fresh.mjs): מוצפנת, ונפתחת רק עם מפתח טיינגו שממנו היא נבנתה. המפתח נשמר רק בדפדפן ולא נשלח לשום מקום
 const TOP_KEY = 'sa.key.tiingo', TOP = { pub: null, fresh: null };
 async function topOpen(b, key) {
+  if (!(b.it >= 1e5 && b.it <= 1e6)) throw new Error('bad file'); // קובץ פגום לא יתקע את הדפדפן
   const bin = x => Uint8Array.from(atob(x), c => c.charCodeAt(0)), k = String(key || '').trim().toLowerCase();
   const m = await crypto.subtle.importKey('raw', new TextEncoder().encode(k), 'PBKDF2', false, ['deriveKey']);
   const aes = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: bin(b.salt), iterations: b.it }, m, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
@@ -3802,7 +3831,7 @@ async function topOpen(b, key) {
 }
 // חברה שכבר נותחה כאן: גם תוצאת הניתוח המלא שלה, כדי שהמקום ברשימה לא ייקרא כהמלצה
 function topSaved(t) {
-  const st = window.SAP && SAP._state, e = st && st.ready && st.items && st.items[t], r = e && Array.isArray(e.hist) && e.hist[e.hist.length - 1];
+  const st = window.SAP && SAP._state, I = st && st.ready && st.items, e = I && (I[t] || I[t.replace(/\./g, '-')] || I[t.replace(/-/g, '.')]), r = e && Array.isArray(e.hist) && e.hist[e.hist.length - 1];
   if (!r || !r.verdict) return '';
   const d = new Date(r.at), day = isNaN(d) ? '' : ` מ־${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(2)}`;
   return `<span class="sv"><i class="${/^v-[a-z]+$/.test(r.vc || '') ? r.vc : ''}"></i><span>${B(`הניתוח המלא${day}: ${r.verdict}${has(r.score) ? `, ${r.score}` : ''}`)}</span></span>`;

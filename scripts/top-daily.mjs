@@ -61,10 +61,11 @@ export function compute(D, S, SH, read) {
     const x = measures({ t: c.t, sic: c.sic, a, mcap: mc, mom: p1[0] / p0[0] - 1, rules: rules(a, c._fm, D) }); if (!x) { no('data'); continue; }
     x.name = c.name; x.p = pv[0]; x.pd = iso(pv[1]); xs.push(x);
   }
-  const all = oneClass(score(xs)), ok = all.filter(x => x.ok);
+  const all = score(oneClass(xs)), ok = all.filter(x => x.ok);
   return { E, all, ok, out, pd: ok.length ? ok.map(x => x.pd).sort().pop() : null };
 }
 const r = (x, n) => Math.round(x * 10 ** n) / 10 ** n;
+// מניה שנמחקה מהמסחר או שאין לה מחיר בנקודה: לפי המחיר האחרון שהיה לה, ולא מושמטת.
 // מעקב: הרשימה הראשונה בכל חודש, קנייה בנקודת המחיר הראשונה שאחרי תאריך הרשימה, מול SPY באותן נקודות
 export function track(H, S, SH) {
   const ks = Object.keys(S.files).sort(), px = {}; const get = (t, k) => { const s = px[t] = px[t] || series(t, S, SH[t]) || { p: {} }; return s.p && s.p[k] ? s.p[k][0] : null; };
@@ -74,13 +75,14 @@ export function track(H, S, SH) {
     // נקודה שכל המחירים שלה מאוחרים מתאריך הרשימה
     if (!c.k) { const k = ks.find(k => `${k.slice(0, 4)}-${k.slice(4, 6)}-${k[6] === 'a' ? '01' : '16'}` > c.d); if (k && c.ids.filter(t => get(t, k)).length >= 8 && get('SPY', k)) { c.k = k; c.marks = {}; } }
     if (!c.k) continue;
-    for (const k of ks) if (k > c.k && !c.marks[k]) { const v = c.ids.map(t => { const a = get(t, c.k), b = get(t, k) || get(t, shift(k, -1)); return a && b ? b / a - 1 : null; }).filter(has), s = get('SPY', k), s0 = get('SPY', c.k); if (v.length >= 8 && s && s0) c.marks[k] = [r(v.reduce((x, y) => x + y, 0) / v.length, 4), r(s / s0 - 1, 4), v.length]; }
+    for (const k of ks) if (k > c.k && !c.marks[k]) { const v = c.ids.map(t => { const a = get(t, c.k); let b = null; for (let q = k; q >= c.k && !b; q = shift(q, -1)) b = get(t, q); return a && b ? b / a - 1 : null; }).filter(has), s = get('SPY', k), s0 = get('SPY', c.k); if (v.length >= 8 && s && s0) c.marks[k] = [r(v.reduce((x, y) => x + y, 0) / v.length, 4), r(s / s0 - 1, 4), v.length]; }
   }
   return H;
 }
 export const topRows = ok => ok.slice(0, 10).map(x => ({ t: x.t, name: x.name, sec: x.sec, s: r(x.s, 3), V: r(x.V, 3), Q: r(x.Q, 3), M: r(x.M, 3), ep: r(x.ep, 4), fp: x.fp == null ? null : r(x.fp, 4), q: r(x.q, 4), mom: r(x.mom, 4), p: r(x.p, 2), pd: x.pd, mcap: Math.round(x.mcap), end: x.end }));
 export const readCos = J => () => fs.readdirSync('data/edgar').filter(f => /^[A-Z.]+\.json$/.test(f)).map(f => { const c = J('data/edgar/' + f), fl = J('data/filings/' + f); c._fm = fl && fl.years; return c; }).filter(c => Array.isArray(c.years));
-export function addDay(H, D, pd, ids) { H.days = H.days.filter(d => d.d !== D); H.days.push({ d: D, e: pd, ids }); H.days.sort((a, b) => a.d < b.d ? -1 : 1); return H; }
+// רשימה של יום שכבר נשמר לא נדרסת: מה שנרשם ראשון הוא מה שנמדד
+export function addDay(H, D, pd, ids) { if (H.days.some(d => d.d === D)) return H; H.days.push({ d: D, e: pd, ids }); H.days.sort((a, b) => a.d < b.d ? -1 : 1); return H; }
 function main() {
   const J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, D = process.env.TOP_DATE || new Date().toISOString().slice(0, 10);
   const S = J('data/top/px.json'), SH = J('data/top/shares.json'); if (!S || !SH) throw new Error('no prices');

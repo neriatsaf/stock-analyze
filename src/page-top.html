@@ -292,6 +292,7 @@ dialog.drawer[open]{animation:drawIn .22s ease-out}
 .mgrp[hidden]{display:none}
 .keybox details.tip{margin-top:0}.keybox details.tip summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--blue);font-size:14px;list-style:none}
 .keybox details.tip p{margin-top:6px}
+#provLink{display:inline-flex;align-items:center;min-height:44px}
 #scoreHow summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--blue);font-size:14px;list-style:none}
 /* שורת המניות: שורה אחת, רק טיקר */
 .sap-quick{margin-top:12px}
@@ -460,7 +461,7 @@ main:has(#goMsg.busy) #topSec{opacity:.5;pointer-events:none}
         <div><label for="prov">ספק</label><select id="prov"><option value="fmp">Financial Modeling Prep</option><option value="av">Alpha Vantage</option></select></div>
         <div><label for="apiKey">מפתח גישה</label><input id="apiKey" class="n" type="password" autocomplete="off" spellcheck="false"></div>
       </div>
-      <p class="small" style="margin-top:10px"><a id="provLink" target="_blank" rel="noopener noreferrer">איפה מקבלים מפתח חינמי</a></p>
+      <p class="small"><a id="provLink" target="_blank" rel="noopener noreferrer">איפה מקבלים מפתח חינמי</a></p>
     </div>
     <div class="msg" id="goMsg" role="status" aria-live="polite"></div>
     <div id="demos" hidden></div>
