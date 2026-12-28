@@ -2,7 +2,7 @@
 // שלושה חלקים במשקל שווה, כל אחד כדירוג מ־0 עד 1 בתוך הענף: מחיר (רווח ותזרים חופשי ביחס לשווי השוק),
 // איכות (תזרים מפעילות ביחס לנכסים), ומגמה (12 חודשים בלי האחרון). לרשימה נכנסת רק חברה שלא נכשלה באף כלל מספרי.
 process.env.BT_NO_RUN = '1';
-const { evalAt } = await import('./backtest.mjs');
+const { evalAt, debtOf, debtUnknown, splitAdjust } = await import('./backtest.mjs');
 const has = x => typeof x === 'number' && isFinite(x), pos = x => has(x) && x > 0;
 export const MIN_RULES = 4, MIN_SECTOR = 5;
 
@@ -47,6 +47,23 @@ export function rules(a, fm, D) {
   const skip = FINARM.has(a.t) && niOf(L) > 0 ? new Set(['lev', 'liq']) : new Set(), f2 = v => [...new Set(v)].filter(k => !skip.has(k));
   return { tested: f2(r.tested), fails: f2(r.fails) };
 }
+// אותם כללים ואותם ספים על ארבעת הרבעונים האחרונים והמאזן האחרון (q, ראו quarter ב־edgar.mjs). הם מחליפים את השנה האחרונה, ושאר השנים נשארות.
+// כלל שאין לו נתון שדווח ברבעון לא נבדק, ולא מכשיל. גורמי הסיכון מתעדכנים רק פעם בשנה, ולכן לא נבדקים כאן שוב.
+// מחזיר null כשאין נתונים רבעוניים: אז החברה נבדקת רק לפי הדוח השנתי
+export function rulesQ(a, D, annual) {
+  const L = a.years[a.years.length - 1], q = a.q; if (!L || !annual || !q || !has(q.ni) || !(q.end > L.end) || q.end > D || (q.filed && q.filed > D)) return null;
+  const { shG, filed, ...f } = q, Q = { ...f, _sic: a.sic, intExp: has(q.intExp) ? q.intExp : L.intExp }, prev = a.years[a.years.length - 2];
+  const r = rules({ ...a, years: [...a.years.slice(0, -1), Q] }, null, D); if (!r) return null;
+  // החוב ברבעון מגיע מסעיפים מתויגים בלבד, בלי טבלת המאזן. כשהדרך הזו לא מגיעה לחוב הנכון בדוח השנתי, או כשחלק מהמזומן לא דווח ברבעון, החוב לא נבדק
+  const { bsDebt, bsOk, bsCur, bsLease, bsCurAmt, debtMat, curM, ...tag } = L, d0 = debtOf(L), d1 = debtOf(tag);
+  const debtOk = !debtUnknown(L, prev) && Math.abs(d1 - d0) <= 0.1 * Math.max(d0, d1) + 1 && has(q.cash) && !(L.sti > 0.2 * (L.cash || 0) && !has(q.sti)) && (d0 < 1 || has(q.ltd) || has(q.ltdNc) || has(q.debtTot) || has(q.std));
+  const ok = k => k !== 'shares' && k !== 'riskchg' && (debtOk || (k !== 'lev' && k !== 'roic')) && (annual.tested.includes(k) || k === 'pyears' || k === 'loss');
+  const out = { tested: r.tested.filter(ok), fails: r.fails.filter(ok), end: q.end };
+  // מספר המניות: השינוי בשנה האחרונה מהדוח הרבעוני, על בסיס השנים שלפניו (מתואם לפיצולים), לפי קצב שנתי מהשנה שלפני כשלוש שנים
+  const sa = splitAdjust(a.years), A = sa[sa.length - 1], b = sa[sa.length - 3];
+  if (annual.tested.includes('shares') && pos(shG) && A && b && pos(A.shA) && pos(b.shA)) { const g = (Date.parse(q.end) - Date.parse(b.end)) / 864e5 / 365.25; out.tested.push('shares'); if (Math.pow(A.shA / b.shA * Math.pow(shG, (Date.parse(q.end) - Date.parse(A.end)) / 864e5 / 365.25), 1 / g) - 1 > 0.02) out.fails.push('shares'); }
+  return out;
+}
 // הרווח ששייך לבעלי המניות הרגילות, ישירות מהדוחות (niA, ראו ownProfit ב־edgar.mjs), כשהוא רחוק ביותר מ־5% מהרווח שבדוח.
 // הרווח שבדוח כולל אצל חלק מהחברות גם את חלק המיעוט (סי־אף, סיימון) או דיבידנד למניות בכורה
 export function niOf(y) { return has(y.ni) && has(y.niA) && Math.abs(y.niA - y.ni) > 0.05 * Math.abs(y.ni) ? y.niA : y.ni; }
@@ -57,7 +74,7 @@ export function measures(x) {
   const ep = ni / x.mcap, fp = fin ? null : has(L.ocf) && has(L.capex) ? (L.ocf - L.capex) / x.mcap : null;
   const q = fin ? (pos(L.eq) ? ni / L.eq : null) : has(L.ocf) && pos(L.assets) ? L.ocf / L.assets : null;
   if (!has(q) || (!fin && !has(fp))) return null;
-  return { t: x.t, cik: x.a.cik, sec, fin, ep, fp, q, mom: x.mom, mcap: x.mcap, end: L.end, ok: !!x.rules && x.rules.tested.length >= MIN_RULES && x.rules.fails.length === 0, rules: x.rules };
+  return { t: x.t, cik: x.a.cik, sec, fin, ep, fp, q, mom: x.mom, mcap: x.mcap, end: L.end, ok: !!x.rules && x.rules.tested.length >= MIN_RULES && x.rules.fails.length === 0 && !(x.rq && x.rq.fails.length), rules: x.rules, rq: x.rq || null };
 }
 // דירוג 0 עד 1 בקבוצה, תיקו מקבל ממוצע
 export function rank01(v) {

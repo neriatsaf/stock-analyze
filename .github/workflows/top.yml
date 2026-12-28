@@ -6,6 +6,9 @@ on:
     workflows: ['edgar data']
     types: [completed]
     branches: [main]
+  # באמצע יום המסחר בארצות הברית, כשהסגירה הרשמית של יום המסחר הקודם מופיעה אצל כל החברות
+  schedule:
+    - cron: '7 16 * * 1-5'
   workflow_dispatch:
 permissions:
   contents: write
@@ -22,7 +25,8 @@ jobs:
       - env: { SEC_UA: '${{ secrets.SEC_UA }}' }
         run: node scripts/top-prices.mjs || echo "prices not updated, old prices kept"
       - run: node scripts/top-daily.mjs
-      - env: { TIINGO_KEY: '${{ secrets.TIINGO_KEY }}' }
+      - if: github.event_name != 'workflow_run'
+        env: { TIINGO_KEY: '${{ secrets.TIINGO_KEY }}' }
         run: node scripts/top-fresh.mjs || echo "locked list not updated, old one kept"
       - run: |
           git config user.name "top-data-bot"

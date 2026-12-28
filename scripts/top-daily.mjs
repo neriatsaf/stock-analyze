@@ -1,7 +1,7 @@
 // הרשימה היומית של אגף ״מניות מובילות״ והמעקב קדימה מול המדד. רץ אחרי העדכון היומי של הדוחות.
 // קורא: data/edgar, data/filings, data/top/px.json, data/top/shares.json. כותב: data/top/list.json, data/top/history.json
 import fs from 'node:fs';
-import { asOf, rules, measures, score, oneClass } from './top-lib.mjs';
+import { asOf, rules, rulesQ, measures, score, oneClass } from './top-lib.mjs';
 const has = x => typeof x === 'number' && isFinite(x), pos = x => has(x) && x > 0, near = (a, b, e) => Math.abs(Math.log(a / b)) < e;
 const iso = d => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 export const shift = (k, n) => { const i = (Number(k.slice(0, 4)) * 12 + Number(k.slice(4, 6)) - 1) * 2 + (k[6] === 'b' ? 1 : 0) + n, m = Math.floor(i / 2); return `${Math.floor(m / 12)}${String(m % 12 + 1).padStart(2, '0')}${i % 2 ? 'b' : 'a'}`; };
@@ -58,8 +58,10 @@ export function compute(D, S, SH, read) {
     const p1 = at(s, E, [-1]), p0 = at(s, shift(E, -22), [1, -1]); if (!p1 || !p0) { no('price'); continue; }
     const pv = S.fk ? s.p[S.fk] : p1; if (!pv) { no('fresh'); continue; }
     const mc = mcapOf(c, a, s, SH[c.t], pv[0]); if (!mc) { no('mcap'); continue; }
-    const x = measures({ t: c.t, sic: c.sic, a, mcap: mc, mom: p1[0] / p0[0] - 1, rules: rules(a, c._fm, D) }); if (!x) { no('data'); continue; }
-    x.name = c.name; x.p = pv[0]; x.pd = iso(pv[1]); xs.push(x);
+    const ru = rules(a, c._fm, D), rq = rulesQ(a, D, ru), x = measures({ t: c.t, sic: c.sic, a, mcap: mc, mom: p1[0] / p0[0] - 1, rules: ru, rq }); if (!x) { no('data'); continue; }
+    x.name = c.name; x.p = pv[0]; x.pd = iso(pv[1]);
+    // בלי נתונים רבעוניים, אף שהשנה האחרונה נגמרה לפני יותר מ־140 יום ודוח רבעוני היה אמור להתפרסם: נבדקה רק לפי הדוח השנתי, וכתוב כך ברשימה
+    if (!rq && (Date.parse(D) - Date.parse(x.end)) / 864e5 > 140) x.nq = 1; xs.push(x);
   }
   const all = score(oneClass(xs)), ok = all.filter(x => x.ok);
   return { E, all, ok, out, pd: ok.length ? ok.map(x => x.pd).sort().pop() : null };
@@ -79,23 +81,30 @@ export function track(H, S, SH) {
   }
   return H;
 }
-export const topRows = ok => ok.slice(0, 10).map(x => ({ t: x.t, name: x.name, sec: x.sec, s: r(x.s, 3), V: r(x.V, 3), Q: r(x.Q, 3), M: r(x.M, 3), ep: r(x.ep, 4), fp: x.fp == null ? null : r(x.fp, 4), q: r(x.q, 4), mom: r(x.mom, 4), p: r(x.p, 2), pd: x.pd, mcap: Math.round(x.mcap), end: x.end }));
+export const topRows = ok => ok.slice(0, 10).map(x => ({ t: x.t, name: x.name, sec: x.sec, s: r(x.s, 3), V: r(x.V, 3), Q: r(x.Q, 3), M: r(x.M, 3), ep: r(x.ep, 4), fp: x.fp == null ? null : r(x.fp, 4), q: r(x.q, 4), mom: r(x.mom, 4), p: r(x.p, 2), pd: x.pd, mcap: Math.round(x.mcap), end: x.end, ...(x.rq ? { qe: x.rq.end } : {}), ...(x.nq ? { nq: 1 } : {}) }));
 export const readCos = J => () => fs.readdirSync('data/edgar').filter(f => /^[A-Z.]+\.json$/.test(f)).map(f => { const c = J('data/edgar/' + f), fl = J('data/filings/' + f); c._fm = fl && fl.years; return c; }).filter(c => Array.isArray(c.years));
 // רשימה של יום שכבר נשמר לא נדרסת: מה שנרשם ראשון הוא מה שנמדד
 export function addDay(H, D, pd, ids) { if (H.days.some(d => d.d === D)) return H; H.days.push({ d: D, e: pd, ids }); H.days.sort((a, b) => a.d < b.d ? -1 : 1); return H; }
+// סף הכניסה: כללים על הדוח השנתי וגם על ארבעת הרבעונים האחרונים (שינוי מ־28.12.2026). רשימות שנשמרו לפני שינוי בסף הן מעקב נפרד, שנשאר ב־prev ולא נוספות לו רשימות
+export const GATE = 'annual+4q';
+export function record(H, D, extra = {}) {
+  if (H && H.gate === GATE) return H; const { prev, ...old } = H || {};
+  return { formula: 'v1', gate: GATE, ...extra, start: D, days: [], ...(H ? { prev: [...(prev || []), old] } : {}) };
+}
 function main() {
   const J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, D = process.env.TOP_DATE || new Date().toISOString().slice(0, 10);
   const S = J('data/top/px.json'), SH = J('data/top/shares.json'); if (!S || !SH) throw new Error('no prices');
   const R = compute(D, S, SH, readCos(J));
+  console.log('quarterly gate removed', R.all.filter(x => x.rules && x.rules.tested.length >= 4 && !x.rules.fails.length && x.rq && x.rq.fails.length).length, 'annual only', R.all.filter(x => x.ok && x.nq).length);
   console.log('scored', R.all.length, 'pass', R.ok.length, 'left out', JSON.stringify(R.out), 'prices', R.pd);
   if (R.all.length < 350 || R.ok.length < 50) throw new Error('too few companies, old list kept');
   const top = topRows(R.ok);
-  const H = J('data/top/history.json') || { formula: 'v1', start: D, days: [] };
+  const H = record(J('data/top/history.json'), D);
   addDay(H, D, R.pd, top.map(x => x.t));
-  track(H, S, SH);
+  track(H, S, SH); for (const p of H.prev || []) track(p, S, SH);
   fs.writeFileSync('data/top/list.json', JSON.stringify({ formula: 'v1', date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top }, null, 1));
   fs.writeFileSync('data/top/history.json', JSON.stringify(H));
-  if (process.env.TOP_ALL) fs.writeFileSync(process.env.TOP_ALL, JSON.stringify(R.all.map(({ rules: q, ...x }) => ({ ...x, f: q && q.fails })))); // לבדיקה בלבד, לא נשמר במאגר
+  if (process.env.TOP_ALL) fs.writeFileSync(process.env.TOP_ALL, JSON.stringify(R.all.map(({ rules: q, rq, ...x }) => ({ ...x, f: q && q.fails, n: q && q.tested.length, fq: rq && rq.fails, tq: rq && rq.tested })))); // לבדיקה בלבד, לא נשמר במאגר
   console.log(top.map((x, i) => `${i + 1}. ${x.t} ${x.sec} ${x.s} V${x.V} Q${x.Q} M${x.M}`).join('\n'));
 }
 if (!process.env.TOP_NO_RUN && process.argv[1] && process.argv[1].endsWith("top-daily.mjs")) main();
