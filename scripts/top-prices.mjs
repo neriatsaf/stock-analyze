@@ -72,8 +72,8 @@ async function shares(add) {
 async function splits() {
   const G = path.join(path.dirname(F), 'splits.json'), J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}, DB = J(G), cik = {};
   for (const f of fs.readdirSync('data/edgar')) if (/^[A-Z.]+\.json$/.test(f)) { const c = J('data/edgar/' + f); if (c.cik) cik[c.t] = c.cik; }
-  const { unsure } = await import('./top-daily.mjs'), S = J(F), need = unsure(S, J(path.join(path.dirname(F), 'shares.json')), cik), n = await evidence(need, secGet(UA), DB);
+  const { unsure } = await import('./top-daily.mjs'), S = J(F), need = unsure(S, J(path.join(path.dirname(F), 'shares.json')), cik), open = {}, n = await evidence(need, secGet(UA), DB, open);
   for (const t in DB) { for (const d in DB[t]) if (!(S.jumps[t] || []).some(j => j[0] === d)) delete DB[t][d]; if (!Object.keys(DB[t]).length) delete DB[t]; }
-  fs.writeFileSync(G, JSON.stringify(DB, null, 1)); console.log('unclear price jumps', need.length, 'newly settled', n, 'still open', need.filter(x => !(DB[x[0]] && DB[x[0]][x[2]])).map(x => x[0] + ' ' + x[2]).join(', ') || 'none');
+  fs.writeFileSync(G, JSON.stringify(DB, null, 1)); console.log('unclear price jumps', need.length, 'newly settled', n, 'still open', JSON.stringify(open));
 }
 if (!process.env.TOP_NO_RUN) { await shares(await main()); await splits(); }
