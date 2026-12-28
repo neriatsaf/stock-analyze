@@ -52,9 +52,9 @@ async function main() {
 // מספר המניות מעמוד השער של הדוחות (לפי רבעון) ומספר המניות המדולל, בקשה אחת לכל רבעון לכל החברות. לשווי השוק ולאישור פיצולים
 async function shares(add) {
   const G = path.join(path.dirname(F), 'shares.json'), old = fs.existsSync(G) ? JSON.parse(fs.readFileSync(G, 'utf8'))._upd : null;
-  if (!add && old && now - Date.parse(old) < 6 * 864e5) return; // פעם בשבוע מספיק
+  if (!add && !process.env.TOP_SHARES && old && now - Date.parse(old) < 6 * 864e5) return; // פעם בשבוע מספיק
   const cik = {}; for (const f of fs.readdirSync('data/edgar')) if (/^[A-Z.]+\.json$/.test(f)) { const c = JSON.parse(fs.readFileSync('data/edgar/' + f, 'utf8')); if (c.cik) (cik[Number(c.cik)] = cik[Number(c.cik)] || []).push(f.slice(0, -5)); }
-  const out = {}; let y = now.getUTCFullYear(), q = Math.floor(now.getUTCMonth() / 3) + 1, ok = 0; const Q = []; for (let i = 0; i < 7; i++) { Q.push([y, q]); if (--q === 0) { q = 4; y--; } }
+  const out = {}; let y = now.getUTCFullYear(), q = Math.floor(now.getUTCMonth() / 3) + 1, ok = 0; const Q = []; for (let i = 0; i < 10; i++) { Q.push([y, q]); if (--q === 0) { q = 4; y--; } }
   const get = async (path, k) => {
     const r = await fetch(`https://data.sec.gov/api/xbrl/frames/${path}.json`, { headers: { 'User-Agent': UA } }); await new Promise(z => setTimeout(z, 300));
     if (!r.ok) { console.log(path, r.status); return; } ok++;

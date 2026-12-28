@@ -332,5 +332,5 @@ async function main() {
   console.log('fdr1y', JSON.stringify(out.fdr1y.tests));
   console.log('methods', JSON.stringify(out.methods));
 }
-export { evalAt, rowsAt, debtOf, debtUnknown, riskSimAt, floatAt, monthOf, tstat, endYM };
+export { splitAdjust, evalAt, rowsAt, debtOf, debtUnknown, riskSimAt, floatAt, monthOf, tstat, endYM };
 if (!process.env.BT_NO_RUN) main().catch(e => { console.error(e); process.exit(1); });

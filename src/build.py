@@ -64,7 +64,7 @@ for d, k in (('edgar', 'ed'), ('filings', 'fl')):
     for f in sorted(os.listdir(p)) if os.path.isdir(p) else []:
         if not re.fullmatch(r'[A-Z][A-Z.]*\.json', f): continue
         j = json.load(open(os.path.join(p, f), encoding='utf8'))
-        if k == 'ed': j['years'] = (j.get('years') or [])[-12:]
+        if k == 'ed': j['years'] = (j.get('years') or [])[-12:]; j.pop('q', None)
         by.setdefault(f[0], {}).setdefault(f[:-5], {})[k] = j
 for L, m in by.items():
     with open(os.path.join(co, 'data', 'co', L + '.json'), 'w', encoding='utf8') as h:

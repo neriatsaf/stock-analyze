@@ -195,11 +195,65 @@ function capexAlt(facts, base, pit) {
   for (const e of ends) { if (near(base, e) != null) continue; const hit = per.map(x => x[e]).filter(v => v != null); if (hit.length === 1) out[e] = hit[0]; }
   return out;
 }
+// הרווח ששייך לבעלי המניות הרגילות, ישירות מהדוחות (niA), והרווח של כל הקבוצה כולל חלק המיעוט (niF, להשוואה מול התזרים, שגם הוא של כל הקבוצה).
+// המקור: הסעיף ״רווח שזמין לבעלי המניות הרגילות״. אליו חוזר רווח שהוקצה רק לניירות משתתפים (מניות חסומות של עובדים), כי הוא לא של מיעוט ולא של מניות בכורה.
+// בלי הסעיף הזה: הרווח שמיוחס לחברה האם (או הרווח המלא פחות חלק המיעוט), פחות דיבידנד למניות בכורה.
+// הרווח לא עולה מעל הרווח של החברה האם (למשל רווח חשבונאי מפדיון מניות בכורה אצל ג׳נרל מוטורס ב־2025)
+const OWN = { av: ['NetIncomeLossAvailableToCommonStockholdersBasic'], nil: ['NetIncomeLoss'], pl: ['ProfitLoss'], nci: ['NetIncomeLossAttributableToNoncontrollingInterest'], nciR: ['NetIncomeLossAttributableToRedeemableNoncontrollingInterest'],
+  pref: ['PreferredStockDividendsIncomeStatementImpact', 'DividendsPreferredStock', 'PreferredStockDividendsPremiumDiscountAndIssuanceCosts'], part: ['UndistributedEarningsAllocatedToParticipatingSecurities', 'ParticipatingSecuritiesDistributedAndUndistributedEarningsLossBasic', 'UndistributedEarningsLossAllocatedToParticipatingSecuritiesBasic'] };
+function ownProfit(p) {
+  const n = x => typeof x === 'number' && isFinite(x), z = x => n(x) ? x : 0, out = {};
+  const par = n(p.nil) ? p.nil : n(p.pl) ? p.pl - z(p.nci) - z(p.nciR) : null;
+  let a = null;
+  if (n(p.av)) { a = p.av; if (n(par) && a < par && z(p.part) > 0) a = Math.min(par, a + p.part); if (n(p.nil) && a > p.nil) a = p.nil; }
+  else if (n(par)) a = par - Math.max(0, z(p.pref));
+  // בקרה: כשהרווח למניה כפול מספר המניות קרוב הרבה יותר לרווח שבדוח מאשר למתוקן, הסעיף שנמצא חלקי (למשל רק מפעילות נמשכת, או סוג מניה אחד), ואין תיקון.
+  // היוצא מן הכלל: חלק המיעוט שדווח מסביר בדיוק את הפער (ברסטורנט ברנדס המניות המדוללות כוללות גם את יחידות המיעוט)
+  if (n(a) && n(p.ni) && n(p.es)) {
+    const near = (x, y, e) => Math.abs(x - y) <= e * Math.max(Math.abs(x), Math.abs(y)), es = [1, 1e3, 1e6].map(k => p.es * k).find(v => near(v, p.ni, 0.1));
+    if (es != null && !near(a, es, 0.05) && Math.abs(a - es) > 2 * Math.abs(p.ni - es) && !(n(p.pl) && z(p.nci) + z(p.nciR) > 0 && near(a, p.pl - z(p.nci) - z(p.nciR), 0.03))) a = null;
+  }
+  if (n(a)) out.niA = Math.round(a * 10) / 10;
+  if (n(p.pl)) out.niF = Math.round(p.pl * 10) / 10;
+  return out;
+}
+// ארבעת הרבעונים האחרונים והמאזן האחרון, מהדוח הרבעוני האחרון שהוגש אחרי הדוח השנתי. לכל נתון שוטף: השנה המלאה, ועוד מתחילת השנה הזו, פחות אותה תקופה בשנה שעברה.
+// רק ממושג אחד שיש לו את שלושת החלקים, ושהערך השנתי שלו הוא זה שנשמר בשנה האחרונה. נתון שחסר לא מושלם ולא נחשב אפס
+const QFLOW = ['rev', 'ni', 'ocf', 'capex', 'opInc', 'intExp'], QBAL = ['eq', 'pref', 'ltd', 'debtTot', 'ltdNc', 'ltdCur', 'ltdPart', 'std', 'cash', 'sti', 'curA', 'curL', 'assets'];
+function quarter(facts, L) {
+  const g = facts['us-gaap'] || {}, rows = (n, u0) => { const f = g[n]; return f ? (f.units[u0 || 'USD'] || []) : []; };
+  const isQ = u => /^10-Q/.test(u.form || '');
+  let E = null, filed = null;
+  for (const n of [...C.ni, ...C.rev]) for (const u of rows(n)) if (isQ(u) && u.start && u.end > L.end && Math.abs(days(L.end, u.start)) <= 10 && (!E || u.end > E)) { E = u.end; filed = u.filed; }
+  if (!E || days(L.end, E) < 60 || days(L.end, E) > 330) return null;
+  const last = a => a.length ? a.reduce((x, y) => y.filed > x.filed ? y : x) : null, len = days(L.end, E);
+  // ארבעת הרבעונים האחרונים של מושג אחד, במיליונים. fy: הערך השנתי שלו
+  const ttm = n => {
+    const r = rows(n).filter(u => u.start && /^10-[KQ]/.test(u.form || ''));
+    const y = last(r.filter(u => Math.abs(days(u.end, L.end)) <= 10 && days(u.start, u.end) >= 330 && days(u.start, u.end) <= 400)), a = last(r.filter(u => u.end === E && Math.abs(days(L.end, u.start)) <= 10));
+    const b = a && last(r.filter(u => Math.abs(days(u.end, E) - 365) <= 12 && Math.abs(days(u.start, u.end) - days(a.start, a.end)) <= 12));
+    return y && a && b ? { v: (y.val + a.val - b.val) / 1e6, fy: y.val / 1e6 } : null;
+  };
+  const o = { end: E, filed }, rd = v => Math.round(v * 10) / 10;
+  for (const k of QFLOW) { if (typeof L[k] !== 'number') continue; for (const n of k === 'capex' ? [...C.capex, ...CAPEX_ALT] : C[k]) { const x = ttm(n); if (x && Math.abs(x.fy - L[k]) <= 0.01 * Math.abs(L[k]) + 0.1) { o[k] = rd(x.v); break; } } }
+  // הרווח של בעלי המניות הרגילות ושל כל הקבוצה, באותה דרך. כשחלק מהסעיפים לא מדווחים ברבעון, הפער של השנה האחרונה נשאר
+  if (typeof o.ni === 'number') {
+    const p = {}, miss = new Set(); for (const [k, names] of Object.entries(OWN)) for (const n of names) { const x = ttm(n); if (x) { p[k] = x.v; break; } if (rows(n).some(u => u.start && Math.abs(days(u.end, L.end)) <= 10 && days(u.start, u.end) >= 330)) miss.add(k); }
+    const w = ownProfit(p), gap = typeof L.niA === 'number' ? L.niA - L.ni : 0;
+    // תיקון רק בחברה שגם השנה המלאה שלה מתוקנת, או כשהסעיף עצמו (רווח לבעלי המניות הרגילות) דווח ברבעון
+    if (typeof p.av === 'number' && w.niA != null && !miss.has('part')) { if (Math.abs(w.niA - o.ni) > 0.15) o.niA = w.niA; } else if (gap) o.niA = rd(o.ni + gap);
+    if (typeof p.pl === 'number') { if (Math.abs(w.niF - o.ni) > 0.15) o.niF = w.niF; } else if (typeof L.niF === 'number') o.niF = rd(o.ni + L.niF - L.ni);
+  }
+  for (const k of QBAL) for (const n of C[k]) { const x = last(rows(n).filter(u => !u.start && isQ(u) && u.end === E)); if (x && !(ZERO_NOT_FINAL.has(k) && x.val === 0 && o[k] == null && C[k].indexOf(n) < C[k].length - 1 && C[k].some(m => m !== n && last(rows(m).filter(u => !u.start && isQ(u) && u.end === E && u.val > 0))))) { o[k] = rd(x.val / 1e6); break; } }
+  // שינוי במספר המניות בשנה האחרונה, משני מספרים מאותו דוח, כך שפיצול כבר מתואם בשניהם
+  for (const n of C.sh) { const r = rows(n, 'shares').filter(u => u.start && isQ(u) && days(u.start, u.end) < 100), a = last(r.filter(u => u.end === E)), b = a && r.find(u => u.accn === a.accn && Math.abs(days(u.end, E) - 365) <= 12); if (a && b && b.val > 0) o.shG = Math.round(a.val / b.val * 1e4) / 1e4; }
+  return o;
+}
 function compact(t, cik, j) {
   const facts = j.facts || {}, s = {};
   for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k), false, k === 'rev', ZERO_NOT_FINAL.has(k));
   s.capex = capexAlt(facts, s.capex, false);
-  // סופי שנים: לפי ההכנסות או הרווח
+  const own = Object.fromEntries(Object.entries(OWN).map(([k, names]) => [k, series(facts, names, true, false, false, false)]));
   // סופי שנים: לפי ההכנסות או הרווח. תאריכים שרחוקים פחות מ־15 יום זה מזה הם אותה שנה (מושגים שמדווחים יום אחר), נשאר המאוחר
   const raw = [...new Set([...Object.keys(s.ni), ...Object.keys(s.rev)])].sort(), ends = [];
   for (const e of raw) { if (ends.length && days(ends[ends.length - 1], e) < 15) ends[ends.length - 1] = e; else ends.push(e); }
@@ -211,6 +265,9 @@ function compact(t, cik, j) {
     const r = { end: e };
     for (const k of Object.keys(C)) { const v = near(s[k], e); if (v != null) r[k] = fmt(k, v); }
     for (const k of ['sh', 'eps']) { const v = near(ps[k], e); if (v) { r[k + 'F'] = fmt(k, v.val); if (v.rv != null) r[k + 'R'] = fmt(k, v.rv); } }
+    // niA ו־niF נשמרים רק כשהם שונים מהרווח שנבחר (ni)
+    const o = ownProfit(Object.assign(Object.fromEntries(Object.keys(OWN).map(k => { const v = near(own[k], e); return [k, v == null ? null : v / 1e6]; })), typeof r.ni === 'number' && typeof r.eps === 'number' && typeof r.sh === 'number' ? { ni: r.ni, es: r.eps * r.sh / 1e6 } : null));
+    for (const k of ['niA', 'niF']) if (o[k] != null && typeof r.ni === 'number' && Math.abs(o[k] - r.ni) > 0.15) r[k] = o[k];
     // סכום טבלת הפירעון, רק כשיש בה לפחות שלוש שנים
     const ms = ['m1', 'm2', 'm3', 'm4', 'm5', 'mA'].filter(k => typeof r[k] === 'number');
     if (ms.length >= 3) r.debtMat = Math.round(ms.reduce((a, k) => a + r[k], 0) * 10) / 10;
@@ -219,12 +276,13 @@ function compact(t, cik, j) {
     for (const k of ['m1', 'm2', 'm3', 'm4', 'm5', 'mA']) delete r[k];
     return r;
   });
+  const q = years.length ? quarter(facts, years[years.length - 1]) : null;
   // שווי הציבור (public float) מהעמוד הראשון של הדוח השנתי: שווי השוק של המניות שאינן בידי בעלי עניין, בתאריך מסוים
   const fl = ((facts.dei || {}).EntityPublicFloat || { units: {} }).units.USD || [];
   // f: תאריך ההגשה של הדוח שבו השווי פורסם. ערך אפס או שלילי הוא טעות בדיווח
   const float = fl.filter(u => /^10-K/.test(u.form || '') && u.val > 0).map(u => ({ d: u.end, f: u.filed, v: Math.round(u.val / 1e5) / 10 }))
     .sort((a, b) => a.d < b.d ? -1 : 1).filter((u, i, a) => !i || u.d !== a[i - 1].d).slice(-16);
-  return { t, cik, name: j.entityName || '', upd: new Date().toISOString().slice(0, 10), unit: 'USD millions, shares in units, eps in USD', src: 'SEC EDGAR companyfacts', years, float, _pit: compactPit(t, ps, ends) };
+  return { t, cik, name: j.entityName || '', upd: new Date().toISOString().slice(0, 10), unit: 'USD millions, shares in units, eps in USD', src: 'SEC EDGAR companyfacts', years, ...(q ? { q } : {}), float, _pit: compactPit(t, ps, ends) };
 }
 async function main() {
   if (!UA) { console.error('Missing SEC_UA: add a repository secret named SEC_UA with a name and email, for example "Neria name@example.com" (Settings, Secrets and variables, Actions).'); process.exit(1); }
@@ -290,5 +348,5 @@ async function main() {
   if (ok) fs.writeFileSync(path.join(PIT, '_leak.json'), JSON.stringify({ upd: new Date().toISOString(), note: 'fields: values written. oldLate: fields where the old tag choice would have taken a value first filed more than 30 days after the year report; oldLateDiff: of those, value differs by more than 1%. lateFields: fields first filed more than 30 days after the year report (now dated and dropped until filed)', ...LEAK }));
   console.log(`updated ${ok}, missing ${miss.length}${miss.length ? ': ' + miss.slice(0, 30).join(' ') : ''}, total ${have.length}`);
 }
-export { compact };
+export { compact, ownProfit, quarter };
 if (!process.env.EDGAR_NO_RUN) main().catch(e => { console.error(e); process.exit(1); });

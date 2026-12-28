@@ -16,8 +16,7 @@ ok('score: cheap, profitable and rising company is first, a failed rule only blo
   const s = L.score(xs); assert.equal(s[0].t, 'A'); assert.equal(s[0].s, 1); assert.equal(s[4].t, 'E'); assert.equal(s[4].ok, false);
 });
 ok('missing cash flow leaves a regular company out, but not a bank', () => { assert.equal(L.measures(mk('A', 3674, 1, null, 1, 5, 5, 10, 0)), null); assert.equal(L.measures(mk('B', 6021, 1, null, null, 5, 5, 10, 0)).q, 0.2); });
-ok('profit without the minority share', () => { assert.equal(Math.round(L.niOf({ ni: 1798, eps: 8.97, sh: 162.2e6 })), 1455); assert.equal(L.niOf({ ni: 84969, eps: 74.33, sh: 1143e6 }), 84969); assert.equal(L.niOf({ ni: 100, eps: 50, sh: 100 }), 100); assert.equal(Math.round(L.niOf({ ni: 1798, eps: 8.97, sh: 162.2 })), 1455); });
-ok('one share class', () => assert.deepEqual(L.oneClass([{ t: 'GOOGL', cik: 1 }, { t: 'GOOG', cik: 1 }, { t: 'X', cik: 2 }]).map(x => x.t), ['GOOGL', 'X']));
+ok('profit of the common holders comes from the filings, only for a gap over 5%', () => { assert.equal(L.niOf({ ni: 496, niA: -54.8, eps: -0.24, sh: 231.8e6 }), -54.8); assert.equal(L.niOf({ ni: 4357, niA: 984 }), 984); assert.equal(L.niOf({ ni: 1054, niA: 1043 }), 1054); assert.equal(L.niOf({ ni: 4152 }), 4152); });
 ok('price file', () => {
   const r = P.parse('SETTLEMENT DATE|CUSIP|SYMBOL|QUANTITY (FAILS)|DESCRIPTION|PRICE\n20261102|084670702|BRKB|5|X|500.5\n20261103|084670702|BRKB|5|X|.\n20261104|1|ZZZ|5|X|9\nTrailer record count 3', { BRKB: 'BRK.B' });
   assert.deepEqual(r, { 'BRK.B': [['20261102', 500.5, '084670702']] });
@@ -50,12 +49,52 @@ ok('locked list opens only with its key, and shows nothing without it', () => {
   assert.deepEqual(F.unseal(b, ' abcdef0123456789 '), o); assert.throws(() => F.unseal(b, 'abcdef0123456780'));
   assert.deepEqual(Object.keys(b).sort(), ['ct', 'date', 'it', 'iv', 'salt', 'v']); assert.ok(!JSON.stringify(b).includes('ZZQQ')); assert.equal((Buffer.from(b.ct, 'base64').length - 16) % 4096, 0);
 });
-ok('last close: yesterday before and during trading, today after it, nothing when unclear', () => {
-  const now = new Date('2026-12-28T15:00:00Z'), ts = '2026-12-28T14:59:00Z', want = new Set(['A', 'BRK.B', 'OLD']), ref = { date: '2026-12-24T00:00:00.000Z', close: 690 };
-  const r = (spyPrev, spyLast) => [{ ticker: 'spy', prevClose: spyPrev, tngoLast: spyLast, timestamp: ts }, { ticker: 'A', prevClose: 10, tngoLast: 11, timestamp: ts }, { ticker: 'BRK-B', prevClose: 500, tngoLast: 505, timestamp: ts }, { ticker: 'OLD', prevClose: 5, tngoLast: 5, timestamp: '2026-12-10T14:59:00Z' }, { ticker: 'NOTOURS', prevClose: 5, tngoLast: 5, timestamp: ts }];
-  assert.deepEqual(F.closes(r(690, 700), want, now, ref), { A: [10, '20261224'], 'BRK.B': [500, '20261224'] });
-  assert.deepEqual(F.closes(r(680, 690.5), want, now, ref).A, [11, '20261224']);
-  assert.deepEqual(F.closes(r(680, 720), want, now, ref), {}); assert.deepEqual(F.closes(r(690, 700), want, now, null), {});
+const E = await (async () => { process.env.EDGAR_NO_RUN = '1'; return import('../scripts/edgar.mjs'); })();
+ok('common profit: minority over 60%, loss after minority, no earnings per share, participating shares, partial concept', () => {
+  assert.equal(E.ownProfit({ pl: 4357, nci: 3373, av: 984, ni: 4357, es: 985.4 }).niA, 984); // אינטראקטיב ברוקרס
+  assert.equal(E.ownProfit({ nil: 496, pl: 690.7, nci: 194.8, av: -54.8, ni: 496, es: -55.6 }).niA, -54.8); // לייב ניישן
+  assert.equal(E.ownProfit({ pl: 4152, nci: 1948, av: 2204, part: 7, ni: 4152, es: null }).niA, 2204); // פריפורט
+  assert.equal(E.ownProfit({ nil: 468.4, pl: 912.3, av: 437.8, part: 30.6, ni: 468.4, es: 437.7 }).niA, 468.4); // וירטו: ניירות משתתפים בלבד
+  assert.equal(E.ownProfit({ nil: 2697, pl: 2780, av: 3180, ni: 2697, es: 3181.7 }).niA, 2697); // ג׳נרל מוטורס: לא מעל הרווח של החברה האם
+  assert.equal(E.ownProfit({ nil: 1062.5, av: 164.3, ni: 1062.5, es: 1058.3 }).niA, undefined); // סעיף חלקי
+  assert.equal(E.ownProfit({ pl: 1075, nci: 299, av: 776, ni: 1075, es: 1074 }).niA, 776); // המניות המדוללות כוללות את יחידות המיעוט
+  assert.equal(E.ownProfit({ nil: 4433, pl: 5708, pref: 248, ni: 4433, es: null }).niA, 4185); assert.equal(E.ownProfit({ nil: 4433, pl: 5708 }).niF, 5708);
 });
-ok('small earnings per share: rounding is not a minority share', () => { assert.equal(L.niOf({ ni: 3.1, eps: 0.02, sh: 138.2e6 }), 3.1); assert.ok(L.niOf({ ni: 78.8, eps: 0.1, sh: 661.9e6 }) < 70); });
+const M = 1e6, fl = (v, start, end, form, filed) => ({ val: v * M, start, end, form, filed, accn: filed, fp: form === '10-K' ? 'FY' : 'Q3' }), pt = (v, end, form, filed) => ({ val: v * M, end, form, filed }), U = (...a) => ({ units: { USD: a } });
+const alks = { facts: { 'us-gaap': { NetIncomeLoss: U(fl(241.7, '2025-01-01', '2025-12-31', '10-K', '2026-02-20'), fl(192.3, '2025-01-01', '2025-09-30', '10-Q', '2026-11-01'), fl(-49.7, '2026-01-01', '2026-09-30', '10-Q', '2026-11-01'), fl(16.3, '2026-07-01', '2026-09-30', '10-Q', '2026-11-01')), LongTermDebtNoncurrent: U(pt(1471.2, '2026-09-30', '10-Q', '2026-11-01')), CashAndCashEquivalentsAtCarryingValue: U(pt(388.6, '2025-12-31', '10-K', '2026-02-20'), pt(631.3, '2026-09-30', '10-Q', '2026-11-01')) } } };
+ok('last four quarters: full year plus this year to date minus the same period last year, missing data stays missing', () => {
+  const q = E.compact('X', '1', alks).q; assert.deepEqual(q, { end: '2026-09-30', filed: '2026-11-01', ni: -0.3, ltdNc: 1471.2, cash: 631.3 });
+  const part = JSON.parse(JSON.stringify(alks)); part.facts['us-gaap'].NetIncomeLoss.units.USD.splice(1, 1); assert.equal(E.compact('X', '1', part).q.ni, undefined);
+});
+const yr = (end, o) => ({ end, ni: 100, ocf: 150, capex: 20, opInc: 140, intExp: 5, eq: 500, ltdNc: 200, cash: 100, curA: 300, curL: 150, assets: 1000, sh: 1e8, eps: 1, rev: 1000, ...o });
+const base = q => ({ t: 'X', cik: '1', sic: 3674, years: ['2020', '2021', '2022', '2023', '2024', '2025'].map(y => yr(y + '-12-31')), float: [{ d: '2025-06-30', v: 5000 }], q });
+const Qy = o => ({ end: '2026-09-30', filed: '2026-11-01', ni: 100, ocf: 150, capex: 20, opInc: 140, eq: 500, ltdNc: 200, cash: 100, curA: 300, curL: 150, assets: 1000, shG: 1, ...o });
+ok('entry gate: the same rules on the last four quarters', () => {
+  const g = q => { const a = L.asOf(base(q), '2026-12-28', true), an = L.rules(a, null, '2026-12-28'); assert.deepEqual(an.fails, []); return L.rulesQ(a, '2026-12-28', an); };
+  assert.deepEqual(g(Qy()).fails, []); assert.deepEqual(g(Qy({ ni: -1 })).fails.includes('loss'), true); assert.deepEqual(g(Qy({ ltdNc: 900 })).fails, ['lev']); assert.deepEqual(g(Qy({ curA: 100 })).fails, ['liq']); assert.deepEqual(g(Qy({ shG: 1.4 })).fails, ['shares']);
+  assert.equal(g(undefined), null); assert.equal(g(Qy({ end: '2025-12-31' })), null); // בלי נתונים רבעוניים: רק הדוח השנתי
+  const r = g(Qy({ ltdNc: 900, cash: undefined })); assert.ok(!r.fails.includes('lev') && !r.tested.includes('lev')); // מזומן שלא דווח לא נחשב אפס
+  const x = (a, rq) => L.measures({ t: 'X', sic: 3674, a, mcap: 1000, mom: 0.1, rules: { tested: ['a', 'b', 'c', 'd'], fails: [] }, rq }), a = L.asOf(base(), '2026-12-28', true);
+  assert.equal(x(a, { fails: ['lev'] }).ok, false); assert.equal(x(a, { fails: [] }).ok, true); assert.equal(x(a, null).ok, true);
+});
+ok('one share class is chosen before ranking', () => assert.deepEqual(L.oneClass([{ t: 'GOOGL', cik: 1 }, { t: 'GOOG', cik: 1 }, { t: 'X', cik: 2 }]).map(x => x.t).sort(), ['GOOG', 'X']));
+ok('a saved day is never overwritten, and a new gate starts a separate record', () => {
+  const H = { days: [] }; T.addDay(H, '2026-12-28', 'p', ['A']); T.addDay(H, '2026-12-28', 'p', ['B']); assert.deepEqual(H.days.map(d => d.ids), [['A']]);
+  const n = T.record({ formula: 'v1', start: '2026-12-28', days: H.days, cohorts: [1] }, '2026-12-29'); assert.deepEqual([n.gate, n.start, n.days.length, n.prev[0].days.length], [T.GATE, '2026-12-29', 0, 1]); assert.equal(T.record(n, '2027-01-02'), n);
+});
+ok('a company that stopped trading keeps its last price in the record', () => {
+  const g = (...v) => Object.fromEntries(['202701a', '202701b', '202702a', '202702b'].map((k, i) => [k, v[i] && [v[i], k.slice(0, 6) + '10']]).filter(x => x[1])), ids = 'ABCDEFGHIJ'.split('');
+  const S = { files: { '202701a': 1, '202701b': 1, '202702a': 1, '202702b': 1 }, jumps: {}, cus: {}, px: { SPY: g(100, 100, 100, 100), ...Object.fromEntries(ids.map(t => [t, g(10, 10, 10, 10)])), A: g(10, 5) } };
+  const H = T.track({ days: [{ d: '2026-12-30', ids }] }, S, {}); assert.deepEqual(H.cohorts[0].marks['202702b'], [-0.05, 0, 10]);
+});
+ok('last close: the day is set by dates, never by comparing prices', () => {
+  const want = new Set(['A', 'BRK.B', 'OLD']), days = [{ date: '2026-12-23T00:00:00.000Z', close: 689.99 }, { date: '2026-12-24T00:00:00.000Z', close: 690 }];
+  const r = (ts, prev = 690) => [{ ticker: 'spy', prevClose: prev, tngoLast: 700, timestamp: ts }, { ticker: 'A', prevClose: 10, tngoLast: 11, timestamp: ts }, { ticker: 'BRK-B', prevClose: 500, tngoLast: 505, timestamp: ts }, { ticker: 'OLD', prevClose: 5, tngoLast: 5, timestamp: '2026-12-22T15:00:00Z' }, { ticker: 'NOTOURS', prevClose: 5, tngoLast: 5, timestamp: ts }];
+  assert.deepEqual(F.closes(r('2026-12-28T15:00:00Z'), want, days), { A: [10, '20261224'], 'BRK.B': [500, '20261224'] });
+  // אחרי הסגירה של 24.12, כשהמדד כמעט לא זז: המחירים הם של 23.12 וכך הם גם רשומים. בגרסה הקודמת הם נרשמו כ־24.12
+  assert.deepEqual(F.closes(r('2026-12-24T23:00:00Z', 689.99), want, days).A, [10, '20261223']);
+  assert.deepEqual(F.closes(r('2026-12-25T00:30:00Z', 689.99), want, days).A, [10, '20261223']); // עדיין 24.12 בניו יורק
+  assert.deepEqual(F.closes(r('2026-12-28T15:00:00Z', 688.2), want, days).A, [10, '20261224']); // סגירה קודמת שהותאמה לדיבידנד
+  assert.deepEqual(F.closes(r('2026-12-28T15:00:00Z', 720), want, days), {}); assert.deepEqual(F.closes(r('2026-12-28T15:00:00Z'), want, []), {}); assert.deepEqual(F.closes(r('x'), want, days), {});
+});
 console.log(`top: ${n} passed`);

@@ -4,7 +4,7 @@ const html = fs.readFileSync(process.env.SA_HTML, 'utf8').replace(/const TOP_SNA
 let pass = 0, fail = 0; const ok = (c, n, x) => { if (c) pass++; else { fail++; console.log('FAIL', n, x !== undefined ? JSON.stringify(x).slice(0, 500) : ''); } };
 const wait = ms => new Promise(r => setTimeout(r, ms)), KEY = 'abcdef0123456789abcdef0123456789abcdef01';
 const row = t => ({ t, name: t + ' Corp', sec: 'Chems', V: 1, Q: 0.9, M: 0.8, s: 0.9 }), list = (date, prices, ts) => ({ date, prices, scored: 625, pass: 234, top: ts.map(row) }), H = { start: '2026-12-28', cohorts: [] };
-function seal(o, key) { const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12), it = 1000, c = crypto.createCipheriv('aes-256-gcm', crypto.pbkdf2Sync(key, salt, it, 32, 'sha256'), iv); const t = Buffer.concat([Buffer.from(JSON.stringify(o)), Buffer.alloc(50, 32)]); return { v: 1, date: '2026-12-28', it, salt: salt.toString('base64'), iv: iv.toString('base64'), ct: Buffer.concat([c.update(t), c.final(), c.getAuthTag()]).toString('base64') }; }
+function seal(o, key) { const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12), it = 100000, c = crypto.createCipheriv('aes-256-gcm', crypto.pbkdf2Sync(key, salt, it, 32, 'sha256'), iv); const t = Buffer.concat([Buffer.from(JSON.stringify(o)), Buffer.alloc(50, 32)]); return { v: 1, date: '2026-12-28', it, salt: salt.toString('base64'), iv: iv.toString('base64'), ct: Buffer.concat([c.update(t), c.final(), c.getAuthTag()]).toString('base64') }; }
 const pub = { list: list('2026-12-28', '2026-11-30', ['AAA', 'BBB']), history: H }, fresh = seal({ list: list('2026-12-28', '2026-12-24', ['BBB', 'CCC']), history: H }, KEY);
 async function open(opt = {}) {
   const errs = [], urls = [];
@@ -36,8 +36,6 @@ async function open(opt = {}) {
   r.d.dispatchEvent(new r.w.CustomEvent('sap:change')); const li = [...r.el.querySelectorAll('li')];
   ok(li[0].textContent.includes('הניתוח המלא מ־28.12.26: דורשת בדיקה, 74') && li[0].querySelector('.sv i').className === 'v-deep', 'latest saved result is shown on the row', li[0].textContent);
   ok(!li[1].querySelector('img') && li[1].querySelector('.sv i').className === '', 'saved text is escaped', li[1].innerHTML);
-  // הרווח של בעלי המניות הרגילות
-  const ni = r.w.eval('niOwn'); ok(ni({ ni: 1798, eps: 8.97, sh: 162.2e6 }) === 1454.9 && ni({ ni: 84969, eps: 74.33, sh: 1143e6 }) === 84969 && ni({ ni: 3.1, eps: 0.02, sh: 138.2e6 }) === 3.1, 'profit of the common holders');
   // הדף בקלוד טוען את הדוחות מהקבצים שליד הדף
   r = await open({ claude: true }); r.w.fetch = async u => { r.urls.push(String(u)); return { ok: true, status: 200, json: async () => ({ CFX: { ed: { years: [{ fy: 2025, end: '2025-12-31', ni: 5 }] }, fl: { x: 1 } } }) }; };
   const co = await r.w.__coFor('CFX'); ok(co && co.ed && co.ed.years.length === 1 && r.urls.some(u => u === 'data/co/C.json'), 'Claude page reads the filings next to it', r.urls.slice(-2));

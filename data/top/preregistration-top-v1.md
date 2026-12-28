@@ -38,3 +38,25 @@ Live: official closing prices in the SEC fails-to-deliver files, published twice
 - It has its own forward record, inside the same encrypted file, starting 28.12.2026, measured with the same rules. The two records are never merged, and neither replaces the other.
 - No second historical test was run for it. The historical test used prices one month old, so it says nothing about the difference between the two price sources.
 - Seven maker companies with a finance arm (Deere, Caterpillar, Paccar, GM, Ford, CNH, Harley-Davidson) skip the debt and liquidity rules in a profitable year, as in the analyzer since 0.9.35.
+
+## Corrections and one change of the entry gate, 28.12.2026 (0.9.38)
+Corrections of data and code after an outside review. The formula, the weights and the thresholds did not change.
+- Profit of the common holders is read from the filings (net income available to common holders, or net income minus preferred dividends and the minority share) and no longer estimated from earnings per share. Still applied only when the gap is over 5%. This replaces the note above about 37 companies: it now changes 48.
+- The two cash rules compare cash flow with the profit of the whole group, including the minority share.
+- One share class per company is chosen before ranking and not after it. No company in the data has two classes today.
+- A saved daily list is never overwritten. A company with no price at a point is measured at its last price, and is no longer left out.
+- The last close is chosen by trading date. A price is used only if the provider's own date for the company is the same trading day as for SPY.
+
+Change of the entry gate, made at the user's choice on 28.12.2026, after a review showed that Alkermes and Allison pass on their 2025 reports and fail on their third quarter of 2026. It was not tuned to any past result.
+- A company must also fail none of the same numeric rules, with the same thresholds, on its last four reported quarters and its latest balance sheet (full year, plus this year to date, minus the same period last year). These figures replace the latest annual row. The risk factor rule is yearly and is not repeated.
+- A rule whose figures were not reported in the quarter is not tested and does not fail the company. Quarterly debt comes from tagged items only, so it is tested only where the same items give the right debt in the annual report.
+- A company without quarterly figures is tested on its annual report only, and the list says so next to it.
+- The ranking itself still uses annual figures only.
+- The historical test above does not cover this gate and was not run again.
+- Both lists start a new forward record on 28.12.2026. The lists saved earlier that day, under the old gate, stay in a separate closed record (prev in history.json). No results of the two are merged.
+
+Known limits
+- Historical test: about 12% of index members had no price in 2015, and a company that left the market got a return of 0% in its last month. Both can flatter the result. It also ran before the profit corrections and without the finance-arm exception.
+- A price jump that looks like a split and is not confirmed by a share count leaves the company out until the next report. On 28.12.2026 this left out 20 companies, some of them only after an ordinary fall of about 30%.
+- Free cash flow is that of the whole group, while market value is that of the parent company, so companies with a large minority share look cheaper on this part (CF Industries).
+- The skipped last month of the trend can be 16 to 45 days, because official prices come twice a month.
