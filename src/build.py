@@ -16,6 +16,15 @@ top, app, bottom = read('page-top.html'), read('app.js'), read('page-bottom.html
 personal = read('personal.js')  # השכבה האישית: רשימת מעקב והיסטוריה
 app, n = re.subn(r"meta: \{ version: '[^']*'", f"meta: {{ version: '{version}'", app)
 assert n == 1, n
+# רשימת המניות המובילות של יום הבנייה: לדף בקלוד, שאין לו גישה לרשת, ולאתר כשאין רשת
+import json
+tdir = os.path.join(os.path.dirname(here), 'data', 'top')
+if os.path.exists(os.path.join(tdir, 'list.json')) and not os.environ.get('NO_TOP'):
+    J = lambda n: json.load(open(os.path.join(tdir, n), encoding='utf8'))
+    H = J('history.json')
+    snap = json.dumps({'list': J('list.json'), 'history': {'start': H['start'], 'cohorts': H.get('cohorts', [])[-24:]}}, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
+    assert app.count('const TOP_SNAP = null;') == 1
+    app = app.replace('const TOP_SNAP = null;', f'const TOP_SNAP = {snap};')
 out = (top.rstrip('\n') + '\n<script>{\n' + app.rstrip('\n') + '\n}</script>\n<script>\n' + personal.rstrip('\n') + '\n</script>\n'
        + "<script>SAP.init(window.claude ? { storage: 'claude', links: false, deepLink: false } : {});</script>\n" + bottom)
 assert 'קורס' not in out

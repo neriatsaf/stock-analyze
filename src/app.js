@@ -3752,3 +3752,45 @@ $('stopBtn').addEventListener('click', stopRun);
 $('report').addEventListener('click', e => { if (e.target && e.target.id === 'deepStop') stopRun(); });
 
 run();
+
+/* ---------- מניות מובילות ---------- */
+// הרשימה מחושבת פעם ביום בגיטהאב (scripts/top-daily.mjs) ונשמרת ב־data/top/list.json. בדף בקלוד אין גישה לרשת, ולכן שם מוצג העותק שנכנס בזמן הבנייה
+const TOP_SNAP = null;
+const TOP_URLS = f => [`https://raw.githubusercontent.com/neriatsaf/stock-analyze/main/data/top/${f}.json`, `data/top/${f}.json`];
+const TOP_SEC = { NoDur: 'מוצרי צריכה', Durbl: 'רכב ומוצרים לבית', Manuf: 'תעשייה', Enrgy: 'אנרגיה', Chems: 'כימיה', BusEq: 'טכנולוגיה', Telcm: 'תקשורת', Utils: 'חשמל, גז ומים', Shops: 'מסחר', Hlth: 'בריאות', Money: 'פיננסים ונדל״ן', Other: 'שירותים ואחר' };
+const topDay = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? `${+m[3]}.${+m[2]}.${m[1].slice(2)}` : null; };
+// שם קצר: בלי סיומת משפטית, ובלי אותיות גדולות בלבד
+const topName = s => { let n = String(s || '').replace(/[\s,]+(inc|corp|corporation|co|company|companies|ltd|limited|plc|n\.?v|holdings?|group)\.?$/i, '').replace(/[\s,]+(inc|holdings?|group)\.?$/i, '').replace(/[,.\s&]+$/, '').trim() || String(s || ''); if (n.length > 4 && n === n.toUpperCase()) n = n.toLowerCase().replace(/(^|[\s\-&])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/(^|\s)([B-DF-HJ-NP-TV-Z][b-df-hj-np-tv-z]{1,2})(?=\s|$)/g, m => m.toUpperCase()); return n; };
+// שורה אחת: איפה החברה עומדת מול הענף שלה בכל אחד משלושת החלקים
+function topWhyLine(x) {
+  const p = v => Math.min(99, Math.round(v * 100)), one = (v, best, txt) => v >= 0.995 ? best : `${txt} מ־${p(v)}%`;
+  return `${TOP_SEC[x.sec] || TOP_SEC.Other}: ${one(x.V, 'הזולה ביותר', 'זולה')}, ${one(x.Q, 'הרווחית ביותר', 'רווחית')}, ${one(x.M, 'עלתה הכי הרבה', 'עלתה יותר')}`;
+}
+const topOk = j => !!(j && topDay(j.date) && Array.isArray(j.top) && j.top.length && j.top.every(x => x && /^[A-Z][A-Z.\-]{0,9}$/.test(x.t) && [x.V, x.Q, x.M].every(v => typeof v === 'number' && v >= 0 && v <= 1)));
+// תוצאת המעקב: המחזור הוותיק ביותר שיש לו כבר תוצאה, מול המדד באותם ימים
+function topTrack(h) {
+  const c = ((h && h.cohorts) || []).map(c => ({ d: c.d, m: Object.entries(c.marks || {}).sort((a, b) => a[0] < b[0] ? -1 : 1).pop() })).filter(c => c.m && c.m[1].every(v => typeof v === 'number'));
+  if (!c.length) return h && topDay(h.start) ? `המעקב מול המדד התחיל ב־${topDay(h.start)}, ועדיין אין תוצאה.` : '';
+  const avg = i => c.reduce((s, x) => s + x.m[1][i], 0) / c.length;
+  return `מעקב מאז ${topDay(c[0].d)}: הרשימות ${pct(avg(0), 1)}, המדד ${pct(avg(1), 1)}, בממוצע על ${c.length === 1 ? 'רשימה אחת' : `${c.length} רשימות חודשיות`} ובלי דיבידנדים.`;
+}
+function drawTop(j, h) {
+  const el = $('topSec'); if (!topOk(j)) { el.hidden = true; el.textContent = ''; return; }
+  el.innerHTML = `<div class="top-h"><h2 id="topT">מובילות לפי הכללים</h2><span class="small">${B(topDay(j.date))}</span></div>
+  <p class="small">לא הוכח שהרשימה מנבאת עלייה, וזו לא המלצה.</p>
+  <ol>${j.top.slice(0, 10).map((x, i) => `<li><button type="button" data-t="${esc(x.t)}"><span class="rk">${i + 1}</span><span class="nm"><bdi>${esc(topName(x.name))}</bdi></span><span class="tk">${B(x.t)}</span><span class="wy">${B(topWhyLine(x))}</span></button></li>`).join('')}</ol>
+  <details><summary>איך הרשימה נקבעת</summary>
+  <p>${B(`נכנסות רק חברות שלא נכשלו באף כלל מספרי. הדירוג הוא ממוצע של שלושה חלקים, כל אחד מול חברות באותו ענף: מחיר ביחס לרווח ולתזרים, רווחיות העסק, והעלייה ב־12 החודשים בלי האחרון. האחוזים ליד כל חברה: מכמה מחברות הענף היא זולה יותר, רווחית יותר ועלתה יותר.`)}</p>
+  <p>${B(`דורגו ${Number(j.scored) || '—'} חברות, ו־${Number(j.pass) || '—'} עברו את הכללים. המחירים בדירוג הם מחירים רשמיים עד ${topDay(j.prices) || '—'}, שמתפרסמים באיחור. בלחיצה על חברה נפתח ניתוח במחיר עדכני.`)}</p>
+  <p>${B('בבדיקה על השנים 2015 עד 2026, עשר המובילות הניבו 11.7% בשנה והמדד 13.5%.')} ${B(topTrack(h))}</p></details>`;
+  el.hidden = false;
+}
+$('topSec').addEventListener('click', e => { const b = e.target.closest && e.target.closest('button[data-t]'); if (!b || busy) return; $('q').value = b.dataset.t; $('goForm').requestSubmit(); window.scrollTo({ top: 0 }); });
+async function loadTop() {
+  const get = async f => { for (const u of TOP_URLS(f)) { try { const r = await fetch(u); if (r && r.ok) { const j = await r.json(); if (j && !Array.isArray(j)) return j; } } catch (e) {} } return null; };
+  if (TOP_SNAP) drawTop(TOP_SNAP.list, TOP_SNAP.history);
+  if (window.claude) return;
+  const [j, h] = await Promise.all([get('list'), get('history')]);
+  if (topOk(j) && !(TOP_SNAP && TOP_SNAP.list.date > j.date)) drawTop(j, h);
+}
+loadTop();

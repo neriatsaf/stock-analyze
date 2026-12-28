@@ -375,6 +375,25 @@ footer{padding-top:8px}
 .an-t span{display:block;font-size:13px;color:var(--mute)}
 .an-t b{font-size:18px;font-weight:600}
 .analysts .small{margin-top:12px}
+/* אגף המניות המובילות */
+.top-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.top-h h2{font-size:20px;margin:0}
+.top-h .small,.top>.small{color:var(--mute);margin:0}
+.top>.small{margin-top:4px}
+.top ol{list-style:none;margin:10px 0 0;padding:0}
+.top li+li{border-top:1px solid var(--line)}
+.top li button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:0 10px;width:100%;padding:12px 0;cursor:pointer;align-items:center}
+.top li button:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:8px}
+.top li button[disabled]{cursor:default;opacity:.6}
+.top .rk{color:var(--mute);font-variant-numeric:tabular-nums}
+.top .nm{font-weight:600;overflow-wrap:anywhere}
+.top .tk{color:var(--mute);font-size:14px}
+.top .wy{grid-column:2/-1;color:var(--mute);font-size:14px;line-height:1.45;margin-top:2px}
+.top details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.top summary{cursor:pointer;color:var(--blue);font-size:14px;list-style:none}.top summary::-webkit-details-marker{display:none}
+.top details p{margin:8px 0 0;font-size:14px;line-height:1.6}
+main:has(#report:not(:empty)) #topSec{order:9}
+main:has(#goMsg.busy) #topSec{opacity:.5;pointer-events:none}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -442,6 +461,8 @@ footer{padding-top:8px}
     <div class="demo-note" id="demoNote" hidden><span id="demoTxt"></span><button type="button" class="sm" id="clearBtn">ניקוי</button></div>
     <input type="hidden" id="ticker">
   </section>
+
+  <section class="card top" id="topSec" aria-labelledby="topT" hidden></section>
 
   <section class="card res" id="report" aria-live="polite" aria-label="התוצאה" tabindex="-1"></section>
   <div class="srcwrap">

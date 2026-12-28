@@ -29,6 +29,8 @@ export function asOf(c, D, filedOnly) {
   return { ...c, years, float: fl.filter(f => f.v < med * 50 && f.v > med / 50) };
 }
 // הכללים המספריים של המנתח (evalAt, בלי שינוי) על הדוחות שהיו ידועים. המחיר לא משתתף בכללים, ולכן קבוע.
+// כמו באתר מגרסה 0.9.35: ביצרניות עם זרוע מימון, בשנה רווחית, חוב ונזילות לא נבדקים
+const FINARM = new Set(['DE', 'CAT', 'PCAR', 'GM', 'F', 'CNH', 'HOG']);
 const FLAT = new Proxy({}, { get: () => 100 });
 export function rules(a, fm, D) {
   const L = a.years[a.years.length - 1]; if (!L) return null;
@@ -38,7 +40,9 @@ export function rules(a, fm, D) {
   const ks = Object.keys(fm || {}).map(Number).filter(y => !(fm[y].filed > D) && y <= Number(D.slice(0, 4))), k = ks.length ? Math.max(...ks) : null;
   const m = k && k >= Number(L.end.slice(0, 4)) ? { [Y]: fm[k], ...(fm[k - 1] ? { [Y - 1]: fm[k - 1] } : {}) } : null;
   let r = null; try { r = evalAt({ ...a, float: fl }, Y, FLAT, 5, m); } catch { return null; }
-  return r && { tested: [...new Set(r.tested)], fails: [...new Set(r.fails)] };
+  if (!r) return null;
+  const skip = FINARM.has(a.t) && L.ni > 0 ? new Set(['lev', 'liq']) : new Set(), f2 = v => [...new Set(v)].filter(k => !skip.has(k));
+  return { tested: f2(r.tested), fails: f2(r.fails) };
 }
 // הרווח ששייך לבעלי המניות הרגילות. אצל חלק מהחברות הסעיף בדוח כולל גם את חלק המיעוט (למשל סי־אף וסיימון),
 // ואז הרווח למניה כפול מספר המניות נמוך ממנו ביותר מ־5%
