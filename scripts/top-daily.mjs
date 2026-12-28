@@ -6,21 +6,34 @@ const has = x => typeof x === 'number' && isFinite(x), pos = x => has(x) && x > 
 const iso = d => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 export const shift = (k, n) => { const i = (Number(k.slice(0, 4)) * 12 + Number(k.slice(4, 6)) - 1) * 2 + (k[6] === 'b' ? 1 : 0) + n, m = Math.floor(i / 2); return `${Math.floor(m / 12)}${String(m % 12 + 1).padStart(2, '0')}${i % 2 ? 'b' : 'a'}`; };
 const NS = [1.5, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50];
-// קפיצה במחיר: פיצול, תנועה אמיתית, או לא ידוע. רק מספר המניות בדוחות מאשר פיצול. לא ידוע: החברה לא נכנסת לדירוג
-export function jumpKind([day, r], e, cus) {
+// קפיצה במחיר: פיצול, תנועה אמיתית, או לא ידוע. קודם מספר המניות בדוחות, וכשהוא לא מכריע (ev) ההודעות של החברה לרשות, מ־top-splits.mjs.
+// לא ידוע: החברה לא נכנסת לדירוג
+export function jumpKind([day, r], e, cus, ev) {
   // פיצול הפוך תמיד מחליף את מזהה נייר הערך
   if (r > 1 && !(cus || []).some((c, i) => i && Math.abs(Date.parse(iso(c[0])) - Date.parse(iso(day))) < 20 * 864e5)) return { k: 1 };
   const q = r < 1 ? 1 / r : r, like = NS.some(n => near(q, n, n === 1.5 ? 0.08 : 0.2)); if (!like || q < 1.38) return { k: 1 };
-  const d = iso(day), b = (e || []).filter(x => x[0] < d).pop(), a = (e || []).find(x => x[0] >= d); if (!a || !b) return null;
+  const d = iso(day), b = (e || []).filter(x => x[0] < d).pop(), a = (e || []).find(x => x[0] >= d), x = ev && ev[day] ? { k: ev[day].k } : null; if (!a || !b) return x;
   const s = r < 1 ? a[1] / b[1] : b[1] / a[1], N = NS.reduce((m, n) => Math.abs(Math.log(s / n)) < Math.abs(Math.log(s / m)) ? n : m);
-  return near(s, N, 0.12) && near(q, N, 0.25) ? { k: r < 1 ? 1 / N : N } : near(s, 1, 0.15) ? { k: 1 } : null;
+  return near(s, N, 0.12) && near(q, N, 0.25) ? { k: r < 1 ? 1 / N : N } : near(s, 1, 0.15) ? { k: 1 } : x;
+}
+// הקפיצות שמספר המניות לא מכריע, ולכן צריך לבדוק בהודעות: [[טיקר, CIK, יום, יחס]]
+export const unsure = (S, SH, cik) => Object.keys(S.jumps).flatMap(t => cik[t] ? S.jumps[t].filter(j => !jumpKind(j, (SH[t] || {}).e, S.cus[t])).map(j => [t, cik[t], j[0], j[1]]) : []);
+// פיצול שהחברה דיווחה עליו (sh.s) ושלא נראה במחיר: קטן מהסף של קפיצה (5 ל־4), או שקוזז באותו יום בפיצול חברה (האניוול, יוני 2026).
+// נספר רק כשמספר המניות זז באותו יחס. פיצול הפוך נכנס ביום שבו התחלף מזהה הנייר. בלי יום ידוע מחזיר null, והחברה נשארת בחוץ
+export function hidden(sh, sp, C, from, first) {
+  const o = [], e = (sh && sh.e) || [], num = d => d.replace(/-/g, '');
+  for (const f of new Set(((sh && sh.s) || []).map(x => x[1]))) { if (near(f, 1, 0.09)) continue;
+    for (let i = 1; i < e.length; i++) { const b = num(e[i - 1][0]), a = num(e[i][0]); if (a < first || a <= from || !near(e[i][1] / e[i - 1][1], f, 0.05) || sp.some(([d, k]) => d > b && d <= a && near(k, 1 / f, 0.05))) continue;
+      const c = f < 1 && C.find((x, j) => j && x[0] > b && x[0] <= a); if (!c) return null; o.push([c[0], 1 / f]); } }
+  return o;
 }
 // המחירים של חברה אחת בסולם של היום: פיצולים מתואמים, ומחירים של חברה אחרת שהשתמשה באותו סימול נמחקים
 export function series(t, S, sh) {
   const P = S.px[t]; if (!P) return null;
   let from = '0'; const C = S.cus[t] || [], J = S.jumps[t] || [], ks = Object.keys(P).sort();
   for (let i = 1; i < C.length; i++) if (C[i][1].slice(0, 6) !== C[i - 1][1].slice(0, 6)) { const b = ks.map(k => P[k]).filter(x => x[1] < C[i][0]).pop(), a = ks.map(k => P[k]).find(x => x[1] >= C[i][0]); if (!a || !b || !near(a[0], b[0], 0.35)) from = C[i][0]; }
-  const sp = []; for (const j of J) { if (j[0] <= from) continue; const x = jumpKind(j, sh && sh.e, C); if (!x) return { bad: 'split' }; if (x.k !== 1) sp.push([j[0], x.k]); }
+  const sp = []; for (const j of J) { if (j[0] <= from) continue; const x = jumpKind(j, sh && sh.e, C, S.ev && S.ev[t]); if (!x) return { bad: 'split' }; if (x.k !== 1) sp.push([j[0], x.k]); }
+  const h = hidden(sh, sp, C, from, ks.length ? P[ks[0]][1] : '0'); if (h === null) return { bad: 'split' }; sp.push(...h);
   // אחרי פיצול של 4 ל־1 (k = 0.25) המחירים שלפניו מוכפלים ב־0.25
   const f = day => sp.reduce((m, [d, k]) => day < d ? m * k : m, 1), out = {}; for (const k of ks) if (P[k][1] >= from) out[k] = [P[k][0] * f(P[k][1]), P[k][1]];
   return { p: out, f, sp };
@@ -93,7 +106,7 @@ export function record(H, D, extra = {}) {
 }
 function main() {
   const J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, D = process.env.TOP_DATE || new Date().toISOString().slice(0, 10);
-  const S = J('data/top/px.json'), SH = J('data/top/shares.json'); if (!S || !SH) throw new Error('no prices');
+  const S = J('data/top/px.json'), SH = J('data/top/shares.json'); if (!S || !SH) throw new Error('no prices'); S.ev = J('data/top/splits.json') || {};
   const R = compute(D, S, SH, readCos(J));
   console.log('quarterly gate removed', R.all.filter(x => x.rules && x.rules.tested.length >= 4 && !x.rules.fails.length && x.rq && x.rq.fails.length).length, 'annual only', R.all.filter(x => x.ok && x.nq).length);
   console.log('scored', R.all.length, 'pass', R.ok.length, 'left out', JSON.stringify(R.out), 'prices', R.pd);

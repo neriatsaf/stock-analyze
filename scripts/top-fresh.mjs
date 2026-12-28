@@ -4,7 +4,8 @@
 // data/top/fresh.json: { v, date, it, salt, iv, ct }. PBKDF2 (SHA-256) ו־AES-GCM, כמו ב־src/app.js
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { withFresh, compute, topRows, readCos, addDay, track, record } from './top-daily.mjs';
+import { evidence, secGet } from './top-splits.mjs';
+import { unsure, withFresh, compute, topRows, readCos, addDay, track, record } from './top-daily.mjs';
 const F = 'data/top/fresh.json', IT = 310000, PAD = 4096;
 const derive = (key, salt, it) => crypto.pbkdf2Sync(key.trim().toLowerCase(), salt, it, 32, 'sha256');
 export function seal(o, key, date) {
@@ -33,11 +34,14 @@ export function closes(rows, want, days) {
 async function main() {
   const KEY = process.env.TIINGO_KEY; if (!KEY) { console.log('TIINGO_KEY is missing, locked list skipped'); return; }
   const J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, now = new Date(), D = now.toISOString().slice(0, 10);
-  const S = J('data/top/px.json'), SH = J('data/top/shares.json'), want = new Set(Object.keys(S.px));
+  const S = { ...J('data/top/px.json'), ev: J('data/top/splits.json') || {} }, SH = J('data/top/shares.json'), want = new Set(Object.keys(S.px));
   // שתי בקשות ביום. במגבלה (429) אין ניסיון חוזר: הרשימה של אתמול נשארת
   const get = async u => { const r = await fetch('https://api.tiingo.com/' + u, { headers: { Authorization: `Token ${KEY}`, 'Content-Type': 'application/json' } }); if (!r.ok) throw new Error('status ' + r.status); return r.json(); };
   let rows, ref; try { ref = await get(`tiingo/daily/spy/prices?startDate=${new Date(now - 10 * 864e5).toISOString().slice(0, 10)}`); rows = await get('iex/'); } catch (e) { console.log('prices not available', /^status \d+$/.test(e.message) ? e.message : ''); process.exitCode = 1; return; }
-  const px = closes(Array.isArray(rows) ? rows : [], want, Array.isArray(ref) ? ref : []), R = compute(D, withFresh(S, px, D), SH, readCos(J));
+  const px = closes(Array.isArray(rows) ? rows : [], want, Array.isArray(ref) ? ref : []), SF = withFresh(S, px, D), read = readCos(J);
+  // קפיצה שנראית רק במחיר הטרי נבדקת בהודעות של החברה, בזיכרון בלבד: מה שנלמד מהמחירים האלה לא נשמר ולא מודפס
+  if (process.env.SEC_UA) { const cik = {}; for (const c of read()) if (c.cik) cik[c.t] = c.cik; const have = new Set(Object.keys(S.ev)); SF.ev = structuredClone(S.ev); await evidence(unsure(SF, SH, cik).filter(x => !(have.has(x[0]) && S.ev[x[0]][x[2]])), secGet(process.env.SEC_UA), SF.ev); }
+  const R = compute(D, SF, SH, read);
   console.log('fresh prices', Object.keys(px).length, 'scored', R.all.length, 'pass', R.ok.length);
   if (Object.keys(px).length < 600 || R.all.length < 350 || R.ok.length < 50) { console.log('too few companies, old list kept'); process.exitCode = 1; return; }
   const top = topRows(R.ok); let H = null, was = null; const old = J(F);
