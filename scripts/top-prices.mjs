@@ -47,9 +47,12 @@ async function main() {
   for (const t in S.jumps) { S.jumps[t] = S.jumps[t].filter(j => j[0] >= list[0].slice(0, 6)); if (!S.jumps[t].length) delete S.jumps[t]; }
   if (add) { fs.mkdirSync(path.dirname(F), { recursive: true }); fs.writeFileSync(F, JSON.stringify(S)); }
   console.log('added', add, 'latest', Object.keys(S.files).sort().pop());
+  return add;
 }
 // מספר המניות מעמוד השער של הדוחות (לפי רבעון) ומספר המניות המדולל, בקשה אחת לכל רבעון לכל החברות. לשווי השוק ולאישור פיצולים
-async function shares() {
+async function shares(add) {
+  const G = path.join(path.dirname(F), 'shares.json'), old = fs.existsSync(G) ? JSON.parse(fs.readFileSync(G, 'utf8'))._upd : null;
+  if (!add && old && now - Date.parse(old) < 6 * 864e5) return; // פעם בשבוע מספיק
   const cik = {}; for (const f of fs.readdirSync('data/edgar')) if (/^[A-Z.]+\.json$/.test(f)) { const c = JSON.parse(fs.readFileSync('data/edgar/' + f, 'utf8')); if (c.cik) (cik[Number(c.cik)] = cik[Number(c.cik)] || []).push(f.slice(0, -5)); }
   const out = {}; let y = now.getUTCFullYear(), q = Math.floor(now.getUTCMonth() / 3) + 1, ok = 0; const Q = []; for (let i = 0; i < 7; i++) { Q.push([y, q]); if (--q === 0) { q = 4; y--; } }
   const get = async (path, k) => {
@@ -60,6 +63,6 @@ async function shares() {
   for (const [Y, K] of Q) await get(`dei/EntityCommonStockSharesOutstanding/shares/CY${Y}Q${K}I`, 'e');
   for (const [Y, K] of Q.slice(0, 4)) await get(`us-gaap/WeightedAverageNumberOfDilutedSharesOutstanding/shares/CY${Y}Q${K}`, 'w');
   for (const o of Object.values(out)) for (const k of ['e', 'w']) o[k].sort((a, b) => a[0] < b[0] ? -1 : 1);
-  if (ok >= 6) fs.writeFileSync(path.join(path.dirname(F), 'shares.json'), JSON.stringify(out)); console.log('shares', Object.keys(out).length, 'requests ok', ok);
+  if (ok >= 6) fs.writeFileSync(G, JSON.stringify({ _upd: now.toISOString().slice(0, 10), ...out })); console.log('shares', Object.keys(out).length, 'requests ok', ok);
 }
-if (!process.env.TOP_NO_RUN) { await main(); await shares(); }
+if (!process.env.TOP_NO_RUN) await shares(await main());

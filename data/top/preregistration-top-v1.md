@@ -26,3 +26,7 @@ Live: official closing prices in the SEC fails-to-deliver files, published twice
 - Every day's list is saved with its date. Measured cohort: the first list of every calendar month (the first cohort is the list of the start date).
 - Bought at equal weights at the first half-month price point after the list date, compared with SPY over the same points, prices without dividends on both sides (SPY pays about 1.2% a year). Reported after 1, 3, 6 and 12 months.
 - No conclusion before 24 monthly cohorts have a 12-month result.
+
+## Notes added after the test (28.12.2026)
+- Correction of data, not of the formula: for about 16 companies the profit field includes the minority share (CF Industries, Simon Property). The live list uses earnings per share times shares when that is more than 5% lower. The historical test ran before this correction.
+- Not corrected, by design: one-time gains stay in the profit (Simon Property 2025 includes a non-cash gain of 2.9 billion dollars).

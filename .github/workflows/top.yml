@@ -1,0 +1,28 @@
+name: top stocks
+# הרשימה היומית של אגף ״מניות מובילות״: אחרי העדכון היומי של הדוחות. מחירים רשמיים מרשות ניירות הערך, בלי ספק מחירים ובלי מפתחות
+on:
+  workflow_run:
+    workflows: ['edgar data']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: top
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ github.ref_name }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - env: { SEC_UA: '${{ secrets.SEC_UA }}' }
+        run: node scripts/top-prices.mjs || echo "prices not updated, old prices kept"
+      - run: node scripts/top-daily.mjs
+      - run: |
+          git config user.name "top-data-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/top
+          git diff --cached --quiet || (git commit -qm "data: top stocks list" && git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}")

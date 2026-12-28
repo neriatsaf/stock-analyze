@@ -40,12 +40,18 @@ export function rules(a, fm, D) {
   let r = null; try { r = evalAt({ ...a, float: fl }, Y, FLAT, 5, m); } catch { return null; }
   return r && { tested: [...new Set(r.tested)], fails: [...new Set(r.fails)] };
 }
+// הרווח ששייך לבעלי המניות הרגילות. אצל חלק מהחברות הסעיף בדוח כולל גם את חלק המיעוט (למשל סי־אף וסיימון),
+// ואז הרווח למניה כפול מספר המניות נמוך ממנו ביותר מ־5%
+export function niOf(y) {
+  if (!pos(y.ni) || !pos(y.eps) || !pos(y.sh)) return y.ni;
+  const v = [1, 1e3, 1e6].map(k => y.eps * y.sh / 1e6 * k).find(v => v > y.ni * 0.4 && v < y.ni * 2.5); return v && v < y.ni * 0.95 ? v : y.ni;
+}
 // x: { t, sic, a (asOf), mcap, mom, rules }
 export function measures(x) {
   const L = x.a.years[x.a.years.length - 1], sec = ff12(x.sic); if (!L || !sec || !pos(x.mcap) || !has(x.mom) || !has(L.ni)) return null;
-  const fin = sec === 'Money';
-  const ep = L.ni / x.mcap, fp = fin ? null : has(L.ocf) && has(L.capex) ? (L.ocf - L.capex) / x.mcap : null;
-  const q = fin ? (pos(L.eq) ? L.ni / L.eq : null) : has(L.ocf) && pos(L.assets) ? L.ocf / L.assets : null;
+  const fin = sec === 'Money', ni = niOf(L);
+  const ep = ni / x.mcap, fp = fin ? null : has(L.ocf) && has(L.capex) ? (L.ocf - L.capex) / x.mcap : null;
+  const q = fin ? (pos(L.eq) ? ni / L.eq : null) : has(L.ocf) && pos(L.assets) ? L.ocf / L.assets : null;
   if (!has(q) || (!fin && !has(fp))) return null;
   return { t: x.t, cik: x.a.cik, sec, fin, ep, fp, q, mom: x.mom, mcap: x.mcap, end: L.end, ok: !!x.rules && x.rules.tested.length >= MIN_RULES && x.rules.fails.length === 0, rules: x.rules };
 }
