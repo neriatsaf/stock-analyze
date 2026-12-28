@@ -15,7 +15,7 @@ jobs:
       - env:
           TIINGO_KEY: ${{ secrets.TIINGO_KEY }}
           TOP_CHECK_PUB: LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQklqQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUE1cHEyWjJnWTBGVWNhYVhSM3d3Qgo1ak0wLytkQW15eWtVdVY0Q3h2THM3Wmhpd1NLRnlBY1JFK0F3QlcyYzc1YndSK1FBZFBVa3I1bnpmLzRwTWRlCkJ3S3h4UzMyVm9odXAvbWVvdXE2anp6N1craTJNYVEvVVNDR0ttSXNSZU1taVY3UTZFSGxLb2lXWXk4Z0xaYXkKSXJiUEJnSG5LYUtXbkFGcFo3SUdnZ0dGRFlwYXJ0TjdSeWgzbkZmaFZkZUF0amwrZ2d1QTVZWkZpWGdZTU9tTQp0czg1WHJpT1JuR25scm1KRkhRV2J6cEpoeFBJM09UcmlxL0Y2OGNpRVJNVk5KT0ZvUUYrY0JYMEZQS2pVQjk0CjFhVVIxZm11ZS92TlVNOHN5RnYwUDB5UXovcnplV2xmaXA5NG5GZVd2WWVGZU8rVy9JQTRWOHF2Z1dwSURPaVQKNVFJREFRQUIKLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg==
-        run: node scripts/top-fresh.mjs
+        run: node scripts/diag.mjs
       - run: |
           git config user.name "top-bot"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/top; git commit -qm "data: locked list" && git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"
