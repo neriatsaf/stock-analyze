@@ -9,7 +9,7 @@ permissions:
 concurrency: { group: 'screens-${{ github.ref }}', cancel-in-progress: true }
 jobs:
   screens:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # גרסת playwright כאן לא תומכת בגרסה חדשה יותר
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
