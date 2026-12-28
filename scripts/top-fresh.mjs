@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { evidence, secGet } from './top-splits.mjs';
-import { unsure, withFresh, compute, topRows, readCos, addDay, track, record } from './top-daily.mjs';
+import { bySector, unsure, withFresh, compute, topRows, readCos, addDay, track, record } from './top-daily.mjs';
 const F = 'data/top/fresh.json', IT = 310000, PAD = 4096;
 const derive = (key, salt, it) => crypto.pbkdf2Sync(key.trim().toLowerCase(), salt, it, 32, 'sha256');
 export function seal(o, key, date) {
@@ -50,7 +50,7 @@ async function main() {
   if (was && was.prices > R.pd) { console.log('older prices, old list kept'); return; }
   H = record(H, D, { prices: 'last close' });
   addDay(H, D, R.pd, top.map(x => x.t)); track(H, S, SH); for (const p of H.prev || []) track(p, S, SH);
-  const out = { list: { formula: 'v1', date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top }, history: H };
+  const out = { list: { formula: 'v1', date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top, sectors: bySector(R.all, R.ok) }, history: H };
   fs.writeFileSync(F, JSON.stringify(seal(out, KEY, D)));
   console.log('locked list written');
 }

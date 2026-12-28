@@ -2,7 +2,7 @@
 const { JSDOM } = require('jsdom'); const fs = require('fs');
 const html = fs.readFileSync(process.env.SA_HTML, 'utf8').replace(/const TOP_SNAP = \{.*\};/, 'const TOP_SNAP = window.__snap || null;').replace("\nloadTop();", "\nwindow.__fresh = o => { TOP.fresh = o; drawTop(); };\nloadTop();");
 let pass = 0, fail = 0; const ok = (c, n, x) => { if (c) pass++; else { fail++; console.log('FAIL', n, x !== undefined ? JSON.stringify(x).slice(0, 500) : ''); } };
-const wait = ms => new Promise(r => setTimeout(r, ms)), row = t => ({ t, name: t + ' Corp', sec: 'Chems', V: 1, Q: 0.9, M: 0.8, s: 0.9 }), H = { start: '2026-12-28', cohorts: [] }, L = ts => ({ list: { date: '2026-12-28', prices: '2026-11-30', scored: 600, pass: 200, top: ts.map(row) }, history: H });
+const wait = ms => new Promise(r => setTimeout(r, ms)), row = t => ({ t, name: t + ' Corp', sec: 'Chems', V: 1, Q: 0.9, M: 0.8, s: 0.9 }), H = { start: '2026-12-28', cohorts: [] }, L = (ts, sectors) => ({ list: { ...(sectors ? { sectors } : {}), date: '2026-12-28', prices: '2026-11-30', scored: 600, pass: 200, top: ts.map(row) }, history: H });
 async function open(claude) {
   const errs = [], dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://example.test/', beforeParse(w) { w.addEventListener('error', e => errs.push(e.message)); w.addEventListener('unhandledrejection', e => errs.push(String(e.reason))); w.scrollTo = () => {}; w.HTMLElement.prototype.scrollIntoView = function () { w.__sc = this; }; w.__snap = L(['BRK.B', 'AAA', 'CCC']); if (claude) w.claude = { use: async () => null }; w.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) }); } });
   const w = dom.window, d = w.document; await wait(200); let subs = []; d.getElementById('goForm').addEventListener('submit', e => { e.preventDefault(); e.stopImmediatePropagation(); subs.push(d.getElementById('q').value); }, true);
@@ -23,9 +23,24 @@ async function open(claude) {
     r.w.__fresh(L(['CCC', 'AAA'])); await r.press('CCC'); ok(/ניתוח שמור/.test(r.rep()) && r.subs.length === 1, n + 'locked list: the same', r.rep());
     d.querySelector('#report [data-sap=again]').click(); await wait(20); ok(r.subs.join() === 'AAA,CCC' && !d.body.classList.contains('sap-viewing'), n + 'run again starts a new analysis', r.subs);
     ok(/נפתח הניתוח האחרון ששמור שלה/.test(d.querySelector('#topSec details').textContent), n + 'explained in the section');
+    // סינון לפי ענף
+    const sel = () => d.getElementById('topSel'), tk = () => [...d.querySelectorAll('#topSec .tk')].map(x => x.textContent.trim()).join(' '), pick = async v => { sel().value = v; sel().dispatchEvent(new r.w.Event('change', { bubbles: true })); await wait(10); };
+    ok(!sel(), n + 'a list without sectors has no filter'); const secs = { Chems: { n: 12, top: 'ABCDEFGHIJ'.split('').map(row) }, Money: { n: 1, top: [{ ...row('ZZZ'), sec: 'Money' }] }, Utils: { n: 0, top: [] }, Bad: { n: 3, top: [row('QQQ')] } };
+    r.w.__fresh(L(['CCC', 'AAA'], secs)); ok([...sel().options].map(o => o.textContent).join('|') === 'כל הענפים|חשמל, גז ומים|כימיה|פיננסים ונדל״ן', n + 'sectors by name', [...sel().options].map(o => o.textContent)); ok(tk() === 'CCC AAA', n + 'all sectors first', tk());
+    await pick('Chems'); ok(tk() === 'A B C D E F G H I J' && !d.querySelector('#topSec .few') && !/כימיה:/.test(d.querySelector('#topSec ol').textContent) && d.activeElement === sel(), n + 'ten of one sector', tk());
+    await pick('Money'); ok(tk() === 'ZZZ' && /רק חברה אחת בענף הזה עברה/.test(d.querySelector('#topSec .few').textContent), n + 'fewer than ten: says so', tk()); await pick('Utils'); ok(tk() === '' && /אף חברה/.test(d.querySelector('#topSec .few').textContent), n + 'none passed');
+    d.dispatchEvent(new r.w.CustomEvent('sap:change')); ok(sel().value === 'Utils', n + 'choice stays after a redraw'); await pick(''); ok(tk() === 'CCC AAA', n + 'back to all');
+    // ניתוח מלפני ההגבלה ל־50
+    r.S.items.AAA = { t: 'AAA', name: 'AAA', hist: [{ at: '2026-12-20T10:00:00Z', verdict: 'לא עומדת בכללים', vc: 'v-out', score: 69, price: 10, fair: 20, ver: '0.9.39', full: 'new' }] }; d.dispatchEvent(new r.w.CustomEvent('sap:change')); const sv = d.querySelector('#topSec button[data-t="AAA"]').textContent; ok(/לא עומדת בכללים/.test(sv) && !/69/.test(sv), n + 'old score over 50 is not shown next to a failed company', sv);
+    await r.press('AAA'); ok(/מלפני הכלל שמגביל ל־?\s*50/.test(r.rep()), n + 'and the saved analysis says why its score is higher', r.rep());
     // נלחץ לפני שהניתוחים השמורים נקראו
     r.S.store.getFull = async () => null; r.S.ready = false; const it = r.S.items; ok(r.w.SAP.last('CCC') === null, n + 'not loaded yet: nothing is claimed'); r.S.items = it; r.S.ready = true;
     ok(!r.errs.length, n + 'no errors', r.errs);
   }
+  // הדוח האחרון והבא
+  { const { w } = await open(false), T = w.eval('repTxt'), D = x => new Date(x + 'T12:00:00Z'), Y = [['2025-09-30', 'Q', '2025-10-31'], ['2025-12-31', 'K', '2026-02-13'], ['2026-03-31', 'Q', '2026-05-01'], ['2026-06-30', 'Q', '2026-07-31'], ['2026-09-30', 'Q', '2026-10-30']];
+    ok(T(Y, D('2026-12-28')) === 'הדוח האחרון: הרבעון שנגמר ב־30.9.26, הוגש ב־30.10.26. הבא צפוי בערך באמצע פברואר 2027.', 'next report by the same one a year ago', T(Y, D('2026-12-28')));
+    ok(/הבא היה צפוי באמצע פברואר 2027, וייתכן שכבר הוגש/.test(T(Y, D('2027-03-10'))), 'late data says so', T(Y, D('2027-03-10'))); ok(/השנה שנגמרה ב־31\.12\.25/.test(T(Y.slice(0, 2), D('2026-03-01'))) && /בסוף אפריל|בתחילת מאי|באמצע מאי/.test(T(Y.slice(0, 2), D('2026-03-01'))), 'annual report, no earlier year', T(Y.slice(0, 2), D('2026-03-01')));
+    ok(T([], D('2026-12-28')) === '' && T(null) === '' && T([['2026-09-30', 'Q', '2026-09-30'], ['x', 'Q', 'y']]) === '', 'no dates: no line'); ok(w.eval('repJoin')([['2026-06-27', 'Q', '2026-07-30']], [['2026-06-30', 'Q', '2026-07-31'], ['2026-09-26', 'K', '2026-10-30']]).length === 2, 'two sources of the same period are one'); }
   console.log(`v0940 tests: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

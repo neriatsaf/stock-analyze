@@ -103,6 +103,12 @@ export function track(H, S, SH) {
   return H;
 }
 export const topRows = ok => ok.slice(0, 10).map(x => ({ t: x.t, name: x.name, sec: x.sec, s: r(x.s, 3), V: r(x.V, 3), Q: r(x.Q, 3), M: r(x.M, 3), ep: r(x.ep, 4), fp: x.fp == null ? null : r(x.fp, 4), q: r(x.q, 4), mom: r(x.mom, 4), p: r(x.p, 2), pd: x.pd, mcap: Math.round(x.mcap), end: x.end, ...(x.rq ? { qe: x.rq.end } : {}), ...(x.nq ? { nq: 1 } : {}) }));
+// לכל ענף: כמה חברות עברו את הכללים, ועשר המובילות בו. אותו ציון, כי הוא כבר מחושב מול החברות באותו ענף
+export function bySector(all, ok) {
+  const o = {}, c = (x, n) => Math.round(x * 10 ** n) / 10 ** n; for (const x of all) o[x.sec] = o[x.sec] || { n: 0, top: [] };
+  for (const x of ok) { const s = o[x.sec]; s.n++; if (s.top.length < 10) s.top.push({ t: x.t, name: x.name, sec: x.sec, V: c(x.V, 3), Q: c(x.Q, 3), M: c(x.M, 3), ...(x.nq ? { nq: 1 } : {}) }); }
+  return Object.fromEntries(Object.entries(o).sort(([a], [b]) => a < b ? -1 : 1));
+}
 export const readCos = J => () => fs.readdirSync('data/edgar').filter(f => /^[A-Z.]+\.json$/.test(f)).map(f => { const c = J('data/edgar/' + f), fl = J('data/filings/' + f); c._fm = fl && fl.years; return c; }).filter(c => Array.isArray(c.years));
 // רשימה של יום שכבר נשמר לא נדרסת: מה שנרשם ראשון הוא מה שנמדד
 export function addDay(H, D, pd, ids) { if (H.days.some(d => d.d === D)) return H; H.days.push({ d: D, e: pd, ids }); H.days.sort((a, b) => a.d < b.d ? -1 : 1); return H; }
@@ -124,7 +130,7 @@ function main() {
   const H = record(J('data/top/history.json'), D);
   addDay(H, D, R.pd, top.map(x => x.t));
   track(H, S, SH); for (const p of H.prev || []) track(p, S, SH);
-  fs.writeFileSync('data/top/list.json', JSON.stringify({ formula: 'v1', date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top }, null, 1));
+  fs.writeFileSync('data/top/list.json', JSON.stringify({ formula: 'v1', date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top, sectors: bySector(R.all, R.ok) }));
   fs.writeFileSync('data/top/history.json', JSON.stringify(H));
   if (process.env.TOP_ALL) fs.writeFileSync(process.env.TOP_ALL, JSON.stringify(R.all.map(({ rules: q, rq, ...x }) => ({ ...x, f: q && q.fails, n: q && q.tested.length, fq: rq && rq.fails, tq: rq && rq.tested })))); // לבדיקה בלבד, לא נשמר במאגר
   console.log(top.map((x, i) => `${i + 1}. ${x.t} ${x.sec} ${x.s} V${x.V} Q${x.Q} M${x.M}`).join('\n'));
