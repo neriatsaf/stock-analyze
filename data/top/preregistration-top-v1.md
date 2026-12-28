@@ -86,3 +86,32 @@ A correction of data. The formula, the weights, the thresholds and the entry gat
 
 Known limit
 - In a company where part of the group belongs to partners (Ryan Specialty, Ares, Sunoco), cash flow is of the whole group and the market value is of the traded class, so it looks cheaper on that part. None of them passes the entry rules today.
+
+## Companies with missing data, 29.12.2026 (0.9.41)
+Made at the user's request to rank companies whose missing data is not critical. Written before the new ranks were computed. The formula, the weights and the thresholds did not change. The rules below are for both lists and for every sector list.
+
+Order of steps: first the real figure, and only when there is none, the treatment below. Nothing missing is ever counted as an advantage.
+
+Critical, so the company stays out:
+- Market value and profit of the common holders: without them there is no price part.
+- Operating cash flow and assets (equity for financial and real estate companies): they are the whole profitability part, a third of the score.
+- A price from 10 to 13 months ago and a current one: they are the whole trend part.
+- Three annual reports in full years: with fewer, the entry rules on lasting profit and cash cannot be checked.
+- Known debt, where the debt rule applies: it is a mandatory check in the analyzer, so an unknown debt no longer passes as "not tested".
+- An annual report that describes the company as it is today, not older than 500 days.
+
+Real figures now read:
+- Capital spending from the cash flow statement in the annual report, when no usual tag has it. The lines are listed by name for each company in data/capex-lines.json, after reading each statement. Counted: purchases of property, equipment, software and rental fleet, development of oil and gas fields, nuclear fuel and refinery turnarounds. Not counted: acquisitions of businesses, of producing fields and of investments, and income from sales. If a listed line is not found in a new report, the figure is missing again.
+- Prices of a company that changed its ticker: found by the identifier of the security (CUSIP), also under the old ticker.
+- A partnership whose general partner takes part of the profit: market value covers the whole profit (profit divided by earnings per unit, times the price), so price and profit describe the same thing.
+- Ares Capital has no industry code at the SEC. It is a lender, so it is ranked with the financial companies.
+
+Treatment when there is no real figure:
+- Free cash flow (half of the price part): not critical, because profit is there. The company gets for this half its own profit rank, but not above the middle of its sector. So it never gains from the gap, and a cheap company loses a little. MSCI Quality and the S&P factor scores use only the parts that exist, which would give a cheap company full credit; replacing a gap with the average is the usual choice in research. This rule takes the lower of the two.
+- Negative equity of a financial or real estate company: the return on equity has no meaning, so it gets the lowest profitability rank in its sector. The S&P factor scores do the same.
+- Price of 12 months ago: when the official files have none within half a month, the nearest one from 10 to 13 months ago is used. The S&P factor scores use the same window.
+- Three annual reports and not four: the rule on the number of shares is checked over two years and not three.
+A company with one of these gaps says so next to its name.
+
+Sources: MSCI Quality Indexes Methodology (May 2025, Appendix II), S&P DJI Factor Scores Methodology, Freyberger, Hoppner, Neuhierl and Weber, Missing Data in Asset Pricing Panels (2022), Chen and McCoy, Missing Values Handling for Machine Learning Portfolios (2022).
+The historical test above did not cover these rules and was not run again.
