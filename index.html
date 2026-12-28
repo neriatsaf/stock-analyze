@@ -578,7 +578,7 @@ const SETS = [
 const T = { ...DEF };
 
 const CONFIG = {
-  meta: { version: '0.9.34', currency: '$' },
+  meta: { version: '0.9.35', currency: '$' },
   sectors: [
     { n: 'מדד אס אנד פי 500, אם אין סקטור מתאים', m: 16.6, src: 'פקטסט, מכפיל רווח צפוי ל־12 חודשים, 11.12.2026' },
     { n: 'פיננסים', m: 14.6, src: 'סיבליס ריסרץ׳, מכפיל רווח צפוי ל־12 חודשים, 30.11.2026' },
@@ -617,6 +617,7 @@ const CONFIG = {
     ...[1, 2, 3, 4, 5].map(i => ({ k: 'eps' + i, l: `רווח למניה צפוי ב־${fyL(i)}`, fy: i, u: '$' })),
     { k: 'cash', l: 'מזומן', u: 'מיליונים' },
     { k: 'debt', l: 'חוב', u: 'מיליונים' },
+    { k: 'debtDue', l: 'חוב שנפרע ב־12 החודשים הקרובים', u: 'מיליונים' },
     { k: 'sectorMult', l: 'מכפיל רווח של הענף' },
     { k: 'industry', l: 'ענף', t: 'text' },
     { k: 'method', l: 'שיטת הערכה', t: 'sel', opts: [['pe', 'רווח כפול מכפיל'], ['bank', 'בנק או ביטוח: הון עצמי ותשואה עליו'], ['reit', 'קרן נדל״ן: תזרים מהנכסים']] },
@@ -734,11 +735,12 @@ const HELP = {
   eps: 'תחזית לרווח למניה, אם יש. אם ריק, מחושבת מהרווח הנקי ומספר המניות.',
   cash: 'מזומן ושווי מזומן, מהדוח האחרון.',
   debt: 'סך החוב, מהדוח האחרון.',
+  debtDue: 'חוב שנפרע בשנה הקרובה: החלק השוטף של החוב הארוך והלוואות קצרות. נספר בבדיקת המזומן עד הרווח.',
   sectorMult: 'בחרו סקטור מהרשימה למעלה, או כתבו מכפיל רווח צפוי של הסקטור בעצמכם.'
 };
 const helpFor = k => HELP[k] || (/^ni\d$/.test(k) ? HELP.ni : /^eps\d$/.test(k) ? HELP.eps : '');
 const LAYOUT = [
-  { t: 'הנתונים העיקריים', open: true, sector: true, keys: ['name', 'price', 'shares', 'sectorMult', 'revGrowth', 'niTTM', 'ni1', 'ni2', 'ni3', 'cash', 'debt'] },
+  { t: 'הנתונים העיקריים', open: true, sector: true, keys: ['name', 'price', 'shares', 'sectorMult', 'revGrowth', 'niTTM', 'ni1', 'ni2', 'ni3', 'cash', 'debt', 'debtDue'] },
   { t: 'פרטי החברה', keys: ['country', 'productRevenue', 'biotech', 'insiderPct', 'marketCap'] },
   { t: 'הכנסות ורווח בעבר', keys: ['revGrowth3y', 'profitYears', 'revTTM', 'revPeak', 'niPeak'] },
   { t: 'תחזית לשנים רחוקות', keys: ['niRest', 'ni4', 'ni5', 'rev2', 'dilution', 'eps1', 'eps2', 'eps3', 'eps4', 'eps5'] },
@@ -1166,7 +1168,7 @@ function toUsd(o, fx, ticker, hint) {
     if (Math.abs(k - 1) > 0.03) { for (const i of [1, 2, 3, 4, 5]) if (has(o['ni' + i])) o['ni' + i] *= k; if (o._niF) for (const y of Object.keys(o._niF)) o._niF[y] *= k; if (o._basisArgs) o._basisArgs.ests = o._basisArgs.ests.map(e => ({ ...e, ni: has(e.ni) ? e.ni * k : e.ni })); }
   }
   delete o._niPerSh;
-  for (const k of ['revTTM', 'niTTM', 'revPeak', 'niPeak', 'cash', 'debt', 'fcfTTM', 'sbcTTM', '_eq', '_dna', '_fcfNi', '_ocf', 'ocfTTM', '_fcfDropOcf']) o[k] = x(o[k]);
+  for (const k of ['revTTM', 'niTTM', 'revPeak', 'niPeak', 'cash', 'debt', 'debtDue', 'fcfTTM', 'sbcTTM', '_eq', '_dna', '_fcfNi', '_ocf', 'ocfTTM', '_fcfDropOcf']) o[k] = x(o[k]);
   if (niC === 'bad') { for (const i of [1, 2, 3, 4, 5]) delete o['ni' + i]; delete o.niRest; delete o._niF; dropped.push('תחזיות הרווח'); }
   else if (niC === 'rep') { for (const i of [1, 2, 3, 4, 5]) o['ni' + i] = x(o['ni' + i]); o.niRest = x(o.niRest); if (o._niF) for (const y of Object.keys(o._niF)) o._niF[y] = x(o._niF[y]); }
   if (rvC === 'bad') { delete o.rev2; delete o._revF; delete o.revGrowth3y; dropped.push('תחזיות ההכנסות'); }
@@ -1469,6 +1471,8 @@ function mergeEdgar(o, ed) {
   const badProvFcf = fcfGeOcf(o.fcfTTM, o._ocf, isFin(o, o._sic ?? null));
   if ((!has(o.fcfTTM) || badProvFcf) && has(fcfOf(last)) && !fcfGeOcf(fcfOf(last), last.ocf, isFin(o, o._sic ?? null)) && sameFy) { o.fcfTTM = fcfOf(last); o._ocf = last.ocf; if (has(last.dna)) o._dna = last.dna; if (badProvFcf) noteEst(o, 'fcfTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התזרים החופשי היה שווה או גדול מהתזרים מפעילות`); else if (o._cfOld) noteEst(o, 'fcfTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התזרים עוד של ${o._cfOld}`); }
   if (!has(o.sbcTTM) && has(last.sbc) && sameFy) o.sbcTTM = last.sbc;
+  // חוב שנפרע בשנה הקרובה: הפירעון של השנה הבאה בטבלת הפירעון (או החלק השוטף של החוב הארוך), ועוד הלוואות קצרות. בלי נתון כזה הוא נשאר לא ידוע ולא אפס
+  if (!has(o.debtDue) && sameFy) { const dl = has(last.curM) ? last.curM : has(last.ltdCur) ? last.ltdCur : null; if (has(dl)) o.debtDue = Math.round((dl + (pos(last.std) ? last.std : 0)) * 10) / 10; else if (has(o.debt) && o.debt <= 0) o.debtDue = 0; }
   if (o._cfOld && sameFy && !has(o._dna) && has(last.dna)) o._dna = last.dna;
   if (o._balOld && sameFy) {
     if (!has(o.cash) && (has(last.cash) || has(last.sti))) { o.cash = cashOf(last); noteEst(o, 'cash', `מהדוח השנתי (${last.end}) במאגר, כי אצל הספק המאזן עוד של ${o._balOld}`); }
@@ -2228,6 +2232,10 @@ function finish(o, d, risk) {
 
 const NA = { s: 'na', v: '—' };
 const SKIP = v => ({ s: 'skip', v });
+// יצרניות עם זרוע מימון: החוב שלהן כולל הלוואות ללקוחות ולסוחרים, ולכן בשנה רווחית בדיקות החוב והנזילות לא נבדקות (ולא עוברות)
+const FINARM = new Set(['DE', 'CAT', 'PCAR', 'GM', 'F', 'CNH', 'HOG']);
+const finArm = d => !!(d && FINARM.has(String(d.ticker || '').toUpperCase()) && pos(d.niTTM));
+const FINARM_WHY = 'זרוע מימון: החוב כולל הלוואות ללקוחות, ולכן לא נבדק. גם החוב של העסק עצמו לא נבדק כאן';
 const ST = { pass: 'עובר', border: 'גבולי', fail: 'נכשל', na: 'חסר', info: 'מידע', skip: 'לא רלוונטי' };
 const CHECKS = [
   { id: 'mcap', name: 'גודל החברה', types: 'vgs', must: 1, why: 'חברות קטנות מאוד נסחרות בדלילות, ויש עליהן פחות מידע אמין.', thr: () => `שווי שוק מעל ${T.minMcap} מיליון דולר`,
@@ -2246,13 +2254,13 @@ const CHECKS = [
       if (AUTO.on && AUTO.pyAvail && p >= AUTO.pyAvail && p < T.pyPass && p >= 4) return { v: `${p}, כל השנים שיש בנתונים`, s: 'pass' };
       return { v: String(p), s: p >= T.pyPass ? 'pass' : p >= T.pyBorder ? 'border' : 'fail' }; } },
   { id: 'lev', name: 'חוב', types: 'vg', must: 1, why: 'חוב גבוה מול הרווח מגדיל את הסיכון לפשיטת רגל או להנפקה בתנאים גרועים.', thr: () => `חוב פחות מזומן עד פי ${T.levPass} מהרווח השנתי. עד פי ${T.levBorder} גבולי`,
-    run: c => { const d = c.d; if (d.method === 'bank') return SKIP('בבנק החוב הוא חומר הגלם, ונמדדים ההון והתשואה עליו'); if (d.method === 'reit') return SKIP('בקרן נדל״ן החוב נמדד מול שווי הנכסים, ואין עדיין סף שנבדק'); if (!has(d.debt) || !has(d.cash)) return NA; const net = d.debt - d.cash; if (net <= 0) return { v: 'יותר מזומן מחוב', s: 'pass' }; if (!has(d.niTTM)) return NA; if (c.type === 'growth' && !pos(d.niTTM)) return SKIP('נבדק לפי המזומן עד הרווח'); if (!pos(d.niTTM)) return { v: 'חוב בלי רווח', s: 'fail' }; const r = net / d.niTTM; return { v: `פי ${r.toFixed(1)}`, s: r <= T.levPass ? 'pass' : r <= T.levBorder ? 'border' : 'fail' }; } },
+    run: c => { const d = c.d; if (finArm(d)) return SKIP(FINARM_WHY); if (d.method === 'bank') return SKIP('בבנק החוב הוא חומר הגלם, ונמדדים ההון והתשואה עליו'); if (d.method === 'reit') return SKIP('בקרן נדל״ן החוב נמדד מול שווי הנכסים, ואין עדיין סף שנבדק'); if (!has(d.debt) || !has(d.cash)) return NA; const net = d.debt - d.cash; if (net <= 0) return { v: 'יותר מזומן מחוב', s: 'pass' }; if (!has(d.niTTM)) return NA; if (c.type === 'growth' && !pos(d.niTTM)) return SKIP('נבדק לפי המזומן עד הרווח'); if (!pos(d.niTTM)) return { v: 'חוב בלי רווח', s: 'fail' }; const r = net / d.niTTM; return { v: `פי ${r.toFixed(1)}`, s: r <= T.levPass ? 'pass' : r <= T.levBorder ? 'border' : 'fail' }; } },
   { id: 'growth', name: 'צמיחה בהכנסות', types: 'g', must: 1, why: 'הערכת השווי של חברת צמיחה נשענת על כך שהצמיחה תימשך.', thr: () => `${T.growthPass}% ומעלה. מ־${T.growthClass}% גבולי`,
     run: c => c.x.g == null ? NA : { v: c.x.g + '%', s: c.x.g >= T.growthPass ? 'pass' : c.x.g >= T.growthClass ? 'border' : 'fail' } },
   { id: 'first', name: 'מתי החברה תרוויח', types: 'g', red: 1, why: 'ככל שהרווח הראשון רחוק יותר, התחזית פחות אמינה.', thr: () => `תוך ${T.fpPass} שנים. שנה נוספת גבולי`,
     run: c => { const f = c.x.first; if (f == null) return c.x.f.slice(1).some(has) ? { v: 'אין רווח בתחזית', s: 'fail' } : NA; return { v: f === 0 ? 'כבר רווחית' : String(fyL(f)), s: f <= T.fpPass ? 'pass' : f <= T.fpPass + 1 ? 'border' : 'fail' }; } },
   { id: 'runway', name: 'מזומן עד הרווח', types: 'gs', must: 1, why: 'חברה שנגמר לה הכסף לפני שהיא מרוויחה נאלצת להנפיק מניות במחיר נמוך.', thr: () => `מזומן פי ${T.runPass} מסך ההפסדים הצפויים עד הרווח. פי 1 גבולי`,
-    run: c => { if (c.x.need <= 0 && c.x.needKnown) return { v: 'אין הפסדים צפויים', s: 'pass' }; if (!has(c.d.cash)) return NA; if (c.x.need <= 0) return NA; const r = c.d.cash / c.x.need; return { v: `${mil(c.d.cash)} מול ${mil(c.x.need)}`, s: c.x.first == null ? 'fail' : r >= T.runPass ? 'pass' : r >= 1 ? 'border' : 'fail' }; } },
+    run: c => { if (c.x.need <= 0 && c.x.needKnown) return { v: 'אין הפסדים צפויים', s: 'pass' }; if (!has(c.d.cash)) return NA; if (c.x.need <= 0) return NA; const due = has(c.d.debtDue) ? Math.max(0, c.d.debtDue) : null; const r = (c.d.cash - (due || 0)) / c.x.need; return { v: due ? `${mil(c.d.cash)} פחות ${mil(due)} חוב שנפרע בשנה, מול ${mil(c.x.need)}` : due === 0 ? `${mil(c.d.cash)} מול ${mil(c.x.need)}` : `${mil(c.d.cash)} מול ${mil(c.x.need)}. החוב שנפרע בשנה הקרובה לא ידוע, ולכן לא הורד`, s: c.x.first == null ? 'fail' : r >= T.runPass ? 'pass' : r >= 1 ? 'border' : 'fail' }; } },
   { id: 'narrow', name: 'ההפסדים מצטמצמים', types: 'g', red: 1, why: 'הפסד שלא קטן משנה לשנה מראה שהעסק עוד לא מצא דרך להרוויח.', thr: () => 'כל שנה הפסד קטן יותר, עד רווח',
     run: c => { const s = c.x.f; if (!has(s[0])) return has(c.d.niTTM) && c.d.niTTM >= 0 ? SKIP('לא מפסידה') : NA; if (s[0] >= 0) return SKIP('לא מפסידה'); let ok = true, n = 0; for (let i = 1; i <= 5 && has(s[i]); i++) { n++; if (s[i] <= s[i - 1]) { ok = false; break; } if (s[i] > 0) break; } return n ? { v: ok ? 'מצטמצמים' : 'לא מצטמצמים', s: ok ? 'pass' : 'fail' } : NA; } },
   { id: 'margin', name: 'שולי רווח צפויים', types: 'g', info: 1, why: 'שוליים נמוכים מאוד לעומת הסקטור מעידים שהתחזית אולי אופטימית.', thr: () => 'להשוות למתחרים',
@@ -2277,7 +2285,7 @@ const CHECKS = [
   { id: 'icov', name: 'כיסוי ריבית', types: 'vg', warn: 1, why: 'כמה פעמים הרווח התפעולי מכסה את הוצאות הריבית. כיסוי נמוך מסוכן כשהריבית עולה או כשהרווח יורד.', thr: () => 'פי 8 ומעלה. מפי 3 גבולי',
     run: c => c.d.method !== 'pe' ? SKIP(c.d.method === 'reit' ? 'בקרן נדל״ן הפחת מקטין את הרווח התפעולי, ולכן הכיסוי נראה נמוך מהמציאות' : 'לא רלוונטי לבנק') : has(c.d.intCov) ? { v: 'פי ' + c.d.intCov, s: c.d.intCov >= 8 ? 'pass' : c.d.intCov >= 3 ? 'border' : 'fail' } : has(c.d.debt) && has(c.d.cash) && c.d.debt <= c.d.cash ? { v: 'אין חוב נטו', s: 'pass' } : NA },
   { id: 'liq', name: 'נזילות לשנה הקרובה', types: 'vg', heavy: 1, why: 'נכסים שוטפים מול התחייבויות לשנה הקרובה. יחס נמוך מ־1 אומר שהחברה תלויה במימון חיצוני.', thr: () => 'פי 1.2 ומעלה. מפי 0.9 גבולי',
-    run: c => c.d.method !== 'pe' ? SKIP('לא רלוונטי לענף הזה') : !has(c.d.curRatio) ? NA : { v: 'פי ' + c.d.curRatio, s: c.d.curRatio >= 1.2 ? 'pass' : c.d.curRatio >= 0.9 ? 'border' : 'fail' } },
+    run: c => finArm(c.d) ? SKIP('זרוע מימון: הנכסים וההתחייבויות השוטפים כוללים את המימון ללקוחות, ולכן לא נבדק') : c.d.method !== 'pe' ? SKIP('לא רלוונטי לענף הזה') : !has(c.d.curRatio) ? NA : { v: 'פי ' + c.d.curRatio, s: c.d.curRatio >= 1.2 ? 'pass' : c.d.curRatio >= 0.9 ? 'border' : 'fail' } },
   { id: 'dcfgap', name: 'שתי שיטות השווי', types: 'vg', ctx: 1, why: 'שווי לפי תזרים מזומנים בודק את השווי לפי מכפיל מכיוון אחר. פער גדול הוא סימן לבדוק את ההנחות.', thr: () => `פער של עד ${T.dcfGap}%`,
     run: c => { const v = c.val; if (v.method !== 'pe') return SKIP('שיטה אחרת לענף הזה'); if (v.dcf && v.dcf.neg) return { v: 'תזרים שלילי אחרי תגמול במניות', s: 'border' }; if (!v.dcf || !pos(v.fair)) return NA; const g = v.dcf.v / v.fair - 1; return { v: `${money(v.dcf.v)} מול ${money(v.fair)}`, s: Math.abs(g) <= T.dcfGap / 100 ? 'pass' : 'border' }; } },
   { id: 'ret', name: 'תשואה צפויה מול הנדרש', types: 'vgs', ctx: 1, why: 'האם המחיר היום מתגמל מספיק על הסיכון, לפי השווי ההוגן. בבדיקה לאחור על 2015 עד 2023, מחיר מול שווי הוגן לא ניבא תשואה בעקביות, ולכן זה מוצג כהקשר ולא קובע את המסקנה.', thr: c => `${pct(c.val.h, 0)} לשנה. עד ${T.watch}% מעל השווי ההוגן: מעקב`,
@@ -2794,6 +2802,7 @@ function render(res) {
   });
   // בדיקה חיונית שלא נעשתה: כיוון התחזיות. נכתב מתחת למסקנה, כי המסקנה לא מביאה אותה בחשבון
   const fcOpen = res.qrows.find(r => r.id === 'fcNotWorse' && r.s === 'na' && r.light);
+  if (finArm(d)) topWhy.push('לתשומת לב: לחברה יש זרוע מימון, ולכן בדיקות החוב והנזילות לא נבדקו. גם החוב של העסק עצמו לא נבדק, וכדאי לבדוק אותו בדוח.');
   if (fcOpen) topWhy.push('כדאי לבדוק: לא נבדק אם תחזיות האנליסטים ירדו בחודשים האחרונים. זו בדיקה חיונית, והמסקנה לא מביאה אותה בחשבון');
   // הגדרות ששונו מברירת המחדל משנות את השווי ואת הצמיחה שהמחיר מניח, ולכן הן כתובות כאן ולא רק בתפריט
   { const ch = setChanged(); if (ch.length) { const lab = Object.fromEntries(SETS.flatMap(g => g.items.map(([k, l]) => [k, l.replace(/, %$/, '')]))); topWhy.push(`לתשומת לב: ההגדרות בדפדפן הזה שונות מברירות המחדל: ${ch.slice(0, 4).map(k => `${lab[k] || k} ${T[k]} במקום ${DEF[k]}`).join('; ')}${ch.length > 4 ? `, ועוד ${ch.length - 4}` : ''}. אפשר להחזיר אותן בתפריט, בהגדרות`); } }
@@ -3460,7 +3469,7 @@ let RAW = null;
 function showResult() { run(); if (window.SAP && AUTO.on && LAST) SAP.saved(LAST.main, LAST.other, { auto: true, Y, ver: CONFIG.meta.version, mode: MODE, ticker: $('ticker').value, raw: MODE === 'claude' ? RAW : null }); const r = $('report'); r.classList.remove('fresh'); void r.offsetWidth; r.classList.add('fresh'); r.scrollIntoView({ block: 'start' }); }
 
 /* --- Claude: שתי בקשות במקביל, מספרים ותשובות --- */
-const FETCH_KEYS = ['name', 'country', 'productRevenue', 'biotech', 'price', 'shares', 'insiderPct', 'revGrowth', 'revGrowth3y', 'profitYears', 'revTTM', 'revPeak', 'niTTM', 'niPeak', 'niRest', 'ni1', 'ni2', 'ni3', 'ni4', 'ni5', 'eps1', 'eps2', 'eps3', 'eps4', 'eps5', 'rev2', 'dilution', 'cash', 'debt', 'fcfTTM', 'sbcTTM', 'intCov', 'curRatio', 'roic'];
+const FETCH_KEYS = ['name', 'country', 'productRevenue', 'biotech', 'price', 'shares', 'insiderPct', 'revGrowth', 'revGrowth3y', 'profitYears', 'revTTM', 'revPeak', 'niTTM', 'niPeak', 'niRest', 'ni1', 'ni2', 'ni3', 'ni4', 'ni5', 'eps1', 'eps2', 'eps3', 'eps4', 'eps5', 'rev2', 'dilution', 'cash', 'debt', 'debtDue', 'fcfTTM', 'sbcTTM', 'intCov', 'curRatio', 'roic'];
 const FETCH_DESC = {
   name: 'company name in English (text)', country: '"us" if headquartered in the US or Canada, "dev" if in another developed market (Western Europe, UK, Ireland, Switzerland, Japan, Australia, New Zealand, Singapore, Hong Kong, Israel, Bermuda), otherwise "em"', productRevenue: '"yes" if it already has revenue from its own product, else "no"', biotech: '"yes" if it is a biotech or drug developer, else "no"',
   price: 'latest share price, USD', shares: 'diluted shares outstanding, millions', insiderPct: 'percent of shares held by insiders (e.g. 8 for 8%)',
@@ -3470,7 +3479,7 @@ const FETCH_DESC = {
   ni1: 'analyst consensus net income for FY1 (see fy1End), USD millions', ni2: 'same for the fiscal year after FY1', ni3: 'same for two fiscal years after FY1', ni4: 'same for three fiscal years after FY1, only if available', ni5: 'same for four fiscal years after FY1, only if available',
   eps1: 'analyst consensus EPS for FY1, USD', eps2: 'same for the fiscal year after FY1', eps3: 'same for two fiscal years after FY1', eps4: 'same for three fiscal years after FY1, only if available', eps5: 'same for four fiscal years after FY1, only if available',
   rev2: 'analyst consensus revenue for the fiscal year after FY1, USD millions', dilution: 'average yearly change in share count over the last 3 years, percent (negative if buybacks shrink it)',
-  cash: 'cash, equivalents and short-term investments, latest quarter, USD millions', debt: 'total debt, latest quarter, USD millions',
+  cash: 'cash, equivalents and short-term investments, latest quarter, USD millions', debt: 'total debt, latest quarter, USD millions', debtDue: 'debt due within the next 12 months: current portion of long-term debt plus short-term borrowings, latest quarter, USD millions',
   fcfTTM: 'free cash flow (operating cash flow minus capital expenditure), last fiscal year, USD millions', sbcTTM: 'stock-based compensation expense, last fiscal year, USD millions',
   intCov: 'operating income divided by interest expense, last fiscal year (times)', roic: 'median return on invested capital over the last 5 fiscal years, percent', curRatio: 'current assets divided by current liabilities, latest quarter (times)'
 };
