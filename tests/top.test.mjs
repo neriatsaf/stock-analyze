@@ -59,6 +59,7 @@ const SECF = (over = {}) => { const calls = [], f = { form: ['8-K', '10-Q', '4',
     ok('a company with many filings: older lists are read until the window is covered', () => { assert.equal(D3.ZZZ[20261106].f, 2); assert.ok(!s2.calls.some(u => /p2/.test(u))); }); }
   // קפיצה שנראית רק במחיר הטרי, לפני שהגיע הקובץ הרשמי או הדוח הבא
   const fr = T.withFresh({ ...px, jumps: {}, px: { ZZZ: { '202611a': [100, '20261113'] } }, files: { '202611a': 1 } }, { ZZZ: [34, '20261224'] }, '2026-12-28'); ok('a jump seen only in the last close waits for evidence too', () => { assert.equal(T.series('ZZZ', fr, {}).bad, 'split'); assert.equal(T.series('ZZZ', { ...fr, ev: { ZZZ: { 20261224: { k: 1 / 3 } } } }, {}).sp[0][1], 1 / 3); }); }
+ok('a merger next to a sharp fall is not taken for a three-for-two split', () => { const e = [['2025-03-31', 429e6], ['2026-04-30', 579.5e6]]; assert.equal(T.jumpKind(['20250821', 0.6425], e), null); assert.deepEqual(T.jumpKind(['20250821', 0.6425], e, [], { 20250821: { k: 1 } }), { k: 1 }); });
 ok('a reported split that the price does not show', () => {
   const p = { 'a': [200, '20260427'], 'b': [210, '20260630'] }, P = { '202604b': p.a, '202606b': p.b }, S = { px: { HH: P }, jumps: {}, files: {}, cus: { HH: [['20250303', '111111106'], ['20260630', '111111205']] } }, e = [['2026-03-31', 634e6], ['2026-06-30', 317e6]];
   assert.deepEqual(T.series('HH', S, { e, s: [['2026-06-29', 0.5]] }).sp, [['20260630', 2]]); assert.equal(T.series('HH', S, { e, s: [['2026-06-29', 0.5]] }).p['202604b'][0], 400);

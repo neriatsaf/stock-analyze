@@ -14,7 +14,8 @@ export function jumpKind([day, r], e, cus, ev) {
   const q = r < 1 ? 1 / r : r, like = NS.some(n => near(q, n, n === 1.5 ? 0.08 : 0.2)); if (!like || q < 1.38) return { k: 1 };
   const d = iso(day), b = (e || []).filter(x => x[0] < d).pop(), a = (e || []).find(x => x[0] >= d), x = ev && ev[day] ? { k: ev[day].k } : null; if (!a || !b) return x;
   const s = r < 1 ? a[1] / b[1] : b[1] / a[1], N = NS.reduce((m, n) => Math.abs(Math.log(s / n)) < Math.abs(Math.log(s / m)) ? n : m);
-  return near(s, N, 0.12) && near(q, N, 0.25) ? { k: r < 1 ? 1 / N : N } : near(s, 1, 0.15) ? { k: 1 } : x;
+  // עד 5%: שינוי של 35% במספר המניות אחרי מיזוג, יחד עם ירידה חדה, נראה כמעט כמו פיצול של 3 ל־2 (ג׳יימס הארדי, אוגוסט 2025)
+  return near(s, N, 0.05) && near(q, N, 0.25) ? { k: r < 1 ? 1 / N : N } : near(s, 1, 0.15) ? { k: 1 } : x;
 }
 // הקפיצות שמספר המניות לא מכריע, ולכן צריך לבדוק בהודעות: [[טיקר, CIK, יום, יחס]]
 export const unsure = (S, SH, cik) => Object.keys(S.jumps).flatMap(t => cik[t] ? S.jumps[t].filter(j => !jumpKind(j, (SH[t] || {}).e, S.cus[t])).map(j => [t, cik[t], j[0], j[1]]) : []);

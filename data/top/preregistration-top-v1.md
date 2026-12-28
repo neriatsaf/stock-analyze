@@ -57,6 +57,20 @@ Change of the entry gate, made at the user's choice on 28.12.2026, after a revie
 
 Known limits
 - Historical test: about 12% of index members had no price in 2015, and a company that left the market got a return of 0% in its last month. Both can flatter the result. It also ran before the profit corrections and without the finance-arm exception.
-- A price jump that looks like a split and is not confirmed by a share count leaves the company out until the next report. On 28.12.2026 this left out 20 companies, some of them only after an ordinary fall of about 30%.
+- A price jump that looks like a split and is not confirmed by a share count left the company out until the next report: 20 companies on 28.12.2026. Fixed in 0.9.39, see below.
 - Free cash flow is that of the whole group, while market value is that of the parent company, so companies with a large minority share look cheaper on this part (CF Industries).
 - The skipped last month of the trend can be 16 to 45 days, because official prices come twice a month.
+
+## Splits are settled by the company's own notices, 28.12.2026 (0.9.39)
+A correction of data. The formula, the weights, the thresholds and the entry gate did not change.
+- A sharp move between two prices is first compared with the share counts in the filings, as before. A count now has to match the split within 5% (it was 12%): James Hardie had been taken for a three-for-two split, while it had a merger and an ordinary fall.
+- When the counts do not settle it, the company's filings with the SEC from the 130 days before the move are read (8-K with exhibits, 6-K, 10-Q, 10-K, proxy). A split ratio that fits the move: a split. All filings read and no such ratio: an ordinary move. A filing that could not be read, a declared split with no readable ratio, or no filings: the company stays out, and is asked again the next day.
+- Settled moves are kept in data/top/splits.json, with the filing that shows the split. A share count that arrives later wins.
+- A move seen only in the last close (the locked list) is settled in memory and is not saved, because it comes from the provider's prices.
+- A split that companies report in their data and that the price does not show is applied at the day the security identifier changed (Honeywell, one for two on 30.6.2026, on the same day as a spin-off). If the day is not known, the company stays out.
+- Check: on 28.12.2026 the notices alone gave the right answer for all 14 splits and 28 falls that share counts had already settled.
+- 18 of the 20 companies that were left out are ranked now. Two have no reliable share count for a market value (COKE, MSTR). Both lists of ten stayed the same, so the forward record goes on unchanged.
+
+Known limits
+- Prices are not adjusted for spin-offs, so the trend of a company that spun off a large part looks weaker than the holder's result (Honeywell, DuPont).
+- About 20 companies have no usable market value, mostly because the share count is reported by class (Visa, Berkshire Hathaway, Hershey), and are not ranked.
