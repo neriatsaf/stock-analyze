@@ -1,9 +1,8 @@
 name: probe
-# בדיקה קצרה שמקורות מחירים זמינים. נשמרים רק קודי תשובה, שמות שדות וספירות, בלי מחירים ובלי מפתחות.
 on:
   workflow_dispatch:
     inputs:
-      url: { description: 'כתובת לבדיקה', required: true }
+      url: { description: 'top', required: true }
 permissions: { contents: write }
 jobs:
   run:
@@ -11,10 +10,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - env:
-          SEC_UA: ${{ secrets.SEC_UA }}
-          TIINGO_KEY: ${{ secrets.TIINGO_KEY }}
-        run: node scripts/top-probe.mjs
+      - env: { SEC_UA: '${{ secrets.SEC_UA }}' }
+        run: node scripts/top-prices.mjs
       - run: |
           git config user.name "top-bot"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/inspect/top-probe.json; git commit -qm "data: price source check" && git push origin "HEAD:${GITHUB_REF_NAME}"
+          git add data/top; git diff --cached --quiet || (git commit -qm "data: official closing prices" && git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}")
