@@ -1,5 +1,6 @@
 name: top stocks
-# הרשימה היומית של אגף ״מניות מובילות״: אחרי העדכון היומי של הדוחות. מחירים רשמיים מרשות ניירות הערך, בלי ספק מחירים ובלי מפתחות
+# הרשימה היומית של אגף ״מניות מובילות״: אחרי העדכון היומי של הדוחות. הרשימה הגלויה לפי מחירים רשמיים מרשות ניירות הערך.
+# הרשימה לפי הסגירה האחרונה (טיינגו, בקשה אחת ביום) נשמרת מוצפנת, ונפתחת רק עם המפתח של נריה
 on:
   workflow_run:
     workflows: ['edgar data']
@@ -21,6 +22,8 @@ jobs:
       - env: { SEC_UA: '${{ secrets.SEC_UA }}' }
         run: node scripts/top-prices.mjs || echo "prices not updated, old prices kept"
       - run: node scripts/top-daily.mjs
+      - env: { TIINGO_KEY: '${{ secrets.TIINGO_KEY }}' }
+        run: node scripts/top-fresh.mjs || echo "locked list not updated, old one kept"
       - run: |
           git config user.name "top-data-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

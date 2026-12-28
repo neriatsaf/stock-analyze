@@ -52,3 +52,23 @@ open(os.path.join(wout, 'sw.js'), 'w', encoding='utf8').write(read('web/sw.js').
 shutil.copy(os.path.join(web, 'manifest.webmanifest'), wout)
 for f in os.listdir(os.path.join(web, 'icons')): shutil.copy(os.path.join(web, 'icons', f), os.path.join(wout, 'icons'))
 print(wout)
+
+# הדף בקלוד: אותו דף, ולידו הדוחות והמדידות של כל החברות, קובץ לכל אות ראשונה (לדף בקלוד אין גישה לרשת). 12 השנים האחרונות
+co = os.path.join(out_dir, f'claude-v{version}')
+if os.path.isdir(co): shutil.rmtree(co)
+os.makedirs(os.path.join(co, 'data', 'co'))
+shutil.copy(path, os.path.join(co, 'index.html'))
+root, by = os.path.dirname(here), {}
+for d, k in (('edgar', 'ed'), ('filings', 'fl')):
+    p = os.path.join(root, 'data', d)
+    for f in sorted(os.listdir(p)) if os.path.isdir(p) else []:
+        if not re.fullmatch(r'[A-Z][A-Z.]*\.json', f): continue
+        j = json.load(open(os.path.join(p, f), encoding='utf8'))
+        if k == 'ed': j['years'] = (j.get('years') or [])[-12:]
+        by.setdefault(f[0], {}).setdefault(f[:-5], {})[k] = j
+for L, m in by.items():
+    with open(os.path.join(co, 'data', 'co', L + '.json'), 'w', encoding='utf8') as h:
+        h.write('{\n' + ',\n'.join(json.dumps(t) + ':' + json.dumps(v, ensure_ascii=False, separators=(',', ':')) for t, v in sorted(m.items())) + '\n}\n')
+for f in ('fresh.json',):
+    if os.path.exists(os.path.join(root, 'data', 'top', f)): os.makedirs(os.path.join(co, 'data', 'top'), exist_ok=True); shutil.copy(os.path.join(root, 'data', 'top', f), os.path.join(co, 'data', 'top', f))
+print(co)

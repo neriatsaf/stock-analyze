@@ -716,9 +716,17 @@ async function getRf(keys) {
 }
 // דוחות שנתיים מהמאגר של רשות ניירות הערך האמריקאית, שתהליך יומי בגיטהאב שומר באתר
 const EDGAR_URLS = t => [`https://raw.githubusercontent.com/neriatsaf/stock-analyze/main/data/edgar/${t}.json`, `data/edgar/${t}.json`];
+// בדף בקלוד אין גישה לרשת, אבל יש גישה לקבצים שפורסמו יחד עם הדף: הדוחות והמדידות של כל החברות, קובץ לכל אות ראשונה (src/build.py)
+const CO = {};
+async function coFor(T0) {
+  const k = T0[0]; if (!/[A-Z]/.test(k)) return null;
+  if (!CO[k]) { CO[k] = fetch(`data/co/${k}.json`).then(r => r.ok ? r.json() : null).catch(() => null); CO[k].then(j => { if (!j) delete CO[k]; }); }
+  const j = await CO[k]; return j && Object.prototype.hasOwnProperty.call(j, T0) ? j[T0] : null;
+}
 async function edgarFor(t) {
   const T0 = String(t || '').toUpperCase().replace(/-/g, '.');
   if (!/^[A-Z.]{1,6}$/.test(T0)) return null;
+  if (window.claude) { const c = await coFor(T0); return c && c.ed && Array.isArray(c.ed.years) && c.ed.years.length ? c.ed : null; }
   for (const u of EDGAR_URLS(T0)) {
     try { const r = await fetch(u, CTRL ? { signal: CTRL.signal } : undefined); if (!r.ok) continue; const j = await r.json(); if (j && Array.isArray(j.years) && j.years.length) return j; }
     catch (e) { if (e && e.name === 'AbortError') throw e; }
@@ -730,6 +738,7 @@ const FILINGS_URLS = t => [`https://raw.githubusercontent.com/neriatsaf/stock-an
 async function filingsFor(t) {
   const T0 = String(t || '').toUpperCase().replace(/-/g, '.');
   if (!/^[A-Z.]{1,6}$/.test(T0)) return null;
+  if (window.claude) { const c = await coFor(T0); return c && c.fl && c.fl.years && typeof c.fl.years === 'object' ? c.fl : null; }
   for (const u of FILINGS_URLS(T0)) {
     try { const r = await fetch(u, CTRL ? { signal: CTRL.signal } : undefined); if (!r.ok) continue; const j = await r.json(); if (j && j.years && typeof j.years === 'object') return j; }
     catch (e) { if (e && e.name === 'AbortError') throw e; }
@@ -925,8 +934,15 @@ const edBsNeeded = (y, prev) => !has(y.bsDebt) && !!prev && has(prev.bsDebt) && 
 const edDebtUnk = (y, prev) => !edDebtTag(y) ? !(has(y.bsDebt) || (pos(y.ltdCur) && has(y.intExp) && y.intExp <= 0.15 * y.ltdCur)) : (edDebtEv(y) || (pos(y.intExp) && (!pos(y.rev) || y.intExp > 0.002 * y.rev) && y.intExp > 0.15 * edDebtBase(y, prev)) || (matPart(y, edDebtOf(y)) && !has(y.bsDebt)) || !!debtPick(y, edDebtRaw(y)).unk || edBsNeeded(y, prev));
 // שנים מהמאגר, מהישנה לחדשה, בלי הכנסות שלא יכולות להיות נכונות: רווח נקי גדול פי 3 מההכנסות בשתי שנים ומעלה
 // (כנראה נלקח מושג הכנסות חלקי, למשל בבנקים ובקרנות ריט), או שנה שההכנסות בה קופצות פי 30 מול שתי השנים הסמוכות
+// הרווח ששייך לבעלי המניות הרגילות. אצל חלק מהחברות סעיף הרווח בדוח כולל גם את החלק של בעלי מיעוט בחברות בנות, או דיבידנד למניות בכורה
+// (למשל סי־אף: 1,798 מול 1,455). מזהים לפי הרווח למניה כפול מספר המניות, כשהוא נמוך ביותר מ־5%. הרווח המלא נשאר ב־niC, להשוואה מול תזרים המזומנים, שגם הוא של כל הקבוצה
+function niOwn(y) {
+  if (!pos(y.ni) || !pos(y.eps) || !pos(y.sh)) return y.ni;
+  const v = [1, 1e3, 1e6].map(k => y.eps * y.sh / 1e6 * k).find(v => v > y.ni * 0.4 && v < y.ni * 2.5); return v && v < y.ni * 0.95 ? Math.round(v * 10) / 10 : y.ni;
+}
 function edYears(ed) {
   const ys = (ed && Array.isArray(ed.years) ? ed.years : []).filter(y => y && y.end).sort((a, b) => a.end < b.end ? -1 : 1).map(y => ({ ...y, ...(typeof ed.sic === 'number' ? { _sic: ed.sic } : {}) }));
+  for (const y of ys) { y.niC = y.ni; y.ni = niOwn(y); }
   // בנק: ההכנסות הן הכנסות ריבית נטו ועוד הכנסות שאינן מריבית, כשמושג ההכנסות חסר או קטן מהן בהרבה
   for (const y of ys) { const b = (pos(y.nii) ? y.nii : 0) + (pos(y.nonii) ? y.nonii : 0); if (pos(y.nii) && has(y.nonii) && (!pos(y.rev) || y.rev < 0.5 * b)) { y.rev = Math.round(b * 10) / 10; y._revBank = true; } }
   const tooSmall = ys.slice(-10).filter(y => pos(y.rev) && pos(y.ni) && y.ni > 3 * y.rev && y.ni > 20).length >= 2;
@@ -958,11 +974,12 @@ function mergeEdgar(o, ed) {
   const debtOf = edDebtOf;
   const cashOf = y => (has(y.cash) ? y.cash : 0) + (has(y.sti) ? y.sti : 0);
   o._mH = ys.filter(y => pos(y.rev) && has(y.ni)).map(y => [y.ni, y.rev]);
-  const fh = ys.slice(-5).map(y => ({ y: yOf(y), fcf: fcfOf(y), ocf: has(y.ocf) ? y.ocf : null, ni: y.ni })).filter(r => has(r.fcf) && has(r.ni));
+  const fh = ys.slice(-5).map(y => ({ y: yOf(y), fcf: fcfOf(y), ocf: has(y.ocf) ? y.ocf : null, ni: has(y.niC) ? y.niC : y.ni })).filter(r => has(r.fcf) && has(r.ni));
   if (fh.length >= 2 || !o._fcfH) o._fcfH = fh;
   const last = ys[ys.length - 1];
   // תזרים, תגמול ומאזן מהדוחות רק מאותה שנת כספים כמו הרווח וההכנסות, כדי לא לערבב שנים
-  const sameFy = !o._fyEndDate || Math.abs(Date.parse(o._fyEndDate) - Date.parse(last.end)) <= 10 * 864e5;
+  // בדף בקלוד התאריך מגיע מהשנה האחרונה שהחיפוש מצא (_fyHint)
+  const fyD = o._fyEndDate || o._fyHint, sameFy = !fyD || Math.abs(Date.parse(fyD) - Date.parse(last.end)) <= 10 * 864e5;
   if (typeof ed.sic === 'number') o._sic = ed.sic;
   const badProvFcf = fcfGeOcf(o.fcfTTM, o._ocf, isFin(o, o._sic ?? null));
   if ((!has(o.fcfTTM) || badProvFcf) && has(fcfOf(last)) && !fcfGeOcf(fcfOf(last), last.ocf, isFin(o, o._sic ?? null)) && sameFy) { o.fcfTTM = fcfOf(last); o._ocf = last.ocf; if (has(last.dna)) o._dna = last.dna; if (badProvFcf) noteEst(o, 'fcfTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התזרים החופשי היה שווה או גדול מהתזרים מפעילות`); else if (o._cfOld) noteEst(o, 'fcfTTM', `מהדוח השנתי (${last.end}) במאגר של רשות ניירות הערך, כי אצל הספק התזרים עוד של ${o._cfOld}`); }
@@ -1033,7 +1050,7 @@ function extraSources(xi, rfR, indLine, viaSearch) {
   if (indLine) addSource({ label: 'ענף', shown: indLine });
   addSource({ label: 'ריבית', shown: rfR ? `תשואת אג״ח ארה״ב ל־10 שנים ${rfR.v}% (${rfR.src})` : `תשואת אג״ח ארה״ב ל־10 שנים לא ${MODE === 'claude' ? 'נמצאה בחיפוש' : 'התקבלה מהספק'}, אז נלקחה ברירת המחדל באתר: ${T.rfDef}%, 18.12.2026` });
   if (xi && xi.edgar) addSource({ label: 'היסטוריה', shown: `דוחות שנתיים מ־${xi.edgar.from} עד ${xi.edgar.to} מהמאגר של רשות ניירות הערך האמריקאית (SEC EDGAR), עודכן ${xi.edgar.upd}`, source: 'https://www.sec.gov/edgar/search/' });
-  else if (viaSearch) addSource({ label: 'היסטוריה', shown: 'מהחיפוש ברשת (כ־5 שנים). הדף בקלוד לא יכול לטעון את הדוחות מהמאגר של רשות ניירות הערך האמריקאית' });
+  else if (viaSearch) addSource({ label: 'היסטוריה', shown: 'מהחיפוש ברשת (כ־5 שנים). לחברה הזו אין דוחות במאגר של רשות ניירות הערך האמריקאית, או שהם לא נטענו' });
   else addSource({ label: 'היסטוריה', shown: 'אין עדיין דוחות מהמאגר של רשות ניירות הערך האמריקאית לחברה הזו, אז ההיסטוריה מהספק בלבד (כ־5 שנים)' });
   if (xi && xi.hist) addSource({ label: 'מכפיל בעבר', shown: `לפי ${xi.hist.n} שנים, ${xi.hist.from} עד ${xi.hist.to}${xi.hist.approx ? '. הערכה לפי שווי המניות שבידי הציבור בדוחות, כי אין במאגר מחירים' : ''}. מכפיל המדד בכל שנה: דמודרן, לפי נתוני S&P` });
 }
@@ -3260,6 +3277,7 @@ async function goClaude(q0) {
   data.method = irC ? methodOf(irC) : secCode(out.sector, '', false) === 'realestate' ? 'reit' : 'pe';
   const hx = (Array.isArray(out.history) ? out.history : []).map(h => ({ y: effY(h && h.fiscalYearEnd, parseInt(h && h.year, 10)), fcf: num(h && h.freeCashFlow), ocf: num(h && h.operatingCashFlow), ni: num(h && h.netIncome), op: num(h && h.operatingIncome), eq: num(h && h.equity), eps: num(h && h.dilutedEps), pe: num(h && h.pe) })).filter(h => h.y > 1990).sort((a, b) => a.y - b.y);
   const kx = fxNote && cv0 ? cv0.rate : 1;
+  { const hl = (Array.isArray(out.history) ? out.history : []).filter(h => h && has(num(h.netIncome)) && /^\d{4}-\d{2}-\d{2}$/.test(h.fiscalYearEnd || '')).map(h => h.fiscalYearEnd).sort().pop(); if (hl) data._fyHint = hl; }
   if (hx.length) {
     data._fcfH = hx.map(h => ({ y: h.y, fcf: h.fcf, ocf: h.ocf, ni: h.ni }));
     data._roeH = hx.map(h => pos(h.eq) && has(h.ni) ? h.ni / h.eq : null).filter(has);

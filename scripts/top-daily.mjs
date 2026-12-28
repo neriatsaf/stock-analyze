@@ -36,17 +36,30 @@ export function mcapOf(c, a, s, sh, price) {
   if (fl) { const t0 = Date.parse(fl.d), k = Object.keys(s.p).map(x => [Math.abs(Date.parse(iso(s.p[x][1])) - t0), x]).sort((x, y) => x[0] - y[0])[0]; if (k && k[0] < 25 * 864e5) { const ref = fl.v * price / s.p[k[1]][0], g = c0.find(n => n * price / ref > 0.85 && n * price / ref < 6); return g ? g * price : null; } }
   const g = c0.find((n, i) => c0.some((m, j) => j > i && near(n, m, 0.15))); return g ? g * price : null;
 }
+// חצי החודש של תאריך
+export const halfOf = D => `${D.slice(0, 4)}${D.slice(5, 7)}${Number(D.slice(8, 10)) <= 15 ? 'a' : 'b'}`;
+// מחירים טריים (fresh: { T: [מחיר, YYYYMMDD] }): נכנסים כנקודת מחיר נוספת אחרי הרשמיים, עם אותה בדיקת פיצולים
+export function withFresh(S, fresh, D) {
+  const last = Object.keys(S.files).sort().pop(), k = [halfOf(D), shift(last, 1)].sort().pop(), o = { ...S, px: {}, jumps: { ...S.jumps }, fk: k };
+  for (const [t, P] of Object.entries(S.px)) {
+    const f = fresh[t], pk = Object.keys(P).sort().pop(); if (!f || !(f[0] > 0) || !pk || f[1] < P[pk][1]) { o.px[t] = P; continue; }
+    o.px[t] = { ...P, [k]: f }; const r = f[0] / P[pk][0]; if (r > 1.35 || r < 0.72) o.jumps[t] = [...(S.jumps[t] || []), [f[1], Math.round(r * 1e4) / 1e4, P[pk][0]]];
+  }
+  return o;
+}
+// בלי מחירים טריים הכול לפי המחיר הרשמי האחרון. עם מחירים טריים: שווי השוק לפי הסגירה האחרונה, והמגמה לפי ההגדרה עצמה, 12 חודשים בלי האחרון
 export function compute(D, S, SH, read) {
-  const E = Object.keys(S.files).sort().pop(), xs = [], out = {}, no = r => { out[r] = (out[r] || 0) + 1; };
+  const O = Object.keys(S.files).sort().pop(), E = S.fk ? [O, shift(halfOf(D), -2)].sort()[0] : O, xs = [], out = {}, no = r => { out[r] = (out[r] || 0) + 1; };
   for (const c of read()) {
     if (!c.sic) { no('sector'); continue; }
     const a = asOf(c, D, true); if (a.years.length < 4) { no('years'); continue; }
     if ((Date.parse(D) - Date.parse(a.years[a.years.length - 1].end)) / 864e5 > 500) { no('old'); continue; }
     const s = series(c.t, S, SH[c.t]); if (!s || s.bad) { no(s ? 'split' : 'price'); continue; }
     const p1 = at(s, E, [-1]), p0 = at(s, shift(E, -22), [1, -1]); if (!p1 || !p0) { no('price'); continue; }
-    const mc = mcapOf(c, a, s, SH[c.t], p1[0]); if (!mc) { no('mcap'); continue; }
+    const pv = S.fk ? s.p[S.fk] : p1; if (!pv) { no('fresh'); continue; }
+    const mc = mcapOf(c, a, s, SH[c.t], pv[0]); if (!mc) { no('mcap'); continue; }
     const x = measures({ t: c.t, sic: c.sic, a, mcap: mc, mom: p1[0] / p0[0] - 1, rules: rules(a, c._fm, D) }); if (!x) { no('data'); continue; }
-    x.name = c.name; x.p = p1[0]; x.pd = iso(p1[1]); xs.push(x);
+    x.name = c.name; x.p = pv[0]; x.pd = iso(pv[1]); xs.push(x);
   }
   const all = oneClass(score(xs)), ok = all.filter(x => x.ok);
   return { E, all, ok, out, pd: ok.length ? ok.map(x => x.pd).sort().pop() : null };
@@ -65,20 +78,22 @@ export function track(H, S, SH) {
   }
   return H;
 }
+export const topRows = ok => ok.slice(0, 10).map(x => ({ t: x.t, name: x.name, sec: x.sec, s: r(x.s, 3), V: r(x.V, 3), Q: r(x.Q, 3), M: r(x.M, 3), ep: r(x.ep, 4), fp: x.fp == null ? null : r(x.fp, 4), q: r(x.q, 4), mom: r(x.mom, 4), p: r(x.p, 2), pd: x.pd, mcap: Math.round(x.mcap), end: x.end }));
+export const readCos = J => () => fs.readdirSync('data/edgar').filter(f => /^[A-Z.]+\.json$/.test(f)).map(f => { const c = J('data/edgar/' + f), fl = J('data/filings/' + f); c._fm = fl && fl.years; return c; }).filter(c => Array.isArray(c.years));
+export function addDay(H, D, pd, ids) { H.days = H.days.filter(d => d.d !== D); H.days.push({ d: D, e: pd, ids }); H.days.sort((a, b) => a.d < b.d ? -1 : 1); return H; }
 function main() {
   const J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, D = process.env.TOP_DATE || new Date().toISOString().slice(0, 10);
   const S = J('data/top/px.json'), SH = J('data/top/shares.json'); if (!S || !SH) throw new Error('no prices');
-  const read = () => fs.readdirSync('data/edgar').filter(f => /^[A-Z.]+\.json$/.test(f)).map(f => { const c = J('data/edgar/' + f), fl = J('data/filings/' + f); c._fm = fl && fl.years; return c; }).filter(c => Array.isArray(c.years));
-  const R = compute(D, S, SH, read);
+  const R = compute(D, S, SH, readCos(J));
   console.log('scored', R.all.length, 'pass', R.ok.length, 'left out', JSON.stringify(R.out), 'prices', R.pd);
   if (R.all.length < 350 || R.ok.length < 50) throw new Error('too few companies, old list kept');
-  const top = R.ok.slice(0, 10).map(x => ({ t: x.t, name: x.name, sec: x.sec, s: r(x.s, 3), V: r(x.V, 3), Q: r(x.Q, 3), M: r(x.M, 3), ep: r(x.ep, 4), fp: x.fp == null ? null : r(x.fp, 4), q: r(x.q, 4), mom: r(x.mom, 4), p: r(x.p, 2), pd: x.pd, mcap: Math.round(x.mcap), end: x.end }));
+  const top = topRows(R.ok);
   const H = J('data/top/history.json') || { formula: 'v1', start: D, days: [] };
-  H.days = H.days.filter(d => d.d !== D); H.days.push({ d: D, e: R.pd, ids: top.map(x => x.t) }); H.days.sort((a, b) => a.d < b.d ? -1 : 1);
+  addDay(H, D, R.pd, top.map(x => x.t));
   track(H, S, SH);
   fs.writeFileSync('data/top/list.json', JSON.stringify({ formula: 'v1', date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top }, null, 1));
   fs.writeFileSync('data/top/history.json', JSON.stringify(H));
   if (process.env.TOP_ALL) fs.writeFileSync(process.env.TOP_ALL, JSON.stringify(R.all.map(({ rules: q, ...x }) => ({ ...x, f: q && q.fails })))); // לבדיקה בלבד, לא נשמר במאגר
   console.log(top.map((x, i) => `${i + 1}. ${x.t} ${x.sec} ${x.s} V${x.V} Q${x.Q} M${x.M}`).join('\n'));
 }
-if (!process.env.TOP_NO_RUN) main();
+if (!process.env.TOP_NO_RUN && process.argv[1] && process.argv[1].endsWith("top-daily.mjs")) main();

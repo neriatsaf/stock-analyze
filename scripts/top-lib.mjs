@@ -39,7 +39,10 @@ export function rules(a, fm, D) {
   const fl = f.length ? [{ d: f[0].d, v: f[0].v }] : [{ d: L.end, v: 1e4 }]; if (!(fl[0].v > 300)) fl[0].v = 1e4;
   const ks = Object.keys(fm || {}).map(Number).filter(y => !(fm[y].filed > D) && y <= Number(D.slice(0, 4))), k = ks.length ? Math.max(...ks) : null;
   const m = k && k >= Number(L.end.slice(0, 4)) ? { [Y]: fm[k], ...(fm[k - 1] ? { [Y - 1]: fm[k - 1] } : {}) } : null;
-  let r = null; try { r = evalAt({ ...a, float: fl }, Y, FLAT, 5, m); } catch { return null; }
+  const run = ys => { try { return evalAt({ ...a, years: ys, float: fl }, Y, FLAT, 5, m); } catch { return null; } };
+  // כמו באתר מגרסה 0.9.37: הרווח של בעלי המניות בכל הכללים, ובשני הכללים של הרווח מול התזרים הרווח של כל הקבוצה
+  const all = run(a.years), own = a.years.some(y => niOf(y) !== y.ni) ? run(a.years.map(y => ({ ...y, ni: niOf(y) }))) : all, CASH = ['fcf', 'ocf'];
+  const r = all && own && { tested: [...own.tested.filter(k => !CASH.includes(k)), ...all.tested.filter(k => CASH.includes(k))], fails: [...own.fails.filter(k => !CASH.includes(k)), ...all.fails.filter(k => CASH.includes(k))] };
   if (!r) return null;
   const skip = FINARM.has(a.t) && L.ni > 0 ? new Set(['lev', 'liq']) : new Set(), f2 = v => [...new Set(v)].filter(k => !skip.has(k));
   return { tested: f2(r.tested), fails: f2(r.fails) };
