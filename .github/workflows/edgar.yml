@@ -96,9 +96,10 @@ jobs:
           echo "balance sheets to read: $T"
           if [ -n "$T" ]; then TICKERS="$T" node scripts/balance.mjs || echo "balance sheet read failed, old data kept"; fi
           APPLY=1 node scripts/bsdebt.mjs
+          node scripts/cashflow.mjs || echo "cash flow statements not read, old data kept"
       - if: ${{ !github.event.inputs.inspect && !github.event.inputs.diag && !github.event.inputs.capexdiag }}
         run: |
           git config user.name "edgar-data-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/edgar data/edgar-pit data/edgar-bs.json data/edgar-missing.json data/inspect/bs
+          git add data/edgar data/edgar-pit data/edgar-bs.json data/edgar-cf.json data/edgar-missing.json data/inspect/bs
           git diff --cached --quiet || (git commit -m "data: SEC EDGAR update" && git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}")

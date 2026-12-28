@@ -15,12 +15,39 @@ ok('score: cheap, profitable and rising company is first, a failed rule only blo
   const xs = [mk('A', 3674, 100, 120, 10, 400, 300, 1000, 0.5), mk('B', 3674, 50, 60, 10, 400, 300, 1000, 0.1), mk('C', 3674, 40, 50, 10, 400, 300, 1000, 0), mk('D', 3674, 30, 40, 10, 400, 300, 1000, -0.1), mk('E', 3674, 20, 30, 10, 400, 300, 1000, -0.2, false)].map(L.measures);
   const s = L.score(xs); assert.equal(s[0].t, 'A'); assert.equal(s[0].s, 1); assert.equal(s[4].t, 'E'); assert.equal(s[4].ok, false);
 });
-ok('missing cash flow leaves a regular company out, but not a bank', () => { assert.equal(L.measures(mk('A', 3674, 1, null, 1, 5, 5, 10, 0)), null); assert.equal(L.measures(mk('B', 6021, 1, null, null, 5, 5, 10, 0)).q, 0.2); });
+ok('no profitability figure leaves a company out, a missing free cash flow does not', () => {
+  assert.equal(L.measures(mk('A', 3674, 1, null, 1, 5, 5, 10, 0)), null); assert.equal(L.measures(mk('B', 6021, 1, null, null, 5, 5, 10, 0)).q, 0.2);
+  const x = L.measures(mk('A', 3674, 1, 2, undefined, 5, 5, 10, 0)); assert.equal(x.fp, null); assert.deepEqual(x.g, ['fcf']); assert.equal(L.measures(mk('A', 3674, null, 2, 1, 5, 5, 10, 0)), null);
+});
+ok('missing free cash flow never helps: own profit rank, not above the middle of the sector', () => {
+  const xs = [5, 4, 3, 2, 1].map((n, i) => mk('ABCDE'[i], 3674, n * 10, 100, 100 - n * 10, 400, 300, 1000, 0)); const full = Object.fromEntries(L.score(xs.map(x => L.measures(x))).map(x => [x.t, x.V]));
+  for (const t of ['A', 'E', 'C']) { const ys = xs.map(x => x.t === t ? mk(t, 3674, x.a.years[0].ni, 100, undefined, 400, 300, 1000, 0) : x), v = L.score(ys.map(x => L.measures(x))).find(x => x.t === t).V; assert.ok(v <= full[t], t + v); if (t === 'A') assert.equal(v, 0.75); if (t === 'E') assert.equal(v, 0); }
+});
+ok('negative equity of a financial company: the lowest profitability', () => {
+  const xs = [100, 50, -20, 80, -900].map((eq, i) => L.measures(mk('ABCDE'[i], 6021, 10, 5, null, 400, eq, 1000, 0))); assert.deepEqual(xs[2].g, ['eq']); const s = L.score(xs), q = t => s.find(x => x.t === t).Q; assert.equal(q('C'), q('E')); assert.ok(q('C') < q('A') && q('A') < q('B')); assert.ok(s.every(x => Number.isFinite(x.s)));
+  assert.equal(L.measures(mk('Z', 6021, 10, 5, null, 400, undefined, 1000, 0)), null);
+});
+ok('three annual reports: shares are checked over two years. An unknown debt keeps the company off the list', () => {
+  const y = (e, sh, o) => ({ end: e + '-12-31', filed: (+e + 1) + '-02-20', rev: 1000, ni: 100, ocf: 150, capex: 20, opInc: 140, eq: 800, assets: 1500, cash: 50, curA: 300, curL: 200, sh, eps: 100e6 / sh, ltd: 100, intExp: 5, ...o });
+  const run = (a, b, o) => { const c = { t: 'T', sic: 3674, years: [y('2023', a, o), y('2024', a, o), y('2025', b, o)], float: [{ d: '2025-06-30', v: 5000 }] }; return L.rules(L.asOf(c, '2026-12-28', true), null, '2026-12-28'); };
+  const r = run(100e6, 100e6), g = run(100e6, 110e6), u = run(100e6, 100e6, { ltd: undefined, intExp: 60 }); assert.ok(r.tested.includes('shares') && !r.fails.length && !r.noDebt, JSON.stringify(r)); assert.ok(g.fails.includes('shares')); assert.equal(u.noDebt, true);
+  assert.equal(L.measures({ t: 'T', sic: 3674, mcap: 10, mom: 0, a: { years: [y('2025', 1)] }, rules: { ...u, fails: [], tested: ['a', 'b', 'c', 'd'] } }).ok, false);
+});
 ok('profit of the common holders comes from the filings, only for a gap over 5%', () => { assert.equal(L.niOf({ ni: 496, niA: -54.8, eps: -0.24, sh: 231.8e6 }), -54.8); assert.equal(L.niOf({ ni: 4357, niA: 984 }), 984); assert.equal(L.niOf({ ni: 1054, niA: 1043 }), 1054); assert.equal(L.niOf({ ni: 4152 }), 4152); });
 ok('price file', () => {
   const r = P.parse('SETTLEMENT DATE|CUSIP|SYMBOL|QUANTITY (FAILS)|DESCRIPTION|PRICE\n20261102|084670702|BRKB|5|X|500.5\n20261103|084670702|BRKB|5|X|.\n20261104|1|ZZZ|5|X|9\nTrailer record count 3', { BRKB: 'BRK.B' });
   assert.deepEqual(r, { 'BRK.B': [['20261102', 500.5, '084670702']] });
 });
+ok('a company that changed its ticker is found by the security identifier', () => {
+  const f = 'D|CUSIP|SYMBOL|Q|N|P\n20260105|064058100|BK|5|X|110\n20260106|09248L106|BNY|5|X|10\n20260107|438516106|HON|5|X|190\n20260107|438516205|HONW|5|X|460', w = { BNY: 'BNY', HON: 'HON' };
+  assert.deepEqual(P.parse(f, w, { '064058100': 'BNY', 438516205: 'HON' }), { BNY: [['20260105', 110, '064058100']], HON: [['20260107', 190, '438516106']] });
+});
+{ const { capexLines, applyCf } = await import('../scripts/cashflow.mjs'), p = { dates: ['Dec. 31, 2025', 'Dec. 31, 2024'], rows: [{ label: 'Capital expenditures', sec: 'Investing', vals: [-719, -649] }, { label: 'Turnaround — costs', sec: 'Investing', vals: [-990, null] }, { label: 'Capital expenditures', sec: 'Investing | Partners', vals: [-71, -250] }] };
+  ok('capital spending from the cash flow statement: named lines only, a missing line means no figure', () => {
+    assert.deepEqual(capexLines({ all: ['Capital expenditures', 'Turnaround - costs'] }, p), { '2025-12-31': 1780, '2024-12-31': 899 }); assert.deepEqual(capexLines({ first: ['capital expenditures'] }, p), { '2025-12-31': 719, '2024-12-31': 649 }); assert.deepEqual(capexLines({ first: ['Turn*'] }, p)['2025-12-31'], 990);
+    assert.equal(capexLines({ first: ['Capital expenditures', 'Software'] }, p), null); assert.equal(capexLines({ first: ['X'] }, { ...p, rows: [{ label: 'X', sec: '', vals: [5, 5] }] }), null);
+    const c = { years: [{ end: '2024-12-31' }, { end: '2025-12-31', capex: 3 }] }; assert.equal(applyCf(c, { y: { '2025-12-31': 1780 } }), 1); assert.deepEqual(c.years, [{ end: '2024-12-31' }, { end: '2025-12-31', capex: 1780 }]);
+  }); }
 ok('half months', () => { assert.deepEqual(P.halves(new Date('2026-01-05'), 4), ['202601b', '202601a', '202512b', '202512a']); assert.equal(T.shift('202611b', -22), '202512b'); assert.equal(T.shift('202601a', -1), '202512b'); });
 const e4 = [['2026-05-28', 250e6], ['2026-08-20', 1000e6]], flat = [['2026-05-28', 250e6], ['2026-08-20', 251e6]];
 ok('split confirmed by share count, a fall is not a split, unknown is left out', () => {
@@ -66,7 +93,7 @@ const K = await import('../scripts/top-classes.mjs');
   ok('share classes: a class with no right to profit is not counted', () => { assert.equal(n('RYAN', cov('CommonClassAMember', 119694115), cov('CommonClassBMember', 131887106), eps('CommonClassAMember', 0.77), ni(96.642e6)).n, 119.69); assert.equal(n('TKO', cov('CommonClassAMember', 72440231), cov('CommonClassBMember', 116158615), eps('', 3.86), ni(289.618e6)).n, 72.44); });
   ok('share classes: one earnings figure for all classes', () => { assert.equal(n('RKT', cov('CommonClassAMember', 1913456820), cov('CommonClassLMember', 924439745), eps('', 0.44), ni(1236e6), W('CommonClassAMember', 1297e6), W('CommonClassLMember', 1537e6)).n, 2837.9); });
   ok('depositary shares: the count is divided by the shares each one stands for', () => { const c = [cov('', 1484939031), eps('', 0.58), ni(849.07e6)], T1 = x => F('Security12bTitle', '', x); const r = n('ONC', T1('American Depositary Shares, each representing 13 Ordinary Shares'), ...c); assert.equal(r.n, 114.23); assert.equal(r.ads, 13); assert.equal(n('ONC', T1('American Depositary Shares, each representing two ordinary shares'), ...c).ads, 2); assert.equal(n('ONC', T1('American Depositary Shares for ordinary shares'), ...c).n, undefined); });
-  ok('share classes: count and earnings per share that do not agree: unknown', () => { assert.ok(n('CQP', cov('', 484057704), F('NetIncomeLossPerOutstandingLimitedPartnershipUnitBasicNetOfTax', '', 3.34), ni(1986e6)).why); assert.ok(n('X', cov('', 1e8)).why); assert.ok(n('X', eps('', 1), ni(1e8)).why); });
+  ok('share classes: count and earnings per share that do not agree: unknown', () => { { const g = n('CQP', cov('', 484057704), F('NetIncomeLossPerOutstandingLimitedPartnershipUnitBasicNetOfTax', '', 3.34), ni(1986e6)); assert.deepEqual([g.n, g.units, g.gp, g.why], [594.61, 484.06, 1, undefined]); assert.ok(n('CQP', cov('', 484057704), F('NetIncomeLossPerOutstandingLimitedPartnershipUnitBasicNetOfTax', '', 2), ni(1986e6)).why); }; assert.ok(n('X', cov('', 1e8)).why); assert.ok(n('X', eps('', 1), ni(1e8)).why); });
   ok('facts of a filing: only the company and its share classes', () => { const cx = (id, d) => `<context id="${id}"><entity>${d}</entity><period><startDate>2026-01-01</startDate><endDate>2026-09-30</endDate></period></context>`, mem = (a, m) => `<segment><xbrldi:explicitMember dimension="us-gaap:${a}">us-gaap:${m}</xbrldi:explicitMember></segment>`, x = cx('a', '') + cx('b', mem('StatementClassOfStockAxis', 'CommonClassBMember')) + cx('c', mem('StatementBusinessSegmentsAxis', 'OtherMember')) + ['a', 'b', 'c'].map(c => `<us-gaap:NetIncomeLoss contextRef="${c}" unitRef="u">5</us-gaap:NetIncomeLoss>`).join('') + '<us-gaap:NetIncomeLoss xsi:nil="true" contextRef="a"></us-gaap:NetIncomeLoss>';
     assert.deepEqual(K.facts(x).map(f => [f.m, f.v]), [['', 5], ['CommonClassBMember', 5]]); });
   const s = { p: { '202506b': [100, '20250630'] }, f: d => d < '20260101' ? 0.5 : 1 };

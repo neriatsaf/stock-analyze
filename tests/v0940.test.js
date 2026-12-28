@@ -30,9 +30,12 @@ async function open(claude) {
     await pick('Chems'); ok(tk() === 'A B C D E F G H I J' && !d.querySelector('#topSec .few') && !/כימיה:/.test(d.querySelector('#topSec ol').textContent) && d.activeElement === sel(), n + 'ten of one sector', tk());
     await pick('Money'); ok(tk() === 'ZZZ' && /רק חברה אחת בענף הזה עברה/.test(d.querySelector('#topSec .few').textContent), n + 'fewer than ten: says so', tk()); await pick('Utils'); ok(tk() === '' && /אף חברה/.test(d.querySelector('#topSec .few').textContent), n + 'none passed');
     d.dispatchEvent(new r.w.CustomEvent('sap:change')); ok(sel().value === 'Utils', n + 'choice stays after a redraw'); await pick(''); ok(tk() === 'CCC AAA', n + 'back to all');
-    // ניתוח מלפני ההגבלה ל־50
+    // ניתוח לפי כלל ציון קודם: הציון המלא, או עד 50 בגרסה 0.9.40
     r.S.items.AAA = { t: 'AAA', name: 'AAA', hist: [{ at: '2026-12-20T10:00:00Z', verdict: 'לא עומדת בכללים', vc: 'v-out', score: 69, price: 10, fair: 20, ver: '0.9.39', full: 'new' }] }; d.dispatchEvent(new r.w.CustomEvent('sap:change')); const sv = d.querySelector('#topSec button[data-t="AAA"]').textContent; ok(/לא עומדת בכללים/.test(sv) && !/69/.test(sv), n + 'old score over 50 is not shown next to a failed company', sv);
-    await r.press('AAA'); ok(/מלפני הכלל שמגביל ל־?\s*50/.test(r.rep()), n + 'and the saved analysis says why its score is higher', r.rep());
+    await r.press('AAA'); ok(/לפי כלל קודם/.test(r.rep()), n + 'and the saved analysis says why its score is higher', r.rep());
+    for (const [ver, old] of [['0.9.40', true], ['', true], ['0.9.41', false], ['0.10.0', false]]) ok(r.w.SAP.oldRule({ verdict: 'לא עומדת בכללים', score: 50, ver }) === old, n + 'old rule by version ' + ver); ok(!r.w.SAP.oldRule({ verdict: 'גבולית', score: 80, ver: '0.9.30' }), n + 'only a failed company');
+    // נתון חסר: כתוב ליד החברה מה חסר, ומפתח לא מוכר לא מוצג
+    r.w.__fresh({ ...L(['CCC']), list: { ...L(['CCC']).list, top: [{ ...row('CCC'), g: ['fcf', 'y3', 'constructor'] }, { ...row('DDD'), g: ['px', 'eq'] }, row('EEE')] } }); { const li = [...d.querySelectorAll('#topSec ol li')].map(x => x.textContent); ok(/התזרים החופשי לא ידוע/.test(li[0]) && /3 שנות דוחות/.test(li[0].replace(/[\u2066-\u2069\u200e\u200f]/g, '')) && !/function|undefined/.test(li[0]) && /המחיר הקרוב/.test(li[1]) && /שלילי/.test(li[1]) && !/לא ידוע|שלילי|הקרוב/.test(li[2]), n + 'missing data is named next to the company', li); }
     // נלחץ לפני שהניתוחים השמורים נקראו
     r.S.store.getFull = async () => null; r.S.ready = false; const it = r.S.items; ok(r.w.SAP.last('CCC') === null, n + 'not loaded yet: nothing is claimed'); r.S.items = it; r.S.ready = true;
     ok(!r.errs.length, n + 'no errors', r.errs);
