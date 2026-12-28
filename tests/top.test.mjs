@@ -29,6 +29,43 @@ ok('split confirmed by share count, a fall is not a split, unknown is left out',
   assert.deepEqual(T.jumpKind(['20260706', 0.042], [['2026-02-10', 31.7e6], ['2026-07-20', 774.9e6]]), { k: 1 / 25 });
   assert.deepEqual(T.jumpKind(['20260116', 5.0068], [['2025-11-04', 2308e6], ['2026-02-02', 462e6]], [['20250101', 'A1'], ['20260116', 'A2']]), { k: 5 });
 });
+const X = await import('../scripts/top-splits.mjs');
+ok('split ratio is read from the wording of a company notice', () => {
+  const r = (t, d = '2026-11-23') => X.ratios(X.plain(t), d);
+  assert.deepEqual(r('approved an eight-for-one forward stock split of its common stock'), [8]); assert.deepEqual(r('effect a <b>5</b>&#8209;for&#8209;1 split of the Company common stock'), [5]);
+  assert.deepEqual(r('declared a three-for-two stock split'), [1.5]); assert.deepEqual(r('declared a 50% stock dividend payable'), [1.5]); assert.deepEqual(r('reflecting a five (5) to one (1) stock split'), [5]);
+  assert.deepEqual(r('a 1-for-10 reverse stock split'), [0.1]); assert.deepEqual(r('a ten-to-one reverse stock split'), [0.1]);
+  assert.deepEqual(r('adjusted for the five-for-one stock split, which was effective December 17, 2025'), []); assert.deepEqual(r('one vote for each share. We doubled the plan for one year'), []);
+  assert.deepEqual(r('subject to adjustment in the event of a stock split'), []);
+});
+ok('real split, reverse split and an ordinary sharp fall are told apart by the notices', () => {
+  const D = '2026-11-23', n = ['Item 8.01. The Board approved an eight-for-one forward stock split of its common stock.', 'Quarterly results.'], plainQ = ['Third quarter results. Awards are adjusted in the event of a stock split.'];
+  assert.deepEqual(X.judge(n, 0.1049, D), { k: 1 / 8, f: 8, i: 0 }); assert.deepEqual(X.judge(['a 1-for-10 reverse stock split of the common stock'], 9.4, D), { k: 10, f: 0.1, i: 0 });
+  assert.deepEqual(X.judge(plainQ, 0.7142, D), { k: 1 }); assert.deepEqual(X.judge(['a three-for-one forward stock split of issued common stock, payable in December'], 0.6996, D), { k: 1 }, 'a split that has not happened yet does not explain a fall of 30%');
+  assert.deepEqual(X.judge(['our board of directors approved and declared a 5-for-1 split of our common stock (Stock Split), effective December 17, 2025.'], 0.66, '2026-11-02'), { k: 1 }, 'last year split, a fall today');
+  assert.equal(X.judge([], 0.5, D), null); assert.equal(X.judge(['The Board of Directors approved a stock split, terms to follow.'], 0.5, D), null, 'declared, ratio unknown');
+});
+const SECF = (over = {}) => { const calls = [], f = { form: ['8-K', '10-Q', '4', '10-K'], filingDate: ['2026-10-29', '2026-10-25', '2026-10-20', '2025-01-02'], accessionNumber: ['1-26-1', '1-26-2', '1-26-3', '1-25-1'], primaryDocument: ['a.htm', 'q.htm', 'x.xml', 'k.htm'] }; return { calls, get: async u => { calls.push(u); if (u in over) return over[u]; if (/submissions/.test(u)) return JSON.stringify({ filings: { recent: f } }); if (/index\.json$/.test(u)) return JSON.stringify({ directory: { item: [{ name: 'a.htm' }, { name: 'ex99.htm' }, { name: 'R1.htm' }] } }); return /ex99/.test(u) ? '<p>announced a two-for-one stock split</p>' : '<p>results</p>'; } }; };
+{ const need = [['ZZZ', 7, '20261106', 0.52], ['ZZZ', 7, '20261020', 0.7]], B = 'https://www.sec.gov/Archives/edgar/data/7/';
+  let s = SECF(), DB = {}; await X.evidence(need.slice(0, 1), s.get, DB);
+  ok('the notices before a jump are read, exhibits included, and the answer is kept', () => { assert.deepEqual(DB, { ZZZ: { 20261106: { k: 0.5, n: 2, f: 2, at: '2026-10-29', acc: '1-26-1' } } }); assert.ok(!s.calls.some(u => /R1|x\.xml|k\.htm/.test(u))); });
+  const n0 = s.calls.length; await X.evidence(need.slice(0, 1), s.get, DB); ok('a settled jump is not asked again', () => assert.equal(s.calls.length, n0));
+  s = SECF({ [B + '1261/ex99.htm']: null }); const D2 = {}; await X.evidence(need.slice(0, 1), s.get, D2); ok('a notice that could not be read: unknown, not an ordinary fall', () => assert.deepEqual(D2, {}));
+  const px = { files: { '202610b': 1, '202611a': 1 }, px: { ZZZ: { '202610b': [100, '20261030'], '202611a': [52, '20261113'] } }, jumps: { ZZZ: [['20261106', 0.52, 100]] }, cus: { ZZZ: [['20250101', '1']] } };
+  ok('without evidence the company stays out, with it the price before the split is adjusted', () => { assert.equal(T.series('ZZZ', px, {}).bad, 'split'); assert.deepEqual(T.unsure(px, {}, { ZZZ: 7 }), [['ZZZ', 7, '20261106', 0.52]]); assert.equal(T.series('ZZZ', { ...px, ev: DB }, {}).p['202610b'][0], 50);
+    assert.equal(T.series('ZZZ', { ...px, ev: { ZZZ: { 20261106: { k: 1, n: 2 } } } }, {}).p['202610b'][0], 100); });
+  ok('share counts from a later filing win over the notices', () => assert.deepEqual(T.jumpKind(['20261106', 0.52], [['2026-10-20', 10e6], ['2027-01-20', 10.1e6]], [], { 20261106: { k: 1 } }), { k: 1 }));
+  { const base = SECF(), many = JSON.parse(await base.get('submissions')).filings.recent, B1 = 'https://data.sec.gov/submissions/', s2 = SECF({ [B1 + 'CIK0000000007.json']: JSON.stringify({ filings: { recent: { form: ['4'], filingDate: ['2026-12-01'], accessionNumber: ['9'], primaryDocument: ['x.xml'] }, files: [{ name: 'p1.json' }, { name: 'p2.json' }] } }), [B1 + 'p1.json']: JSON.stringify(many) }), D3 = {}; await X.evidence(need.slice(0, 1), s2.get, D3);
+    ok('a company with many filings: older lists are read until the window is covered', () => { assert.equal(D3.ZZZ[20261106].f, 2); assert.ok(!s2.calls.some(u => /p2/.test(u))); }); }
+  // קפיצה שנראית רק במחיר הטרי, לפני שהגיע הקובץ הרשמי או הדוח הבא
+  const fr = T.withFresh({ ...px, jumps: {}, px: { ZZZ: { '202611a': [100, '20261113'] } }, files: { '202611a': 1 } }, { ZZZ: [34, '20261224'] }, '2026-12-28'); ok('a jump seen only in the last close waits for evidence too', () => { assert.equal(T.series('ZZZ', fr, {}).bad, 'split'); assert.equal(T.series('ZZZ', { ...fr, ev: { ZZZ: { 20261224: { k: 1 / 3 } } } }, {}).sp[0][1], 1 / 3); }); }
+ok('a merger next to a sharp fall is not taken for a three-for-two split', () => { const e = [['2025-03-31', 429e6], ['2026-04-30', 579.5e6]]; assert.equal(T.jumpKind(['20250821', 0.6425], e), null); assert.deepEqual(T.jumpKind(['20250821', 0.6425], e, [], { 20250821: { k: 1 } }), { k: 1 }); });
+ok('a reported split that the price does not show', () => {
+  const p = { 'a': [200, '20260427'], 'b': [210, '20260630'] }, P = { '202604b': p.a, '202606b': p.b }, S = { px: { HH: P }, jumps: {}, files: {}, cus: { HH: [['20250303', '111111106'], ['20260630', '111111205']] } }, e = [['2026-03-31', 634e6], ['2026-06-30', 317e6]];
+  assert.deepEqual(T.series('HH', S, { e, s: [['2026-06-29', 0.5]] }).sp, [['20260630', 2]]); assert.equal(T.series('HH', S, { e, s: [['2026-06-29', 0.5]] }).p['202604b'][0], 400);
+  assert.deepEqual(T.series('HH', S, { e }).sp, [], 'a change in the share count alone (a merger) is not a split'); assert.equal(T.series('HH', S, { e: [['2026-03-31', 100e6], ['2026-06-30', 125e6]], s: [['2026-05-10', 1.25]] }).bad, 'split', 'five for four, day unknown');
+  assert.deepEqual(T.series('HH', S, { e: [['2026-03-31', 100e6], ['2026-06-30', 101e6]], s: [['2026-05-10', 1.25]] }).sp, []);
+});
 ok('series adjusts prices before a split, and drops a former owner of the ticker', () => {
   const S = { px: { X: { '202606b': [400, '20260630'], '202607a': [101, '20260714'] }, Y: { '202604b': [10.2, '20260430'], '202606a': [139, '20260612'] } }, jumps: { X: [['20260706', 0.25, 400]], Y: [['20260601', 13.6, 10.2]] }, cus: { X: [['20250101', '111111111']], Y: [['20250101', '222222222'], ['20260601', '333333333']] }, files: {} };
   assert.equal(T.series('X', S, { e: e4 }).p['202606b'][0], 100); assert.deepEqual(Object.keys(T.series('Y', S, null).p), ['202606a']);

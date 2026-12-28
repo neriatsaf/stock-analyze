@@ -26,7 +26,7 @@ jobs:
         run: node scripts/top-prices.mjs || echo "prices not updated, old prices kept"
       - run: node scripts/top-daily.mjs
       - if: github.event_name != 'workflow_run'
-        env: { TIINGO_KEY: '${{ secrets.TIINGO_KEY }}' }
+        env: { TIINGO_KEY: '${{ secrets.TIINGO_KEY }}', SEC_UA: '${{ secrets.SEC_UA }}' }
         run: node scripts/top-fresh.mjs || echo "locked list not updated, old one kept"
       - run: |
           git config user.name "top-data-bot"

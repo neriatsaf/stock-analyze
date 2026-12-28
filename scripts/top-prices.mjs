@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { evidence, secGet } from './top-splits.mjs';
 const UA = process.env.SEC_UA, F = process.env.TOP_PX || 'data/top/px.json', KEEP = 44; // 22 חודשים, כדי שיהיה מחיר גם לתאריך השווי הציבורי שבדוח השנתי
 const now = process.env.TOP_NOW ? new Date(process.env.TOP_NOW) : new Date();
 export const symKey = t => t.replace(/[^A-Z0-9]/g, '');
@@ -58,11 +59,21 @@ async function shares(add) {
   const get = async (path, k) => {
     const r = await fetch(`https://data.sec.gov/api/xbrl/frames/${path}.json`, { headers: { 'User-Agent': UA } }); await new Promise(z => setTimeout(z, 300));
     if (!r.ok) { console.log(path, r.status); return; } ok++;
-    for (const x of (await r.json()).data || []) for (const t of cik[x.cik] || []) if (x.val > 0) { const o = out[t] = out[t] || { e: [], w: [] }; o[k].push([x.end, x.val]); }
+    for (const x of (await r.json()).data || []) for (const t of cik[x.cik] || []) if (x.val > 0) { const o = out[t] = out[t] || { e: [], w: [] }; (o[k] = o[k] || []).push([x.end, x.val]); }
   };
   for (const [Y, K] of Q) await get(`dei/EntityCommonStockSharesOutstanding/shares/CY${Y}Q${K}I`, 'e');
   for (const [Y, K] of Q.slice(0, 4)) await get(`us-gaap/WeightedAverageNumberOfDilutedSharesOutstanding/shares/CY${Y}Q${K}`, 'w');
-  for (const o of Object.values(out)) for (const k of ['e', 'w']) o[k].sort((a, b) => a[0] < b[0] ? -1 : 1);
+  // יחסי פיצול שהחברות דיווחו בדוחות עצמם. לא כל חברה מדווחת, ולכן זה רק מגלה פיצול שלא נראה במחיר, ולא שולל פיצול
+  for (const [Y, K] of Q.slice(0, 8)) for (const z of ['', 'I']) await get(`us-gaap/StockholdersEquityNoteStockSplitConversionRatio1/pure/CY${Y}Q${K}${z}`, 's');
+  for (const o of Object.values(out)) for (const k of ['e', 'w', 's']) if (!o[k]) continue; else o[k].sort((a, b) => a[0] < b[0] ? -1 : 1);
   if (ok >= 6) fs.writeFileSync(G, JSON.stringify({ _upd: now.toISOString().slice(0, 10), ...out })); console.log('shares', Object.keys(out).length, 'requests ok', ok);
 }
-if (!process.env.TOP_NO_RUN) await shares(await main());
+// קפיצות מחיר שמספר המניות לא מכריע: נבדקות בהודעות של החברה. תשובה שנשמרה לא נבדקת שוב
+async function splits() {
+  const G = path.join(path.dirname(F), 'splits.json'), J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}, DB = J(G), cik = {};
+  for (const f of fs.readdirSync('data/edgar')) if (/^[A-Z.]+\.json$/.test(f)) { const c = J('data/edgar/' + f); if (c.cik) cik[c.t] = c.cik; }
+  const { unsure } = await import('./top-daily.mjs'), S = J(F), need = unsure(S, J(path.join(path.dirname(F), 'shares.json')), cik), open = {}, n = await evidence(need, secGet(UA), DB, open);
+  for (const t in DB) { for (const d in DB[t]) if (!(S.jumps[t] || []).some(j => j[0] === d)) delete DB[t][d]; if (!Object.keys(DB[t]).length) delete DB[t]; }
+  fs.writeFileSync(G, JSON.stringify(DB, null, 1)); console.log('unclear price jumps', need.length, 'newly settled', n, 'still open', JSON.stringify(open));
+}
+if (!process.env.TOP_NO_RUN) { await shares(await main()); await splits(); }
