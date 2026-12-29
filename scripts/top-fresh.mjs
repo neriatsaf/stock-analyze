@@ -33,7 +33,7 @@ export function closes(rows, want, days) {
 }
 async function main() {
   const KEY = process.env.TIINGO_KEY; if (!KEY) { console.log('TIINGO_KEY is missing, locked list skipped'); return; }
-  const J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, now = new Date(), D = now.toISOString().slice(0, 10);
+  const J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, now = new Date(), D = nyDay(now); // היום בניו יורק, כדי שריצה אחרי חצות לא תיספר כעדכון של יום המסחר הבא
   const S = { ...J('data/top/px.json'), ev: J('data/top/splits.json') || {}, cl: J('data/top/classes.json') || {} }, SH = J('data/top/shares.json'), want = new Set(Object.keys(S.px));
   // שתי בקשות ביום. במגבלה (429) אין ניסיון חוזר: הרשימה של אתמול נשארת
   const get = async u => { const r = await fetch('https://api.tiingo.com/' + u, { headers: { Authorization: `Token ${KEY}`, 'Content-Type': 'application/json' } }); if (!r.ok) throw new Error('status ' + r.status); return r.json(); };

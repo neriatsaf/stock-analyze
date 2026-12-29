@@ -354,7 +354,8 @@ async function main() {
   { const now = new Date().toISOString(), m = { ...MISSING }; for (const t of miss) if (!fs.existsSync(path.join(OUT, t + '.json'))) m[t] = now; for (const t of want) if (!miss.includes(t)) delete m[t];
     fs.writeFileSync(MISS_FILE, JSON.stringify(Object.fromEntries(Object.entries(m).sort()), null, 0)); }
   const have = fs.readdirSync(OUT).filter(f => /^[A-Z.]+\.json$/.test(f) && f !== 'index.json').map(f => f.replace(/\.json$/, '')).sort();
-  fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify({ upd: new Date().toISOString(), count: have.length, tickers: have }));
+  // אם אף חברה לא נקראה (למשל הרשות לא זמינה), התאריך נשאר, והריצה הבאה באותו יום תנסה שוב (scripts/due.mjs)
+  const IX = path.join(OUT, 'index.json'); fs.writeFileSync(IX, JSON.stringify({ upd: ok || !want.length || !fs.existsSync(IX) ? new Date().toISOString() : JSON.parse(fs.readFileSync(IX, 'utf8')).upd, count: have.length, tickers: have }));
   console.log('leak', JSON.stringify(LEAK));
   if (ok) fs.writeFileSync(path.join(PIT, '_leak.json'), JSON.stringify({ upd: new Date().toISOString(), note: 'fields: values written. oldLate: fields where the old tag choice would have taken a value first filed more than 30 days after the year report; oldLateDiff: of those, value differs by more than 1%. lateFields: fields first filed more than 30 days after the year report (now dated and dropped until filed)', ...LEAK }));
   console.log(`updated ${ok}, missing ${miss.length}${miss.length ? ': ' + miss.slice(0, 30).join(' ') : ''}, total ${have.length}`);

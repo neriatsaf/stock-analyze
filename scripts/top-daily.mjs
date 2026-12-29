@@ -2,6 +2,7 @@
 // קורא: data/edgar, data/filings, data/top/px.json, data/top/shares.json. כותב: data/top/list.json, data/top/history.json
 import fs from 'node:fs';
 import { asOf, rules, rulesQ, measures, score, oneClass } from './top-lib.mjs';
+import { dayIn, IL } from './due.mjs';
 const has = x => typeof x === 'number' && isFinite(x), pos = x => has(x) && x > 0, near = (a, b, e) => Math.abs(Math.log(a / b)) < e;
 const iso = d => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 export const shift = (k, n) => { const i = (Number(k.slice(0, 4)) * 12 + Number(k.slice(4, 6)) - 1) * 2 + (k[6] === 'b' ? 1 : 0) + n, m = Math.floor(i / 2); return `${Math.floor(m / 12)}${String(m % 12 + 1).padStart(2, '0')}${i % 2 ? 'b' : 'a'}`; };
@@ -126,7 +127,7 @@ export function record(H, D, extra = {}) {
   return { formula: 'v1', gate: GATE, ...extra, start: D, days: [], ...(H ? { prev: [...(prev || []), old] } : {}) };
 }
 function main() {
-  const J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, D = process.env.TOP_DATE || new Date().toISOString().slice(0, 10);
+  const J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, D = process.env.TOP_DATE || dayIn(Date.now(), IL);
   const S = J('data/top/px.json'), SH = J('data/top/shares.json'); if (!S || !SH) throw new Error('no prices'); S.ev = J('data/top/splits.json') || {}; S.cl = J('data/top/classes.json') || {};
   const R = compute(D, S, SH, readCos(J));
   console.log('quarterly gate removed', R.all.filter(x => x.rules && x.rules.tested.length >= 4 && !x.rules.fails.length && x.rq && x.rq.fails.length).length, 'annual only', R.all.filter(x => x.ok && x.nq).length);

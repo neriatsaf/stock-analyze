@@ -1,5 +1,6 @@
 // בדיקות לדירוג ״מניות מובילות״: node tests/top.test.mjs
 import assert from 'node:assert';
+import { due } from '../scripts/due.mjs';
 process.env.TOP_NO_RUN = '1';
 const L = await import('../scripts/top-lib.mjs'), P = await import('../scripts/top-prices.mjs'), T = await import('../scripts/top-daily.mjs');
 let n = 0; const ok = (name, f) => { f(); n++; };
@@ -171,5 +172,16 @@ ok('last close: the day is set by dates, never by comparing prices', () => {
   assert.deepEqual(F.closes(r('2026-12-25T00:30:00Z', 689.99), want, days).A, [10, '20261223']); // עדיין 24.12 בניו יורק
   assert.deepEqual(F.closes(r('2026-12-28T15:00:00Z', 688.2), want, days).A, [10, '20261224']); // סגירה קודמת שהותאמה לדיבידנד
   assert.deepEqual(F.closes(r('2026-12-28T15:00:00Z', 720), want, days), {}); assert.deepEqual(F.closes(r('2026-12-28T15:00:00Z'), want, []), {}); assert.deepEqual(F.closes(r('x'), want, days), {});
+});
+ok('what is still due today', () => {
+  const D = (now, o = {}) => due({ now, upd: '2026-12-29T09:00:00Z', list: '2026-12-29', fresh: '2026-12-28', ...o });
+  assert.deepEqual(D('2026-12-29T21:50:00Z', { fresh: '2026-12-29' }), { edgar: false, list: false, fresh: false }); // 23:50 בישראל, הכול עודכן
+  assert.deepEqual(D('2026-12-29T22:10:00Z', { fresh: '2026-12-29' }), { edgar: true, list: true, fresh: false }); // אחרי חצות בישראל
+  assert.deepEqual(D('2026-12-30T00:40:00Z', { upd: '2026-12-29T22:15:00Z', list: '2026-12-30', fresh: '2026-12-29' }), { edgar: false, list: false, fresh: false }); // ריצה שנייה באותו לילה
+  assert.equal(D('2026-12-29T15:20:00Z').fresh, false); assert.equal(D('2026-12-29T15:37:00Z').fresh, true); // 10:20 ו־10:37 בניו יורק
+  assert.equal(D('2026-12-30T01:00:00Z').fresh, true); assert.equal(D('2026-12-30T08:40:00Z', { fresh: '2026-12-29' }).fresh, false); // איחור גדול: עדיין יום המסחר הקודם. בבוקר: מוקדם מדי
+  assert.equal(D('2027-01-02T18:00:00Z').fresh, false); assert.equal(D('2026-07-01T14:35:00Z', { fresh: '2026-06-30' }).fresh, true); // שבת. שעון קיץ
+  assert.equal(D('2026-12-29T10:00:00Z', { manual: true }).edgar, true); assert.equal(D('2026-12-29T10:00:00Z', { manual: true }).fresh, false); // הפעלה ידנית לא פונה לטיינגו לפני הזמן
+  assert.deepEqual(due({ now: '2026-12-29T16:00:00Z' }), { edgar: true, list: true, fresh: true }); // אין קבצים
 });
 console.log(`top: ${n} passed`);
