@@ -71,16 +71,25 @@ export function rulesQ(a, D, annual) {
 // הרווח ששייך לבעלי המניות הרגילות, ישירות מהדוחות (niA, ראו ownProfit ב־edgar.mjs), כשהוא רחוק ביותר מ־5% מהרווח שבדוח.
 // הרווח שבדוח כולל אצל חלק מהחברות גם את חלק המיעוט (סי־אף, סיימון) או דיבידנד למניות בכורה
 export function niOf(y) { return has(y.ni) && has(y.niA) && Math.abs(y.niA - y.ni) > 0.05 * Math.abs(y.ni) ? y.niA : y.ni; }
-// x: { t, sic, a (asOf), mcap, mom, rules }
+// מאיפה המספרים של הדירוג (נוסחה v2, 29.12.2026): ארבעת הרבעונים האחרונים כשהם חדשים מהדוח השנתי וכבר הוגשו. תקופה אחת בכל יחס:
+// הרווח לבד, תזרים מפעילות והשקעות תמיד יחד, והנכסים או ההון מאותו רבעון. מה שחסר נשאר כולו מהדוח השנתי.
+// בלי D (הבדיקה לאחור של v1): הדוח השנתי. per: q הכול מהרבעונים, y הכול שנתי, m חלק
+export function basis(a, D, fin) {
+  const L = a.years[a.years.length - 1], q = a.q, y = { ni: niOf(L), ocf: L.ocf, capex: L.capex, qn: fin ? niOf(L) : L.ocf, qd: fin ? L.eq : L.assets, per: 'y', end: L.end };
+  if (!D || !q || !has(q.ni) || !(q.end > L.end) || q.end > D || (q.filed && q.filed > D)) return y;
+  const cf = has(q.ocf) && (has(q.capex) || !has(L.capex)), d = fin ? q.eq : q.assets, rq = has(d) && (fin || cf);
+  return { ni: niOf(q), ...(cf ? { ocf: q.ocf, capex: q.capex } : { ocf: L.ocf, capex: L.capex }), qn: rq ? (fin ? niOf(q) : q.ocf) : y.qn, qd: rq ? d : y.qd, per: rq && (fin || cf) ? 'q' : 'm', end: q.end };
+}
+// x: { t, sic, a (asOf), mcap, mom, rules, D (יום הרשימה) }
 export function measures(x) {
   const L = x.a.years[x.a.years.length - 1], sec = ff12(x.sic); if (!L || !sec || !pos(x.mcap) || !has(x.mom) || !has(L.ni)) return null;
-  const fin = sec === 'Money', ni = niOf(L);
-  const ep = ni / x.mcap, fp = fin ? null : has(L.ocf) && has(L.capex) ? (L.ocf - L.capex) / x.mcap : null;
-  const q = fin ? (pos(L.eq) ? ni / L.eq : null) : has(L.ocf) && pos(L.assets) ? L.ocf / L.assets : null;
+  const fin = sec === 'Money', B = basis(x.a, x.D, fin);
+  const ep = B.ni / x.mcap, fp = fin ? null : has(B.ocf) && has(B.capex) ? (B.ocf - B.capex) / x.mcap : null;
+  const q = has(B.qn) && pos(B.qd) ? B.qn / B.qd : null;
   // נתון חסר (כללים שנקבעו מראש, 29.12.2026): הון שלילי בחברת פיננסים או נדל״ן הוא הדירוג הנמוך ביותר ברווחיות, ותזרים חופשי חסר לא מזכה.
   // רווחיות שחסרה לגמרי היא נתון קריטי, והחברה בחוץ
-  const g = [], low = fin && has(L.eq) && L.eq <= 0; if (!has(q) && !low) return null; if (low) g.push('eq'); if (!fin && !has(fp)) g.push('fcf');
-  return { t: x.t, cik: x.a.cik, sec, fin, ep, fp, q, mom: x.mom, mcap: x.mcap, end: L.end, g, ok: !!x.rules && !x.rules.noDebt && x.rules.tested.length >= MIN_RULES && x.rules.fails.length === 0 && !(x.rq && x.rq.fails.length), rules: x.rules, rq: x.rq || null };
+  const g = [], low = fin && has(B.qd) && B.qd <= 0; if (!has(q) && !low) return null; if (low) g.push('eq'); if (!fin && !has(fp)) g.push('fcf');
+  return { t: x.t, cik: x.a.cik, sec, fin, ep, fp, q, mom: x.mom, mcap: x.mcap, end: L.end, per: B.per, pend: B.end, g, ok: !!x.rules && !x.rules.noDebt && x.rules.tested.length >= MIN_RULES && x.rules.fails.length === 0 && !(x.rq && x.rq.fails.length), rules: x.rules, rq: x.rq || null };
 }
 // דירוג 0 עד 1 בקבוצה, תיקו מקבל ממוצע
 export function rank01(v) {

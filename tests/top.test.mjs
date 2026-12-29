@@ -123,7 +123,7 @@ const F = await import('../scripts/top-fresh.mjs');
 ok('locked list opens only with its key, and shows nothing without it', () => {
   const o = { list: { top: [{ t: 'ZZQQ' }] }, history: { days: [] } }, b = F.seal(o, 'AbCdEf0123456789', '2026-12-28');
   assert.deepEqual(F.unseal(b, ' abcdef0123456789 '), o); assert.throws(() => F.unseal(b, 'abcdef0123456780'));
-  assert.deepEqual(Object.keys(b).sort(), ['ct', 'date', 'it', 'iv', 'salt', 'v']); assert.ok(!JSON.stringify(b).includes('ZZQQ')); assert.equal((Buffer.from(b.ct, 'base64').length - 16) % 4096, 0);
+  assert.deepEqual(Object.keys(b).sort(), ['ct', 'date', 'f', 'it', 'iv', 'salt', 'v']); assert.ok(!JSON.stringify(b).includes('ZZQQ')); assert.equal((Buffer.from(b.ct, 'base64').length - 16) % 4096, 0);
 });
 const E = await (async () => { process.env.EDGAR_NO_RUN = '1'; return import('../scripts/edgar.mjs'); })();
 ok('common profit: minority over 60%, loss after minority, no earnings per share, participating shares, partial concept', () => {
@@ -153,10 +153,20 @@ ok('entry gate: the same rules on the last four quarters', () => {
   const x = (a, rq) => L.measures({ t: 'X', sic: 3674, a, mcap: 1000, mom: 0.1, rules: { tested: ['a', 'b', 'c', 'd'], fails: [] }, rq }), a = L.asOf(base(), '2026-12-28', true);
   assert.equal(x(a, { fails: ['lev'] }).ok, false); assert.equal(x(a, { fails: [] }).ok, true); assert.equal(x(a, null).ok, true);
 });
+ok('formula v2: the last four quarters, one period in each ratio', () => {
+  const D = '2026-12-28', Q0 = Qy({ ni: 200, ocf: 300, capex: 50, assets: 1200, eq: 800 }), b = (q, fin) => { const x = L.basis(L.asOf(base(q), D, true), D, fin); return [x.ni, x.ocf, x.capex, x.qn, x.qd, x.per].join(); };
+  assert.equal(b(Q0), '200,300,50,300,1200,q'); assert.equal(b(Q0, true), '200,300,50,200,800,q');
+  assert.equal(b({ ...Q0, capex: undefined }), '200,150,20,150,1000,m'); assert.equal(b({ ...Q0, ocf: undefined }), '200,150,20,150,1000,m'); // התזרים זוג, והנכסים מאותה תקופה
+  assert.equal(b({ ...Q0, assets: undefined }), '200,300,50,150,1000,m'); assert.equal(b({ ...Q0, eq: undefined }, true), '200,300,50,100,500,m');
+  for (const q of [undefined, { ...Q0, ni: undefined }, { ...Q0, end: '2025-12-31' }, { ...Q0, filed: '2027-01-02' }]) assert.equal(b(q), '100,150,20,150,1000,y');
+  assert.equal(b({ ...Q0, niA: 120 }).split(',')[0], '120'); // הרווח של בעלי המניות הרגילות גם ברבעונים
+  const m = D => L.measures({ t: 'X', sic: 3674, a: L.asOf(base(Q0), '2026-12-28', true), mcap: 1000, mom: 0, rules: { tested: ['a', 'b', 'c', 'd'], fails: [] }, D }); assert.deepEqual([m(D).ep, m(D).fp, m(D).q, m(D).per], [0.2, 0.25, 0.25, 'q']); assert.deepEqual([m().ep, m().q, m().per], [0.1, 0.15, 'y']); // בלי יום: v1
+});
 ok('one share class is chosen before ranking', () => assert.deepEqual(L.oneClass([{ t: 'GOOGL', cik: 1 }, { t: 'GOOG', cik: 1 }, { t: 'X', cik: 2 }]).map(x => x.t).sort(), ['GOOG', 'X']));
 ok('a saved day is never overwritten, and a new gate starts a separate record', () => {
   const H = { days: [] }; T.addDay(H, '2026-12-28', 'p', ['A']); T.addDay(H, '2026-12-28', 'p', ['B']); assert.deepEqual(H.days.map(d => d.ids), [['A']]);
   const n = T.record({ formula: 'v1', start: '2026-12-28', days: H.days, cohorts: [1] }, '2026-12-29'); assert.deepEqual([n.gate, n.start, n.days.length, n.prev[0].days.length], [T.GATE, '2026-12-29', 0, 1]); assert.equal(T.record(n, '2027-01-02'), n);
+  const v1 = { formula: 'v1', gate: T.GATE, start: '2026-12-28', days: [1] }, m = T.record(v1, '2026-12-29'); assert.deepEqual([m.formula, m.days.length, m.prev[0].formula], ['v2', 0, 'v1']);
 });
 ok('a company that stopped trading keeps its last price in the record', () => {
   const g = (...v) => Object.fromEntries(['202701a', '202701b', '202702a', '202702b'].map((k, i) => [k, v[i] && [v[i], k.slice(0, 6) + '10']]).filter(x => x[1])), ids = 'ABCDEFGHIJ'.split('');

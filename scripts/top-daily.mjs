@@ -84,7 +84,7 @@ export function compute(D, S, SH, read) {
     const p1 = at(s, E, [-1]), off = [0, 1, -1, 2, -2, 3, 4].find(n => s.p[shift(E, n - 22)]), p0 = off == null ? null : s.p[shift(E, off - 22)]; if (!p1 || !p0) { no('price'); continue; }
     const pv = S.fk ? s.p[S.fk] : p1; if (!pv) { no('fresh'); continue; }
     const mc = mcapOf(c, a, s, SH[c.t], pv[0]) || mcapCl(S.cl && S.cl[c.t], s, pv[0]); if (!mc) { no('mcap'); miss.push([c.t, c.cik]); continue; }
-    const ru = rules(a, c._fm, D), rq = rulesQ(a, D, ru), x = measures({ t: c.t, sic: c.sic, a, mcap: mc, mom: p1[0] / p0[0] - 1, rules: ru, rq }); if (!x) { no('data'); continue; }
+    const ru = rules(a, c._fm, D), rq = rulesQ(a, D, ru), x = measures({ t: c.t, sic: c.sic, a, mcap: mc, mom: p1[0] / p0[0] - 1, rules: ru, rq, D }); if (!x) { no('data'); continue; }
     // מחיר מלפני שנה: הקרוב ביותר מלפני 10 עד 13 חודשים, כשאין אחד בטווח של חצי חודש
     if (Math.abs(off) > 1) x.g.push('px'); if (a.years.length === 3) x.g.push('y3');
     x.name = c.name; x.p = pv[0]; x.pd = iso(pv[1]);
@@ -109,11 +109,11 @@ export function track(H, S, SH) {
   }
   return H;
 }
-export const topRows = ok => ok.slice(0, 10).map(x => ({ t: x.t, name: x.name, sec: x.sec, s: r(x.s, 3), V: r(x.V, 3), Q: r(x.Q, 3), M: r(x.M, 3), ep: r(x.ep, 4), fp: x.fp == null ? null : r(x.fp, 4), q: x.q == null ? null : r(x.q, 4), mom: r(x.mom, 4), p: r(x.p, 2), pd: x.pd, mcap: Math.round(x.mcap), end: x.end, ...(x.rq ? { qe: x.rq.end } : {}), ...(x.nq ? { nq: 1 } : {}), ...(x.g.length ? { g: x.g } : {}) }));
+export const topRows = ok => ok.slice(0, 10).map(x => ({ t: x.t, name: x.name, sec: x.sec, s: r(x.s, 3), V: r(x.V, 3), Q: r(x.Q, 3), M: r(x.M, 3), ep: r(x.ep, 4), fp: x.fp == null ? null : r(x.fp, 4), q: x.q == null ? null : r(x.q, 4), mom: r(x.mom, 4), p: r(x.p, 2), pd: x.pd, mcap: Math.round(x.mcap), end: x.end, ...(x.rq ? { qe: x.rq.end } : {}), ...(x.nq ? { nq: 1 } : {}), ...(x.per === 'm' ? { m: 1 } : {}), ...(x.g.length ? { g: x.g } : {}) }));
 // לכל ענף: כמה חברות עברו את הכללים, ועשר המובילות בו. אותו ציון, כי הוא כבר מחושב מול החברות באותו ענף
 export function bySector(all, ok) {
   const o = {}, c = (x, n) => Math.round(x * 10 ** n) / 10 ** n; for (const x of all) o[x.sec] = o[x.sec] || { n: 0, top: [] };
-  for (const x of ok) { const s = o[x.sec]; s.n++; if (s.top.length < 10) s.top.push({ t: x.t, name: x.name, sec: x.sec, V: c(x.V, 3), Q: c(x.Q, 3), M: c(x.M, 3), ...(x.nq ? { nq: 1 } : {}), ...(x.g.length ? { g: x.g } : {}) }); }
+  for (const x of ok) { const s = o[x.sec]; s.n++; if (s.top.length < 10) s.top.push({ t: x.t, name: x.name, sec: x.sec, V: c(x.V, 3), Q: c(x.Q, 3), M: c(x.M, 3), ...(x.nq ? { nq: 1 } : {}), ...(x.per === 'm' ? { m: 1 } : {}), ...(x.g.length ? { g: x.g } : {}) }); }
   return Object.fromEntries(Object.entries(o).sort(([a], [b]) => a < b ? -1 : 1));
 }
 export const readCos = J => () => fs.readdirSync('data/edgar').filter(f => /^[A-Z.]+\.json$/.test(f)).map(f => { const c = J('data/edgar/' + f), fl = J('data/filings/' + f); c._fm = fl && fl.years; return c; }).filter(c => Array.isArray(c.years));
@@ -122,9 +122,11 @@ export function addDay(H, D, pd, ids) { if (H.days.some(d => d.d === D)) return 
 // סף הכניסה: כללים על הדוח השנתי וגם על ארבעת הרבעונים האחרונים (שינוי מ־28.12.2026). רשימות שנשמרו לפני שינוי בסף הן מעקב נפרד, שנשאר ב־prev ולא נוספות לו רשימות
 // מ־29.12.2026 גם חברות עם נתון חסר שאינו קריטי, וחוב לא ידוע משאיר בחוץ
 export const GATE = 'annual+4q+gaps';
+// v2 (29.12.2026): הדירוג עצמו לפי ארבעת הרבעונים האחרונים. הרשימות של v1 הן מעקב נפרד
+export const FORMULA = 'v2';
 export function record(H, D, extra = {}) {
-  if (H && H.gate === GATE) return H; const { prev, ...old } = H || {};
-  return { formula: 'v1', gate: GATE, ...extra, start: D, days: [], ...(H ? { prev: [...(prev || []), old] } : {}) };
+  if (H && H.gate === GATE && H.formula === FORMULA) return H; const { prev, ...old } = H || {};
+  return { formula: FORMULA, gate: GATE, ...extra, start: D, days: [], ...(H ? { prev: [...(prev || []), old] } : {}) };
 }
 function main() {
   const J = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, D = process.env.TOP_DATE || dayIn(Date.now(), IL);
@@ -132,13 +134,18 @@ function main() {
   const R = compute(D, S, SH, readCos(J));
   console.log('quarterly gate removed', R.all.filter(x => x.rules && x.rules.tested.length >= 4 && !x.rules.fails.length && x.rq && x.rq.fails.length).length, 'annual only', R.all.filter(x => x.ok && x.nq).length);
   if (R.miss.length) console.log('no market value:', R.miss.map(x => `${x[0]} (${(S.cl[x[0]] || {}).why || 'below the public float'})`).join(', '));
+  console.log('period', JSON.stringify(R.all.reduce((o, x) => (o[x.per] = (o[x.per] || 0) + 1, o), {})));
   console.log('scored', R.all.length, 'pass', R.ok.length, 'left out', JSON.stringify(R.out), 'prices', R.pd);
   if (R.all.length < 350 || R.ok.length < 50) throw new Error('too few companies, old list kept');
   const top = topRows(R.ok);
-  const H = record(J('data/top/history.json'), D);
+  // המעקב של v1 עובר כמו שהוא לקובץ משלו, וממשיך להימדד בלי רשימות חדשות
+  const F1 = 'data/top/history-v1.json', h0 = J('data/top/history.json'); let V1 = J(F1), H0 = h0;
+  if (h0 && h0.formula === 'v1') { V1 = V1 || h0; H0 = null; }
+  if (V1) { for (const p of [V1, ...(V1.prev || [])]) track(p, S, SH); fs.writeFileSync(F1, JSON.stringify(V1)); }
+  const H = record(H0, D);
   addDay(H, D, R.pd, top.map(x => x.t));
   track(H, S, SH); for (const p of H.prev || []) track(p, S, SH);
-  fs.writeFileSync('data/top/list.json', JSON.stringify({ formula: 'v1', date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top, sectors: bySector(R.all, R.ok) }));
+  fs.writeFileSync('data/top/list.json', JSON.stringify({ formula: FORMULA, date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top, sectors: bySector(R.all, R.ok) }));
   fs.writeFileSync('data/top/history.json', JSON.stringify(H));
   if (process.env.TOP_ALL) fs.writeFileSync(process.env.TOP_ALL, JSON.stringify(R.all.map(({ rules: q, rq, ...x }) => ({ ...x, f: q && q.fails, n: q && q.tested.length, fq: rq && rq.fails, tq: rq && rq.tested })))); // לבדיקה בלבד, לא נשמר במאגר
   console.log(top.map((x, i) => `${i + 1}. ${x.t} ${x.sec} ${x.s} V${x.V} Q${x.Q} M${x.M}`).join('\n'));
