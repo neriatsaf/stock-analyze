@@ -1,0 +1,29 @@
+# Large one-off items in the debt check, 29.12.2026 (1.2.0)
+Approved by the user on 29.12.2026. Written and committed before any company was computed with it. Seven companies were already known to be affected (Merck, Gilead, Trimble, McCormick, Plains, Tenet, BrightSpring); nothing below was fitted to them.
+
+Rule in one sentence: the debt check divides net debt by the profit of the common holders without large one-off items that the filing names, in both directions.
+Reason: debt is repaid from profit that repeats. A write-off of bought research does not make the debt harder to carry next year, and a gain on a sale does not make it easier.
+
+## What counts
+Only items with their own tag in the filing, for the whole company:
+- acquired research written off;
+- impairment of goodwill and of other assets;
+- gain or loss on the sale or deconsolidation of a business or of a holding;
+- profit or loss of discontinued operations;
+- gain or loss on the end of a contract.
+What does not count, even when a company calls it one-off: restructuring, legal costs, merger costs, tax items, changes in the value of investments, insurance, sales of property. They come back often, or their tags mix the whole cost with single cases. A jump in profit is never taken as a sign by itself.
+
+## How much
+- Not one-off when it repeats: from each item (not from discontinued operations) the median of the same item in the three full years before the last annual report is taken off. A company that writes something off every year is corrected only for the part above its usual level.
+- Large: at least 10% of the reported profit or loss of the same period. Below that it cannot change the picture, and small tags are less reliable.
+- Tax: profit is after tax, so an item before tax is counted after 21%, the US federal rate. Goodwill impairment is counted in full, because it usually gives no tax relief, and discontinued operations are already reported after tax. Acquired research often gives no relief either; it is still counted after 21%, on the careful side.
+- Minority owners: when the common holders get less than 90% of the profit of the whole group, only their share of the item is counted.
+- Nothing twice: inside one kind, the largest tag is taken and not the sum. Other impairments are counted without the goodwill part. When discontinued operations and another item point the same way, only the larger of the two is counted.
+- The last four quarters: year, plus the part of this year, minus the same part of last year, as for profit. A part that is not reported is not guessed.
+- No tag, or an amount larger than all the assets: the reported profit stays.
+
+## Where
+- The debt check only, by the same period as before: the last four quarters, or the annual report. The thresholds stay 2 and 4.
+- The same check inside the entry rules of the leading list, for the annual report and for the four quarters. The ranking formula does not change.
+- A loss because of such items is checked by the profit without them. A profit that turns into a loss without them fails as "debt without profit".
+- The screen shows what was left out and how much, in one line.
