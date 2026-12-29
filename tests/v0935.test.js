@@ -44,7 +44,7 @@ async function analyze(T, f, edT, edMod) {
   ok(b.lev && !/זרוע מימון/.test(b.lev.join(' ')) && !b.why.some(t => /זרוע מימון/.test(t)), 'same data, ticker not on the list: debt check runs as before', [b.lev, b.why]);
   // 3. קטרפילר בשנה מפסידה: בדיקת החוב נבדקת
   const catL = JSON.parse(JSON.stringify(cat)); catL['income-statement'][0].netIncome = -500e6; for (const r of catL['cash-flow-statement']) if (r.date === catL['income-statement'][0].date) r.netIncome = -500e6;
-  const c = await analyze('CAT', catL, 'CAT', e => { const y = e.years[e.years.length - 1]; y.ni = -500; delete y.niA; delete y.niF; return e; });
+  const c = await analyze('CAT', catL, 'CAT', e => { const y = e.years[e.years.length - 1]; y.ni = -500; delete y.niA; delete y.niF; if (e.q) { e.q.ni = -500; delete e.q.niA; delete e.q.niF; } return e; });
   ok(c.lev && !/זרוע מימון/.test(c.lev.join(' ')), 'CAT with a loss: debt check is not skipped', c.lev);
   // 4. ריביאן עם רווח בתחזית מ־2028: בלי נתון של חוב קצר בדוחות, המזומן לא מופחת והטקסט אומר שהחוב הקצר לא ידוע
   const rv = JSON.parse(fs.readFileSync(`${FX}/RIVN.json`, 'utf8'));

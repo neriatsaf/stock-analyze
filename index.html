@@ -1302,8 +1302,9 @@ function repTxt(rep, now = new Date()) {
 // איזו תקופה נכנסה לחישוב, כשיש רבעונים חדשים מהדוח השנתי
 function perTxt() {
   const e = AUTO.on && AUTO.per && AUTO.per.ed; if (!e) return ''; const D = s => { const [y, m, d] = s.split('-'); return `${+d}.${+m}.${y.slice(2)}`; };
-  if (e.ok) return `ההכנסות, הרווח והתזרים הם של 12 החודשים עד ${D(e.end)}${e.bal ? ', והמזומן והחוב מאותו יום' : ''}.`;
-  return `ההכנסות, הרווח והתזרים הם של השנה שנגמרה ב־${D(e.from)}, ${e.why.every(w => Object.values(TTM_HE).includes(w)) ? `כי ברבעונים חסר: ${e.why.join(', ')}` : `ולא של הרבעונים שאחריה, כי ${e.why[0]}`}.`;
+  const why = w => w.every(x => Object.values(TTM_HE).includes(x)) ? `כי ברבעונים חסר: ${w.join(', ')}` : `כי ${w[0]}`;
+  if (!e.ok) return `המספרים הם של השנה שנגמרה ב־${D(e.from)}, ${why(e.why)}.`;
+  return `ההכנסות${e.cf ? ', הרווח והתזרים' : ' והרווח'} הם של 12 החודשים עד ${D(e.end)}${e.bal ? ', והמזומן והחוב מאותו יום' : ''}.${e.cf ? '' : ` התזרים הוא של השנה שנגמרה ב־${D(e.from)}, ${why(e.cfWhy)}.`}`;
 }
 async function edgarFor(t) {
   const T0 = String(t || '').toUpperCase().replace(/-/g, '.');
@@ -1571,7 +1572,8 @@ function ownTTM(o, ys, yOf) {
   if (has(o.profitYears) && run('ni') < o.profitYears && run('niR') >= o.profitYears) o.profitYears = run('ni');
 }
 // ארבעת הרבעונים האחרונים מהדוחות (1.2.0). כשהרבעונים במאגר חדשים מהדוח השנתי, המספרים של השנה האחרונה (הכנסות, רווח, תזרים, השקעות, תגמול במניות ופחת)
-// נלקחים מהם, כולם יחד: כשחסר אחד מהם נשארים כולם מהדוח השנתי, כדי שאף יחס לא יערבב שתי תקופות. ממוצעים, שנים רצופות והיסטוריה נשארים על שנים מלאות.
+// נלקחים מהם בשתי קבוצות: הכנסות ורווח, ותזרים (תזרים מפעילות, השקעות, תגמול במניות ופחת). כשחסר נתון בקבוצה כולה נשארת מהדוח השנתי, כדי שאף חישוב
+// לא יערבב שתי תקופות: התזרים צומח מול הרווח של אותה תקופה (FCFNI). ממוצעים, שנים רצופות והיסטוריה נשארים על שנים מלאות.
 // תנאי: הדוח השנתי של הספק זהה לדוח שבמאגר (אותו תאריך ואותם מספרים). כשהספק נתן רבעונים בעצמו, ההכנסות והרווח שלו נשארים, ומהמאגר בא רק התזרים של אותם רבעונים
 const TTM_HE = { rev: 'הכנסות', ni: 'רווח', ocf: 'תזרים מפעילות', capex: 'הוצאות השקעה', sbc: 'תגמול במניות', dna: 'פחת' };
 function ttmEd(o, ed, ref) {
@@ -1582,31 +1584,39 @@ function ttmEd(o, ed, ref) {
   const own = last.ni !== last.niR, ni = own ? q.niA : q.ni, sp = !!(o._ttm && o._ttmEnd), k = (a, b) => near(a, b, 0.25) || !pos(a) || !pos(b) ? 1 : a / b;
   if (sp && Math.abs(Date.parse(o._ttmEnd) - Date.parse(q.end)) > 10 * DAY) { T1.why.push('הרבעונים אצל הספק מתאריך אחר'); return; }
   if (!near(ref.rev, last.rev, 0.02) || !(near(ref.ni, last.niR, 0.02) || near(ref.ni, last.ni, 0.02))) { T1.why.push('ההכנסות או הרווח אצל הספק נמדדים אחרת'); return; }
-  const cf = has(last.ocf) && has(last.capex) && has(ref.fcf);
-  if (cf && Math.abs(ref.fcf - (last.ocf - last.capex)) > 0.02 * Math.abs(last.ocf)) { T1.why.push('התזרים אצל הספק נמדד אחרת'); return; }
-  const need = { rev: has(last.rev), ni: true, ocf: has(ref.fcf), capex: has(ref.fcf), sbc: pos(ref.sbc), dna: pos(ref.dna) }, val = { ...q, ni };
-  T1.why = Object.keys(need).filter(x => need[x] && (!has(val[x]) || (x === 'rev' && !pos(q.rev)) || ((x === 'sbc' || x === 'dna') && !pos(last[x])))).map(x => TTM_HE[x]);
-  if (T1.why.length) return;
+  const need = { rev: has(last.rev), ni: true, ocf: has(ref.fcf), capex: has(ref.fcf), sbc: pos(ref.sbc), dna: pos(ref.dna) }, val = { ...q, ni }, reit = finSic(o._sic ?? ed.sic) && (o._sic ?? ed.sic) === 6798;
+  const miss = ks => ks.filter(x => need[x] && (!has(val[x]) || (x === 'rev' && !pos(q.rev)) || ((x === 'sbc' || x === 'dna') && !pos(last[x])))).map(x => TTM_HE[x]);
+  // בקרן נדל״ן הרווח מחובר לפחת, ולכן שניהם מאותה תקופה
+  T1.why = miss(reit ? ['rev', 'ni', 'dna'] : ['rev', 'ni']); if (T1.why.length) return;
   T1.ok = true; if (o._est) o._est = o._est.filter(e => e[0] !== 'revTTM');
-  if (!sp) { o.revTTM = q.rev; o.niTTM = ni; if (pos(q.revP)) { o.revGrowth = r1((q.rev / q.revP - 1) * 100); T1.g = true; } o._ttm = true; o._ttmEnd = q.end; }
-  // תגמול במניות ופחת שהספק מודד אחרת מהסעיף שבדוחות: השינוי מהשנה לרבעונים, על המספר שלו
-  if (cf) { o.fcfTTM = r1(q.ocf - q.capex); o._ocf = q.ocf; o._fcfNi = has(q.niF) ? q.niF : q.ni; if (need.sbc) o.sbcTTM = r1(q.sbc * k(ref.sbc, last.sbc)); }
-  if (need.dna) o._dna = r1(q.dna * k(ref.dna, last.dna));
+  if (!sp) { o.revTTM = q.rev; o.niTTM = ni; if (pos(q.revP)) o.revGrowth = r1((q.rev / q.revP - 1) * 100); o._ttm = true; o._ttmEnd = q.end; }
+  T1.cfWhy = has(ref.fcf) && has(last.ocf) && has(last.capex) && Math.abs(ref.fcf - (last.ocf - last.capex)) > 0.02 * Math.abs(last.ocf) ? ['התזרים אצל הספק נמדד אחרת'] : miss(['ocf', 'capex', 'sbc', 'dna']);
+  T1.cf = !T1.cfWhy.length;
+  if (T1.cf) {
+    if (has(ref.fcf)) { o.fcfTTM = r1(q.ocf - q.capex); o._ocf = q.ocf; o._fcfNi = has(q.niF) ? q.niF : q.ni; }
+    // תגמול במניות ופחת שהספק מודד אחרת מהסעיף שבדוחות: השינוי מהשנה לרבעונים, על המספר שלו
+    if (need.sbc) o.sbcTTM = r1(q.sbc * k(ref.sbc, last.sbc)); if (need.dna) o._dna = r1(q.dna * k(ref.dna, last.dna));
+  } else if (has(ref.fcf) && !has(o._fcfNi)) o._fcfNi = last.niC;
   if (has(o.intCov) && pos(q.intExp) && has(q.opInc) && pos(last.intExp) && has(last.opInc) && near(o.intCov, last.opInc / last.intExp, 0.1)) o.intCov = r1(q.opInc / q.intExp);
 }
 // המאזן מסוף הרבעון: מזומן וחוב רק יחד, ורק כשהחוב בדוח השנתי ידוע, שווה לסעיפים המתויגים ולספק, וכל אותם סעיפים דווחו גם ברבעון. אחרת נשאר המאזן השנתי
 function balEd(o, ed, last, prev) {
-  const T1 = o._edT, q = ed.q; if (!T1 || !T1.ok || !has(o.cash) || !has(o.debt) || isFin(o, o._sic ?? null) || finY(last)) return;
-  const near = (a, b, t) => Math.abs(a - b) <= t * Math.max(Math.abs(a), Math.abs(b), 1), c0 = (last.cash || 0) + (last.sti || 0), d0 = edDebtOf(last), raw = edDebtRaw(last);
+  const T1 = o._edT, q = ed.q; if (!T1 || !T1.ok || !has(o.cash) || !has(o.debt)) return;
+  // כשהמזומן והחוב נשארים מהדוח השנתי, בדיקת החוב מודדת אותם מול הרווח של אותה שנה (levNi)
+  if (Math.abs(o.cash - (last.cash || 0) - (last.sti || 0)) <= 0.02 * Math.max(o.cash, 1)) T1.lev = { ni: last.ni, q: o.niTTM, cash: o.cash };
+  if (isFin(o, o._sic ?? null) || finY(last)) return;
+  const near = (a, b, t) => Math.abs(a - b) <= t * Math.max(Math.abs(a), Math.abs(b), 1), c0 = (last.cash || 0) + (last.sti || 0), d0 = edDebtOf(last), raw = edDebtRaw({ ...last, bsDebt: null, debtMat: null, debtEvI: null }); // רק מהסעיפים, כי ברבעון אין מקור אחר
   if (edDebtUnk(last, prev) || !edDebtTag(last) || !near(d0, raw, 0.01) || !near(o.debt, d0, 0.05) || !near(o.cash, c0, 0.02)) return;
   if (!has(q.cash) || (pos(last.sti) && !has(q.sti)) || ['ltd', 'ltdNc', 'ltdCur', 'std', 'debtTot'].some(k => pos(last[k]) && !has(q[k]))) return;
+  // ירידה בחוב שלא מוסברת בפירעון של החוב הקצר ולא נראית בסך ההתחייבויות: ברבעון תויג כנראה רק חלק מהחוב (נייט־סוויפט 2026)
+  const drop = d0 - edDebtRaw(q); if (drop > 0.15 * d0 && drop > 1.1 * ((last.ltdCur || 0) + (last.std || 0)) && !(has(last.assets) && has(last.eq) && has(q.assets) && has(q.eq) && (last.assets - last.eq) - (q.assets - q.eq) >= 0.5 * drop)) return;
   const due0 = edDueOf(last), due = has(q.ltdCur) || has(q.std) ? edDueOf({ ltdCur: q.ltdCur, std: q.std }) : null;
   // בחברה מפסידה המזומן נמדד גם מול החוב שנפרע בשנה הקרובה, ולכן שניהם מאותו מאזן
   if (o.niTTM < 0 && pos(due0) && !has(due)) return;
   o.cash = r1((q.cash || 0) + (q.sti || 0)); o.debt = r1(edDebtRaw(q)); if (has(due) && has(o.debtDue)) o.debtDue = due;
   if (pos(q.curL) && has(q.curA)) o.curRatio = Math.round(q.curA / q.curL * 100) / 100;
   if (has(q.eq)) o._eq = q.eq - (pos(q.pref) ? q.pref : pos(last.pref) ? last.pref : 0);
-  T1.bal = true; for (const k of ['cash', 'debt', 'debtDue']) if (o._est) o._est = o._est.filter(e => e[0] !== k);
+  T1.bal = true; T1.lev = null; for (const k of ['cash', 'debt', 'debtDue']) if (o._est) o._est = o._est.filter(e => e[0] !== k);
 }
 function mergeEdgar(o, ed) {
   if (Array.isArray(ed.rep) && ed.rep.length) o._rep = repJoin(ed.rep, o._rep);
@@ -2369,7 +2379,7 @@ function valuation(d, x, type, q, risk, sc) {
     // ולכן מנכים רק את מה שמעבר ל־5% מהרווח. כשהתחזית כבר הותאמה לרווח שבדוחות, התגמול כבר בפנים ולא מנכים שוב
     const adjB = BASISK !== 'same' && ((year != null && has(x.e[year])) || typeof BASISK !== 'number');
     if (pos(d.sbcTTM) && adjB) {
-      const s = d.sbcTTM * 0.79, niRef = Math.max(pos(d.niTTM) ? d.niTTM + s : 0, pos(nf0) ? nf0 : 0, gaapLow && pos(NB.ref) ? NB.ref : 0, !pos(d.niTTM) && x.first != null && pos(x.f[x.first]) ? x.f[x.first] : 0);
+      const s = d.sbcTTM * 0.79, ni1 = AUTO.on && AUTO.per && AUTO.per.ed && AUTO.per.ed.ok && !AUTO.per.ed.cf && has(FCFNI) ? FCFNI : d.niTTM /* מאותה תקופה כמו התגמול */, niRef = Math.max(pos(ni1) ? ni1 + s : 0, pos(nf0) ? nf0 : 0, gaapLow && pos(NB.ref) ? NB.ref : 0, !pos(d.niTTM) && x.first != null && pos(x.f[x.first]) ? x.f[x.first] : 0);
       const k = niRef > 0 ? clamp(s / niRef - 0.05, 0, 0.2) : 0;
       if (k >= 0.005) { eps *= 1 - k; epsSrc += `, פחות ${pct(k)} תגמול במניות`; o.steps.push(`תגמול במניות (${mil(d.sbcTTM)} בשנה, אחרי מס) הוא ${pct(s / niRef)} מהרווח. מה שמעבר ל־5% נוכה מהרווח הצפוי: ${pct(k)}`); }
     }
@@ -2404,6 +2414,8 @@ const NA = { s: 'na', v: '—' };
 const SKIP = v => ({ s: 'skip', v });
 // יצרניות עם זרוע מימון: החוב שלהן כולל הלוואות ללקוחות ולסוחרים, ולכן בשנה רווחית בדיקות החוב והנזילות לא נבדקות (ולא עוברות)
 const FINARM = new Set(['DE', 'CAT', 'PCAR', 'GM', 'F', 'CNH', 'HOG']);
+// הרווח שמול החוב הוא מאותה תקופה כמו המאזן. הפסד ברבעונים האחרונים קובע בכל מקרה, ומספר שתוקן ביד נשאר
+const levNi = d => { const e = AUTO.on && AUTO.per && AUTO.per.ed, L = e && e.lev; return L && has(L.ni) && pos(d.niTTM) && d.niTTM === L.q && d.cash === L.cash && L.ni !== L.q ? { ni: L.ni, y: true } : { ni: d.niTTM }; };
 const finArm = d => !!(d && FINARM.has(String(d.ticker || '').toUpperCase()) && pos(d.niTTM));
 const FINARM_WHY = 'זרוע מימון: החוב כולל הלוואות ללקוחות, ולכן לא נבדק. גם החוב של העסק עצמו לא נבדק כאן';
 const ST = { pass: 'עובר', border: 'גבולי', fail: 'נכשל', na: 'חסר', info: 'מידע', skip: 'לא רלוונטי' };
@@ -2424,7 +2436,7 @@ const CHECKS = [
       if (AUTO.on && AUTO.pyAvail && p >= AUTO.pyAvail && p < T.pyPass && p >= 4) return { v: `${p}, כל השנים שיש בנתונים`, s: 'pass' };
       return { v: String(p), s: p >= T.pyPass ? 'pass' : p >= T.pyBorder ? 'border' : 'fail' }; } },
   { id: 'lev', name: 'חוב', types: 'vg', must: 1, why: 'חוב גבוה מול הרווח מגדיל את הסיכון לפשיטת רגל או להנפקה בתנאים גרועים.', thr: () => `חוב פחות מזומן עד פי ${T.levPass} מהרווח השנתי. עד פי ${T.levBorder} גבולי`,
-    run: c => { const d = c.d; if (finArm(d)) return SKIP(FINARM_WHY); if (d.method === 'bank') return SKIP('בבנק החוב הוא חומר הגלם, ונמדדים ההון והתשואה עליו'); if (d.method === 'reit') return SKIP('בקרן נדל״ן החוב נמדד מול שווי הנכסים, ואין עדיין סף שנבדק'); if (!has(d.debt) || !has(d.cash)) return NA; const net = d.debt - d.cash; if (net <= 0) return { v: 'יותר מזומן מחוב', s: 'pass' }; if (!has(d.niTTM)) return NA; if (c.type === 'growth' && !pos(d.niTTM)) return SKIP('נבדק לפי המזומן עד הרווח'); if (!pos(d.niTTM)) return { v: 'חוב בלי רווח', s: 'fail' }; const r = net / d.niTTM; return { v: `פי ${r.toFixed(1)}`, s: r <= T.levPass ? 'pass' : r <= T.levBorder ? 'border' : 'fail' }; } },
+    run: c => { const d = c.d; if (finArm(d)) return SKIP(FINARM_WHY); if (d.method === 'bank') return SKIP('בבנק החוב הוא חומר הגלם, ונמדדים ההון והתשואה עליו'); if (d.method === 'reit') return SKIP('בקרן נדל״ן החוב נמדד מול שווי הנכסים, ואין עדיין סף שנבדק'); if (!has(d.debt) || !has(d.cash)) return NA; const net = d.debt - d.cash; if (net <= 0) return { v: 'יותר מזומן מחוב', s: 'pass' }; if (!has(d.niTTM)) return NA; if (c.type === 'growth' && !pos(d.niTTM)) return SKIP('נבדק לפי המזומן עד הרווח'); const L = levNi(d), yr = L.y ? ' לפי הדוח השנתי' : ''; if (!pos(L.ni)) return { v: 'חוב בלי רווח' + yr, s: 'fail' }; const r = net / L.ni; return { v: `פי ${r.toFixed(1)}${yr}`, s: r <= T.levPass ? 'pass' : r <= T.levBorder ? 'border' : 'fail' }; } },
   { id: 'growth', name: 'צמיחה בהכנסות', types: 'g', must: 1, why: 'הערכת השווי של חברת צמיחה נשענת על כך שהצמיחה תימשך.', thr: () => `${T.growthPass}% ומעלה. מ־${T.growthClass}% גבולי`,
     run: c => c.x.g == null ? NA : { v: c.x.g + '%', s: c.x.g >= T.growthPass ? 'pass' : c.x.g >= T.growthClass ? 'border' : 'fail' } },
   { id: 'first', name: 'מתי החברה תרוויח', types: 'g', red: 1, why: 'ככל שהרווח הראשון רחוק יותר, התחזית פחות אמינה.', thr: () => `תוך ${T.fpPass} שנים. שנה נוספת גבולי`,
