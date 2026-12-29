@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { applyCf } from './cashflow.mjs';
 import { applyDebt, applySti } from './bsapply.mjs';
+import { addOneOff } from './oneoff.mjs';
 
 // המאגר מבקש בכל בקשה שם ודרך ליצור קשר. הערך נשמר כסוד בהגדרות המאגר בגיטהאב (SEC_UA), למשל: "Stock Analyze yourname@example.com"
 const UA = process.env.SEC_UA || '';
@@ -387,6 +388,8 @@ async function main() {
       applyDebt(c, bs); applySti(c, (BS.ca || {})[t]);
       // הוצאות השקעה מדוח התזרים עצמו (scripts/cashflow.mjs)
       if (CF[t]) applyCf(c, CF[t]);
+      // סכומים חד־פעמיים גדולים, לבדיקת החוב (oneoff.mjs)
+      addOneOff(c, j.facts || {});
       const pit = c._pit; delete c._pit;
       fs.writeFileSync(path.join(OUT, t + '.json'), JSON.stringify(c));
       fs.writeFileSync(path.join(PIT, t + '.json'), JSON.stringify({ t, upd: c.upd, sic: c.sic, unit: c.unit, note: 'each value as first filed in a 10-K, choosing the concept filed first; filed = first filing date of revenue or net income; fd = filing date of a field filed more than 30 days later, and of shR/epsR (prior-year values as restated in the next 10-K)', years: pit, float: c.float }));
