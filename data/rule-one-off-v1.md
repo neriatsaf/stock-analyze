@@ -35,3 +35,12 @@ Change: gains and losses on the disposal of assets, property included, are now r
 A second one was Honeywell: its 2025 report describes a gain of about 0.8 billion from ending an agreement with Resideo (1.22 per share after tax), with no tag of its own, while the impairments of the same year are tagged. An item like that is entered by hand in scripts/oneoff.mjs after it was read in the report, in either direction. Only companies whose verdict changed were read this way, so other untagged items can still be missing.
 
 Marathon Petroleum tagged its 2025 gain with a minus sign. When the sale tags of the same period disagree on the sign, it is not known whether it was a gain or a loss, and the amount is not counted.
+
+## Extension to the check "the business is not eroded", 29.12.2026
+Approved by the user on 29.12.2026 at 18:01, after he was told that about 21 companies would change. That estimate cleaned only the current profit. The text below was written before the full computation.
+- The check compares revenue and profit with their highest year. Profit is now compared without large one-off items, by the definition above, on both sides: the current profit and every year that can be the peak. Cleaning one side only would be unfair: a company whose best year came from selling a business would look eroded for ever.
+- For an earlier year the usual level is the median of the three full years before that same year. The 10% limit, the tax and the share of minority owners are the same.
+- The peak is chosen again after the cleaning, among the same years as before. Revenue does not change. The threshold (5% below the peak) does not change.
+- A peak or a profit typed by hand, or one that is not the figure in the filings, is used as it is.
+- The screen says what was left out, from the current profit and from the peak year.
+- The leading list has no such check among its entry rules or in its formula, so nothing changes there and its record goes on.
