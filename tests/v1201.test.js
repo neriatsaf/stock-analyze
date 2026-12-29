@@ -58,6 +58,16 @@ const FLOW = ['revTTM', 'niTTM', 'fcfTTM', 'ocfTTM', 'sbcTTM', 'dnaTTM'], ANN = 
     x = await run(P(), edgar({ ...Q, ltdNc: 480 }, big)); ok(J(x).v === 'פי 1.4' && J(x).s === 'pass', 'quarter balance sheet: against the last four quarters', J(x));
     x = await run(P(), edgar({ ...noDebt, ltdNc: 480, ni: -20 }, big)); ok(J(x).v === 'חוב בלי רווח' && J(x).s === 'fail', 'a loss in the last four quarters decides', J(x));
     x = await run(P(), edgar({ ...noDebt, ltdNc: 480 }, big)); x.in("setData({ niTTM: 400 })"); ok(J(x).v === 'פי 1.0', 'a number typed by hand is used', J(x)); }
+  // ״העסק לא נשחק״: הרווח מול השיא בלי סכומים חד־פעמיים, גם בשנה הנוכחית וגם בשנת השיא
+  { const J = x => JSON.parse(x.in("JSON.stringify(CHECKS.find(c=>c.id==='stable').run({d:readData(),type:'value',x:{}}))"));
+    const pk = (nis, q, oos = {}) => { const f = prov(), E = edgar(q); f['income-statement'].forEach((z, i) => { z.netIncome = nis[4 - i] * 1e6; }); f['cash-flow-statement'].forEach((z, i) => { z.netIncome = nis[4 - i] * 1e6; }); E.years.forEach((y, i) => { y.ni = nis[i]; if (oos[i]) y.oo = oos[i]; }); return run(f, E); };
+    let x = await pk([100, 100, 100, 100, 100], { ...Q, ni: 40, oo: [['imp', 70, 70]] }); ok(/רווח 110% מהשיא/.test(J(x).v) && J(x).s === 'pass' && J(x).note === 'בלי הוצאה חד־פעמית של 70 מיליון דולר (ירידת ערך)', 'a write-down this year is not erosion', J(x));
+    x = await pk([100, 100, 100, 100, 100], { ...Q, ni: 200, oo: [['sale', -180, -142.2]] }); ok(/רווח 58% מהשיא/.test(J(x).v) && J(x).s === 'border' && /רווח חד־פעמי של 180/.test(J(x).note), 'a gain on a sale hides the erosion', J(x));
+    x = await pk([100, 300, 100, 100, 100], { ...Q, ni: 104 }, { 1: [['sale', -250, -197.5]] }); ok(/רווח 101% מהשיא/.test(J(x).v) && J(x).s === 'pass' && J(x).note === 'השיא (2022) בלי רווח חד־פעמי של 250 מיליון דולר (מכירת עסק או נכסים)', 'the peak year without its gain', J(x));
+    x = await pk([100, 300, 100, 100, 100], { ...Q, ni: 104 }, { 1: [['sale', -270, -213.3]] }); ok(/רווח 104% מהשיא/.test(J(x).v) && J(x).note === 'השיא בלי רווח חד־פעמי של 270 מיליון דולר (מכירת עסק או נכסים) ב־2022', 'another year becomes the peak', J(x));
+    x = await pk([100, 100, 100, 100, 100], { ...Q, ni: 104 }, { 2: [['imp', 60, 60]] }); ok(/רווח 65% מהשיא/.test(J(x).v) && J(x).s === 'border' && /^השיא \(2023\) בלי הוצאה/.test(J(x).note), 'the same on the other side: a year with a write-down can be the real peak', J(x));
+    x.in('setData({ niPeak: 100, niTTM: 90 })'); ok(/רווח 90% מהשיא|רווח 56% מהשיא/.test(J(x).v), 'typed profit', J(x)); x.in('setData({ niPeak: 500, niTTM: 104 })'); ok(/רווח 21% מהשיא/.test(J(x).v) && !J(x).note, 'a peak typed by hand is used as typed', J(x));
+    x = await pk([100, 100, 100, 100, 100], { ...Q, ni: 104 }); ok(/רווח 104% מהשיא/.test(J(x).v) && !J(x).note, 'nothing named in the filings: as before', J(x)); }
   // סכומים חד־פעמיים גדולים שהדוח נותן להם שם: רק בבדיקת החוב, בשני הכיוונים, ורק כשהרווח הוא זה שבדוחות
   { const J = x => JSON.parse(x.in("JSON.stringify(CHECKS.find(c=>c.id==='lev').run({d:readData(),type:'value',x:{}}))")), q = { ...Q, cash: 100, ltdNc: 700 }, noDebt = (({ ltdCur, ...z }) => z)(q);
     const P = v => { const f = prov(); f['balance-sheet-statement'].forEach(z => { z.totalDebt = v * 1e6; }); return f; };

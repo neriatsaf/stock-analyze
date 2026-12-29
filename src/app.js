@@ -1073,7 +1073,7 @@ function mergeEdgar(o, ed) {
   const fh = ys.slice(-5).map(y => ({ y: yOf(y), fcf: fcfOf(y), ocf: has(y.ocf) ? y.ocf : null, ni: has(y.niC) ? y.niC : y.ni })).filter(r => has(r.fcf) && has(r.ni));
   if (fh.length >= 2 || !o._fcfH) o._fcfH = fh;
   const last = ys[ys.length - 1];
-  { const q = ed.q, L = [q && has(q.ni) && { ni: last.ni !== last.niR ? q.niA : q.ni, oo: q.oo }, { ni: last.ni, oo: last.oo }].filter(x => x && has(x.ni)); if (L.some(x => x.oo)) o._oo = L; }
+  { const q = ed.q, L = [q && has(q.ni) && { ni: last.ni !== last.niR ? q.niA : q.ni, oo: q.oo }, { ni: last.ni, oo: last.oo }].filter(x => x && has(x.ni)); if (L.some(x => x.oo)) o._oo = L; if (ys.some(y => y.oo)) o._ooY = ys.filter(y => has(y.ni)).map(y => ({ y: yOf(y), ni: y.ni, ...(y.oo ? { oo: y.oo } : {}) })); }
   // תזרים, תגמול ומאזן מהדוחות רק מאותה שנת כספים כמו הרווח וההכנסות, כדי לא לערבב שנים
   // בדף בקלוד התאריך מגיע מהשנה האחרונה שהחיפוש מצא (_fyHint)
   const fyD = o._fyEndDate || o._fyHint, sameFy = fyD ? Math.abs(Date.parse(fyD) - Date.parse(last.end)) <= 10 * 864e5 : !has(o._fyHintY) || o._fyHintY <= yOf(last);
@@ -1858,11 +1858,28 @@ const FINARM = new Set(['DE', 'CAT', 'PCAR', 'GM', 'F', 'CNH', 'HOG']);
 // הרווח שמול החוב הוא מאותה תקופה כמו המאזן. הפסד ברבעונים האחרונים קובע בכל מקרה, ומספר שתוקן ביד נשאר
 // סכומים חד־פעמיים גדולים שהדוח נותן להם שם (oo, ראו scripts/oneoff.mjs) יורדים מהרווח, בשני הכיוונים. רק כשהרווח הוא זה שבדוחות, ולא כשהוקלד מספר אחר
 const OO_HE = { rd: 'מחיקת מחקר שנרכש', imp: 'ירידת ערך', sale: 'מכירת עסק או נכסים', end: 'סיום חוזה', disc: 'פעילות שהופסקה' };
+const ooSum = O => O.oo.reduce((a, x) => a + x[2], O.ni);
+const ooTxt = O => { const g = w => O.oo.filter(x => (x[1] > 0) === w).map(x => `${mil(Math.abs(x[1]))} (${OO_HE[x[0]]})`), cost = g(true), gain = g(false);
+  return `בלי ${[cost.length ? `${cost.length > 1 ? 'הוצאות חד־פעמיות' : 'הוצאה חד־פעמית'} של ${cost.join(' ועוד ')}` : '', gain.length ? `${gain.length > 1 ? 'רווחים חד־פעמיים' : 'רווח חד־פעמי'} של ${gain.join(' ועוד ')}` : ''].filter(Boolean).join(' ובלי ')}`; };
+const ooNear = (a, b) => has(a) && has(b) && Math.abs(a - b) <= 0.02 * Math.max(Math.abs(b), 1);
+const ooOf = ni => (((AUTO.on && AUTO.per && AUTO.per.oo) || []).find(x => ooNear(x.ni, ni)) || {});
+// הרווח מול השיא בלי סכומים חד־פעמיים גדולים, בשני הצדדים: בתקופה הנוכחית ובכל שנה שיכולה להיות השיא. השיא נבחר מחדש מאותן שנים.
+// שיא שהוקלד או שלא נמצא בדוחות נשאר כמו שהוא
+const peakNi = d => {
+  const O = ooOf(d.niTTM), cur = O.oo ? ooSum({ ...O, ni: d.niTTM }) : d.niTTM, Y = (AUTO.on && AUTO.per && AUTO.per.ooY) || [], notes = O.oo ? [ooTxt(O)] : [];
+  let peak = d.niPeak; const H = (HIST || []).filter(h => has(h.ni)), top = Y.filter(y => ooNear(y.ni, d.niPeak)).pop();
+  if (top || H.some(h => ooNear(h.ni, d.niPeak))) {
+    const from = Math.min(...[top && top.y, H.length ? H[0].y : null].filter(has)), C = Y.filter(y => y.y >= from && (!H.length || y.y <= H[H.length - 1].y)).filter(y => { const h = H.find(h => h.y === y.y); return !h || ooNear(y.ni, h.ni); });
+    for (const h of H) if (!C.some(c => c.y === h.y)) C.push({ y: h.y, ni: h.ni });
+    const val = c => c.oo ? ooSum(c) : c.ni, by = f => C.reduce((a, c) => f(c) > f(a) ? c : a, C[0]), was = by(c => c.ni), now = by(val);
+    if (C.some(c => c.oo) && val(now) > 0 && val(now) !== was.ni) { peak = val(now); const s = now.oo ? now : was; if (s.oo) notes.push(`השיא${s === now ? ` (${s.y})` : ''} ${ooTxt(s)}${s === now ? '' : ` ב־${s.y}`}`); }
+  } else if (O.oo && ooNear(d.niPeak, d.niTTM)) peak = cur > 0 ? cur : peak;
+  return { cur, peak, note: notes.join('. ') };
+};
 const levNi = d => {
   const p = AUTO.on && AUTO.per, e = p && p.ed, L = e && e.lev, y = !!(L && has(L.ni) && pos(d.niTTM) && d.niTTM === L.q && d.cash === L.cash && L.ni !== L.q), ni = y ? L.ni : d.niTTM;
-  const O = has(ni) && ((p && p.oo) || []).find(x => Math.abs(x.ni - ni) <= 0.02 * Math.max(Math.abs(ni), 1)); if (!O || !O.oo) return { ni, y };
-  const g = w => O.oo.filter(x => (x[1] > 0) === w).map(x => `${mil(Math.abs(x[1]))} (${OO_HE[x[0]]})`), cost = g(true), gain = g(false);
-  return { ni: O.oo.reduce((a, x) => a + x[2], ni), y, note: `בלי ${[cost.length ? `${cost.length > 1 ? 'הוצאות חד־פעמיות' : 'הוצאה חד־פעמית'} של ${cost.join(' ועוד ')}` : '', gain.length ? `${gain.length > 1 ? 'רווחים חד־פעמיים' : 'רווח חד־פעמי'} של ${gain.join(' ועוד ')}` : ''].filter(Boolean).join(' ובלי ')}` };
+  const O = ooOf(ni); if (!O.oo) return { ni, y };
+  return { ni: O.oo.reduce((a, x) => a + x[2], ni), y, note: ooTxt(O) };
 };
 const finArm = d => !!(d && FINARM.has(String(d.ticker || '').toUpperCase()) && pos(d.niTTM));
 const FINARM_WHY = 'זרוע מימון: החוב כולל הלוואות ללקוחות, ולכן לא נבדק. גם החוב של העסק עצמו לא נבדק כאן';
@@ -1877,7 +1894,7 @@ const CHECKS = [
   { id: 'decline', name: 'הרווח בשנה הבאה', types: 'vg', red: 1, why: 'אם הרווח צפוי לרדת, המכפיל הנוכחי נראה זול יותר ממה שהוא באמת.', thr: () => 'לא צפוי לרדת',
     run: c => { const d = c.d; if (has(d.niTTM) && d.niTTM <= 0) return SKIP('מפסידה כיום'); if (!pos(d.niTTM) || !has(d.ni1)) return NA; return { v: `${mil(d.ni1)} מול ${mil(d.niTTM)}`, s: d.ni1 >= d.niTTM ? 'pass' : 'fail' }; } },
   { id: 'stable', name: 'העסק לא נשחק', types: 'v', why: 'הכנסות ורווח שנמוכים בהרבה מהשיא יכולים להעיד על עסק שמאבד את מקומו.', thr: () => `הכנסות ורווח לא יותר מ־${T.stableTol}% מתחת לשיא`,
-    run: c => { const d = c.d; if (!pos(d.revPeak) || !pos(d.niPeak) || !has(d.revTTM) || !has(d.niTTM)) return NA; const a = d.revTTM / d.revPeak, b = d.niTTM / d.niPeak; return { v: `הכנסות ${pct(a, 0)}, רווח ${pct(b, 0)} מהשיא`, s: Math.min(a, b) >= 1 - T.stableTol / 100 ? 'pass' : 'border' }; } },
+    run: c => { const d = c.d; if (!pos(d.revPeak) || !pos(d.niPeak) || !has(d.revTTM) || !has(d.niTTM)) return NA; const P = peakNi(d), a = d.revTTM / d.revPeak, b = P.cur / P.peak; return { note: P.note, v: `הכנסות ${pct(a, 0)}, רווח ${pct(b, 0)} מהשיא`, s: Math.min(a, b) >= 1 - T.stableTol / 100 ? 'pass' : 'border' }; } },
   { id: 'pyears', name: 'רווחיות לאורך זמן', types: 'v', why: 'רווחיות רצופה מראה שהעסק עמיד גם בשנים קשות.', thr: () => `${T.pyPass} שנים ומעלה. מתחת ל־${T.pyBorder} נכשל`,
     run: c => { if (has(c.d.niTTM) && c.d.niTTM <= 0) return { v: 'מפסידה', s: 'fail' }; if (!has(c.d.profitYears)) return NA; const p = c.d.profitYears;
       // הספק נותן רק כמה שנים אחורה: כשהחברה הרוויחה בכל השנים שיש בנתונים, לא מורידים לה על שנים שחסרות
@@ -3427,7 +3444,7 @@ async function goClaude(q0, k) {
     if (pos(L.rev) && fy1 != null && revF[fy1] < 0.8 * L.rev) { revF = null; revFNote = `תחזית ההכנסות לא מוצגת בגרף, כי היא נמוכה בהרבה מההכנסות שדווחו (${Math.round(L.rev).toLocaleString('en-US')} מיליון ב־${L.y}), וכנראה נמדדת אחרת`; }
   }
   const rep = data._rep && data._rep.length ? data._rep : null; delete data._rep;
-  const per = data._edT || data._oo ? { end: data._edT && data._edT.ok ? data._edT.end : null, ...(data._edT ? { ed: data._edT } : {}), ...(data._oo ? { oo: data._oo } : {}) } : null, fcfNi = per && per.end && has(data._fcfNi) ? data._fcfNi : null;
+  const per = data._edT || data._oo || data._ooY ? { end: data._edT && data._edT.ok ? data._edT.end : null, ...(data._edT ? { ed: data._edT } : {}), ...(data._oo ? { oo: data._oo } : {}), ...(data._ooY ? { ooY: data._ooY } : {}) } : null, fcfNi = per && per.end && has(data._fcfNi) ? data._fcfNi : null;
   const n = applyData(data, { via: 'claude', rep, per, fcfNi, sic: data._sic, ticker, hist, analyst: an, revF, niF, fx: fxNote, rfSrc: rfR && rfR.src, sanity: sanity(data, { mcap, hist, an, fd }), secM: imC ? imC.secM : sc.m });
   for (const [k, b] of edEst) addSource({ label: FMAP[k].l, shown: b });
   if (revFNote) addSource({ label: 'תחזית הכנסות', shown: revFNote });
@@ -3821,7 +3838,7 @@ async function goProv(q) {
     busyMsg(`משלים היסטוריה של ${m.s}…`);
     const ed = isUS ? ed0 : null;
     if (my !== RUN) return;
-    if (ed) { data._pyAvail = pyAvail; data._histLastY = Array.isArray(hist) && hist.length ? hist[hist.length - 1].y : null; data._histRef = hist; data._factsRef = facts; mergeEdgar(data, ed); if (data._oo) per = { end: null, ...(per || {}), oo: data._oo }; delete data._oo; delete data._histRef; delete data._factsRef; pyAvail = data._pyAvail; delete data._pyAvail; delete data._histLastY; }
+    if (ed) { data._pyAvail = pyAvail; data._histLastY = Array.isArray(hist) && hist.length ? hist[hist.length - 1].y : null; data._histRef = hist; data._factsRef = facts; mergeEdgar(data, ed); if (data._oo || data._ooY) per = { end: null, ...(per || {}), ...(data._oo ? { oo: data._oo } : {}), ...(data._ooY ? { ooY: data._ooY } : {}) }; delete data._oo; delete data._ooY; delete data._histRef; delete data._factsRef; pyAvail = data._pyAvail; delete data._pyAvail; delete data._histLastY; }
     const fl = isUS ? await filingsFor(m.s).catch(e => { if (e && e.name === 'AbortError') throw e; return null; }) : null;
     if (my !== RUN) return;
     if (fl) mergeFilings(data, fl);

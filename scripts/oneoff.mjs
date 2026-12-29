@@ -36,14 +36,14 @@ const READ = {
   // דוח 2025: רווח של כ־0.8 מיליארד מסיום ההסכם עם רזידאו, 1.22 דולר למניה אחרי מס
   HON: ['2025-12-31', 'end', -800, -781]
 };
-// c: הקובץ של החברה אחרי compact. מוסיף oo לשנה האחרונה ולארבעת הרבעונים
+// c: הקובץ של החברה אחרי compact. מוסיף oo לכל שנה (השנים הקודמות: לשיא הרווח בבדיקה ״העסק לא נשחק״) ולארבעת הרבעונים
 export function addOneOff(c, facts) {
   const g = facts['us-gaap'] || {}, L = c.years[c.years.length - 1]; if (!L) return c;
   const rows = n => ((g[n] || { units: {} }).units.USD || []).filter(u => u.start && /^10-[KQ]/.test(u.form || '')), last = a => a.length ? a.reduce((x, y) => y.filed > x.filed ? y : x).val / 1e6 : null;
   const full = (n, e) => last(rows(n).filter(u => Math.abs(days(u.end, e)) <= 10 && days(u.start, u.end) >= 330 && days(u.start, u.end) <= 400));
-  const base = c.years.slice(-4, -1).map(y => kinds(n => full(n, y.end))), own = y => has(y.niA) ? y.niA : y.ni, grp = y => has(y.niF) ? y.niF : y.ni;
+  const K = c.years.map(y => kinds(n => full(n, y.end))), base = K.slice(-4, -1), own = y => has(y.niA) ? y.niA : y.ni, grp = y => has(y.niF) ? y.niF : y.ni;
   const set = (o, r) => { if (r) o.oo = r; else delete o.oo; };
-  set(L, pick(kinds(n => full(n, L.end)), base, { ni: own(L), all: grp(L), assets: L.assets }));
+  c.years.forEach((y, i) => set(y, pick(K[i], K.slice(Math.max(0, i - 3), i), { ni: own(y), all: grp(y), assets: y.assets })));
   { const x = READ[c.t]; if (x && x[0] === L.end) L.oo = [...(L.oo || []), x.slice(1)]; }
   const q = c.q; if (!q || !has(q.ni)) return c;
   const len = days(L.end, q.end), cum = (n, e) => last(rows(n).filter(u => Math.abs(days(u.end, e)) <= 12 && Math.abs(days(u.start, u.end) - len) <= 12)), prev = new Date(Date.parse(q.end) - 365 * D).toISOString().slice(0, 10);

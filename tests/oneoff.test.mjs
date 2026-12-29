@@ -21,5 +21,9 @@ ok('four quarters: nothing is guessed', () => {
   assert.deepEqual(run({ gw: [fy(2025, 500), qt(2025, 500)] }), [[['imp', 500, 500]], null]); // היה לפני תחילת ארבעת הרבעונים
   assert.deepEqual(run({ gw: [fy(2025, 500), qt(2025, 0)] })[1], [['imp', 500, 500]]); assert.equal(run({ gw: [fy(2025, 500)] })[1], null); // לא ידוע מתי בשנה
 });
+ok('earlier years: each against the three years before it', () => {
+  const c = { years: Y.map(e => ({ end: `${e}-12-31`, ni: 1000, assets: 50000 })) }; addOneOff(c, { 'us-gaap': { [T.sale]: { units: { USD: [fy(2023, 2000), fy(2024, 100)] } } } });
+  assert.deepEqual(c.years.map(y => y.oo || null), [null, [['sale', -2000, -1580]], null, null]);
+});
 ok('an amount larger than all the assets, and no tags: the reported profit stays', () => { assert.deepEqual(run({ gw: [fy(2025, 90000)] }), [null, null]); assert.deepEqual(run({}), [null, null]); });
 console.log(`oneoff: ${n} passed`);
