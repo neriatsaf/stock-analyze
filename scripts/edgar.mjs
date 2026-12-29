@@ -245,7 +245,7 @@ function ownProfit(p) {
 }
 // ארבעת הרבעונים האחרונים והמאזן האחרון, מהדוח הרבעוני האחרון שהוגש אחרי הדוח השנתי. לכל נתון שוטף: השנה המלאה, ועוד מתחילת השנה הזו, פחות אותה תקופה בשנה שעברה.
 // רק ממושג אחד שיש לו את שלושת החלקים, ושהערך השנתי שלו הוא זה שנשמר בשנה האחרונה. נתון שחסר לא מושלם ולא נחשב אפס
-const QFLOW = ['rev', 'ni', 'ocf', 'capex', 'opInc', 'intExp'], QBAL = ['eq', 'pref', 'ltd', 'debtTot', 'ltdNc', 'ltdCur', 'ltdPart', 'std', 'cash', 'sti', 'curA', 'curL', 'assets'];
+const QFLOW = ['rev', 'ni', 'ocf', 'capex', 'opInc', 'intExp', 'sbc', 'dna'], QBAL = ['eq', 'pref', 'ltd', 'debtTot', 'ltdNc', 'ltdCur', 'ltdPart', 'std', 'cash', 'sti', 'curA', 'curL', 'assets'];
 function quarter(facts, L) {
   const g = facts['us-gaap'] || {}, rows = (n, u0) => { const f = g[n]; return f ? (f.units[u0 || 'USD'] || []) : []; };
   const isQ = u => /^10-Q/.test(u.form || '');
@@ -258,10 +258,13 @@ function quarter(facts, L) {
     const r = rows(n).filter(u => u.start && /^10-[KQ]/.test(u.form || ''));
     const y = last(r.filter(u => Math.abs(days(u.end, L.end)) <= 10 && days(u.start, u.end) >= 330 && days(u.start, u.end) <= 400)), a = last(r.filter(u => u.end === E && Math.abs(days(L.end, u.start)) <= 10));
     const b = a && last(r.filter(u => Math.abs(days(u.end, E) - 365) <= 12 && Math.abs(days(u.start, u.end) - days(a.start, a.end)) <= 12));
-    return y && a && b ? { v: (y.val + a.val - b.val) / 1e6, fy: y.val / 1e6 } : null;
+    if (!(y && a && b)) return null; const o = { v: (y.val + a.val - b.val) / 1e6, fy: y.val / 1e6 };
+    // אותם ארבעה רבעונים שנה קודם, לצמיחה: השנה הקודמת, ועוד התקופה המקבילה, פחות התקופה שלפניה
+    const y1 = last(r.filter(u => Math.abs(days(u.end, L.end) - 365) <= 12 && days(u.start, u.end) >= 330 && days(u.start, u.end) <= 400)), c = last(r.filter(u => Math.abs(days(u.end, E) - 730) <= 14 && Math.abs(days(u.start, u.end) - days(a.start, a.end)) <= 12));
+    if (y1 && c) o.p = (y1.val + b.val - c.val) / 1e6; return o;
   };
   const o = { end: E, filed }, rd = v => Math.round(v * 10) / 10;
-  for (const k of QFLOW) { if (typeof L[k] !== 'number') continue; for (const n of k === 'capex' ? [...C.capex, ...CAPEX_ALT] : C[k]) { const x = ttm(n); if (x && Math.abs(x.fy - L[k]) <= 0.01 * Math.abs(L[k]) + 0.1) { o[k] = rd(x.v); break; } } }
+  for (const k of QFLOW) { if (typeof L[k] !== 'number') continue; for (const n of k === 'capex' ? [...C.capex, ...CAPEX_ALT] : C[k]) { const x = ttm(n); if (x && Math.abs(x.fy - L[k]) <= 0.01 * Math.abs(L[k]) + 0.1) { o[k] = rd(x.v); if (k === 'rev' && x.p > 0) o.revP = rd(x.p); break; } } }
   // הרווח של בעלי המניות הרגילות ושל כל הקבוצה, באותה דרך. כשחלק מהסעיפים לא מדווחים ברבעון, הפער של השנה האחרונה נשאר
   if (typeof o.ni === 'number') {
     const p = {}, miss = new Set(); for (const [k, names] of Object.entries(OWN)) for (const n of names) { const x = ttm(n); if (x) { p[k] = x.v; break; } if (rows(n).some(u => u.start && Math.abs(days(u.end, L.end)) <= 10 && days(u.start, u.end) >= 330)) miss.add(k); }
