@@ -22,7 +22,7 @@ async function open(l, h, opt = {}) {
   ok(li[0].includes('CF Industries') && li[0].includes('כימיה: הזולה ביותר, רווחית מ־93%, עלתה הכי הרבה'), 'first line', li[0]);
   ok(li[1].includes('Alkermes') && li[1].includes('בריאות: זולה מ־71%, רווחית מ־95%, עלתה יותר מ־89%'), 'second line', li[1]);
   ok(!r.el.querySelector('img') && li[2].includes('שירותים ואחר'), 'name is escaped, unknown sector', li[2]);
-  ok(r.t.includes('לא הוכח שהרשימה מנבאת עלייה, וזו לא המלצה'), 'caution'); ok(r.t.includes('28.12.26') && r.t.includes('עד 30.11.26'), 'dates', r.t);
+  ok(r.t.includes('לא הוכח שהרשימה מנבאת עלייה, וזו לא המלצה'), 'caution'); ok(/מחירי 30\.11\.26/.test(r.el.querySelector('.top-h').textContent.replace(/[\u2066-\u2069\u200e\u200f]/g, '')) && !r.el.querySelector('.top-h').textContent.includes('28.12.26') && /חושב לאחרונה ב־28\.12\.26/.test(r.el.querySelector('details').textContent.replace(/[\u2066-\u2069\u200e\u200f]/g, '')) && r.t.includes('עד 30.11.26'), 'the title shows the date of the prices, the details show the day of the ranking', r.t);
   ok(r.t.includes('ועדיין אין תוצאה'), 'no result yet'); ok(!/[A-Za-z]{3}/.test(r.el.querySelector('details').textContent), 'no English in the text');
   let sub = null; r.d.getElementById('goForm').addEventListener('submit', () => { sub = r.d.getElementById('q').value; }, true);
   r.el.querySelector('button[data-t="ALKS"]').click(); await wait(20); ok(sub === 'ALKS', 'press opens the analysis', sub);
