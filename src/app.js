@@ -1073,6 +1073,7 @@ function mergeEdgar(o, ed) {
   const fh = ys.slice(-5).map(y => ({ y: yOf(y), fcf: fcfOf(y), ocf: has(y.ocf) ? y.ocf : null, ni: has(y.niC) ? y.niC : y.ni })).filter(r => has(r.fcf) && has(r.ni));
   if (fh.length >= 2 || !o._fcfH) o._fcfH = fh;
   const last = ys[ys.length - 1];
+  { const q = ed.q, L = [q && has(q.ni) && { ni: last.ni !== last.niR ? q.niA : q.ni, oo: q.oo }, { ni: last.ni, oo: last.oo }].filter(x => x && has(x.ni)); if (L.some(x => x.oo)) o._oo = L; }
   // תזרים, תגמול ומאזן מהדוחות רק מאותה שנת כספים כמו הרווח וההכנסות, כדי לא לערבב שנים
   // בדף בקלוד התאריך מגיע מהשנה האחרונה שהחיפוש מצא (_fyHint)
   const fyD = o._fyEndDate || o._fyHint, sameFy = fyD ? Math.abs(Date.parse(fyD) - Date.parse(last.end)) <= 10 * 864e5 : !has(o._fyHintY) || o._fyHintY <= yOf(last);
@@ -1855,7 +1856,14 @@ const SKIP = v => ({ s: 'skip', v });
 // יצרניות עם זרוע מימון: החוב שלהן כולל הלוואות ללקוחות ולסוחרים, ולכן בשנה רווחית בדיקות החוב והנזילות לא נבדקות (ולא עוברות)
 const FINARM = new Set(['DE', 'CAT', 'PCAR', 'GM', 'F', 'CNH', 'HOG']);
 // הרווח שמול החוב הוא מאותה תקופה כמו המאזן. הפסד ברבעונים האחרונים קובע בכל מקרה, ומספר שתוקן ביד נשאר
-const levNi = d => { const e = AUTO.on && AUTO.per && AUTO.per.ed, L = e && e.lev; return L && has(L.ni) && pos(d.niTTM) && d.niTTM === L.q && d.cash === L.cash && L.ni !== L.q ? { ni: L.ni, y: true } : { ni: d.niTTM }; };
+// סכומים חד־פעמיים גדולים שהדוח נותן להם שם (oo, ראו scripts/oneoff.mjs) יורדים מהרווח, בשני הכיוונים. רק כשהרווח הוא זה שבדוחות, ולא כשהוקלד מספר אחר
+const OO_HE = { rd: 'מחיקת מחקר שנרכש', imp: 'ירידת ערך', sale: 'מכירת עסק או החזקה', end: 'סיום חוזה', disc: 'פעילות שהופסקה' };
+const levNi = d => {
+  const p = AUTO.on && AUTO.per, e = p && p.ed, L = e && e.lev, y = !!(L && has(L.ni) && pos(d.niTTM) && d.niTTM === L.q && d.cash === L.cash && L.ni !== L.q), ni = y ? L.ni : d.niTTM;
+  const O = has(ni) && ((p && p.oo) || []).find(x => Math.abs(x.ni - ni) <= 0.02 * Math.max(Math.abs(ni), 1)); if (!O || !O.oo) return { ni, y };
+  const g = w => O.oo.filter(x => (x[1] > 0) === w).map(x => `${mil(Math.abs(x[1]))} (${OO_HE[x[0]]})`), cost = g(true), gain = g(false);
+  return { ni: O.oo.reduce((a, x) => a + x[2], ni), y, note: `בלי ${[cost.length ? `${cost.length > 1 ? 'הוצאות חד־פעמיות' : 'הוצאה חד־פעמית'} של ${cost.join(' ועוד ')}` : '', gain.length ? `${gain.length > 1 ? 'רווחים חד־פעמיים' : 'רווח חד־פעמי'} של ${gain.join(' ועוד ')}` : ''].filter(Boolean).join(' ובלי ')}` };
+};
 const finArm = d => !!(d && FINARM.has(String(d.ticker || '').toUpperCase()) && pos(d.niTTM));
 const FINARM_WHY = 'זרוע מימון: החוב כולל הלוואות ללקוחות, ולכן לא נבדק. גם החוב של העסק עצמו לא נבדק כאן';
 const ST = { pass: 'עובר', border: 'גבולי', fail: 'נכשל', na: 'חסר', info: 'מידע', skip: 'לא רלוונטי' };
@@ -1876,7 +1884,7 @@ const CHECKS = [
       if (AUTO.on && AUTO.pyAvail && p >= AUTO.pyAvail && p < T.pyPass && p >= 4) return { v: `${p}, כל השנים שיש בנתונים`, s: 'pass' };
       return { v: String(p), s: p >= T.pyPass ? 'pass' : p >= T.pyBorder ? 'border' : 'fail' }; } },
   { id: 'lev', name: 'חוב', types: 'vg', must: 1, why: 'חוב גבוה מול הרווח מגדיל את הסיכון לפשיטת רגל או להנפקה בתנאים גרועים.', thr: () => `חוב פחות מזומן עד פי ${T.levPass} מהרווח השנתי. עד פי ${T.levBorder} גבולי`,
-    run: c => { const d = c.d; if (finArm(d)) return SKIP(FINARM_WHY); if (d.method === 'bank') return SKIP('בבנק החוב הוא חומר הגלם, ונמדדים ההון והתשואה עליו'); if (d.method === 'reit') return SKIP('בקרן נדל״ן החוב נמדד מול שווי הנכסים, ואין עדיין סף שנבדק'); if (!has(d.debt) || !has(d.cash)) return NA; const net = d.debt - d.cash; if (net <= 0) return { v: 'יותר מזומן מחוב', s: 'pass' }; if (!has(d.niTTM)) return NA; if (c.type === 'growth' && !pos(d.niTTM)) return SKIP('נבדק לפי המזומן עד הרווח'); const L = levNi(d), yr = L.y ? ' לפי הדוח השנתי' : ''; if (!pos(L.ni)) return { v: 'חוב בלי רווח' + yr, s: 'fail' }; const r = net / L.ni; return { v: `פי ${r.toFixed(1)}${yr}`, s: r <= T.levPass ? 'pass' : r <= T.levBorder ? 'border' : 'fail' }; } },
+    run: c => { const d = c.d; if (finArm(d)) return SKIP(FINARM_WHY); if (d.method === 'bank') return SKIP('בבנק החוב הוא חומר הגלם, ונמדדים ההון והתשואה עליו'); if (d.method === 'reit') return SKIP('בקרן נדל״ן החוב נמדד מול שווי הנכסים, ואין עדיין סף שנבדק'); if (!has(d.debt) || !has(d.cash)) return NA; const net = d.debt - d.cash; if (net <= 0) return { v: 'יותר מזומן מחוב', s: 'pass' }; if (!has(d.niTTM)) return NA; if (c.type === 'growth' && !pos(d.niTTM)) return SKIP('נבדק לפי המזומן עד הרווח'); const L = levNi(d), yr = L.y ? ' לפי הדוח השנתי' : ''; if (!pos(L.ni)) return { v: 'חוב בלי רווח' + yr, s: 'fail', note: L.note }; const r = net / L.ni; return { v: `פי ${r.toFixed(1)}${yr}`, note: L.note, s: r <= T.levPass ? 'pass' : r <= T.levBorder ? 'border' : 'fail' }; } },
   { id: 'growth', name: 'צמיחה בהכנסות', types: 'g', must: 1, why: 'הערכת השווי של חברת צמיחה נשענת על כך שהצמיחה תימשך.', thr: () => `${T.growthPass}% ומעלה. מ־${T.growthClass}% גבולי`,
     run: c => c.x.g == null ? NA : { v: c.x.g + '%', s: c.x.g >= T.growthPass ? 'pass' : c.x.g >= T.growthClass ? 'border' : 'fail' } },
   { id: 'first', name: 'מתי החברה תרוויח', types: 'g', red: 1, why: 'ככל שהרווח הראשון רחוק יותר, התחזית פחות אמינה.', thr: () => `תוך ${T.fpPass} שנים. שנה נוספת גבולי`,
@@ -1928,7 +1936,7 @@ function analyze(d, q, S) {
   for (const k of CHECKS) {
     if (!k.types.includes(tc) || (k.when && !k.when(c))) continue;
     let r; try { r = k.run(c); } catch (e) { r = NA; }
-    res.rows.push({ id: k.id, name: k.name, v: r.v, s: r.s, must: !!k.must || (k.ctx && r.noProfit), red: !!k.red, bonus: !!k.bonus, info: !!k.info, heavy: !!k.heavy, warn: !!k.warn, ctx: !!k.ctx && !r.noProfit, thr: k.thr(c), why: k.why });
+    res.rows.push({ id: k.id, name: k.name, v: r.v, s: r.s, ...(r.note ? { note: r.note } : {}), must: !!k.must || (k.ctx && r.noProfit), red: !!k.red, bonus: !!k.bonus, info: !!k.info, heavy: !!k.heavy, warn: !!k.warn, ctx: !!k.ctx && !r.noProfit, thr: k.thr(c), why: k.why });
   }
   for (const qq of CONFIG.questions) {
     if (qq.prem || !qq.types.includes(tc)) continue;
@@ -2303,7 +2311,7 @@ function checksHTML(res, openQ) {
   const naRows = res.rows.filter(r => !r.info && r.s === 'na');
   const li = (r, thr) => r.q
     ? `<li><span class="dot d-${r.s}"></span><span>${esc(Q_TEXT[r.id] ? Q_TEXT[r.id].short : r.name)}</span><span class="val">${B(qLine(r))}${qLine(r, 5000) !== qLine(r) ? `<details class="qfull"><summary>התשובה המלאה</summary><span>${B(qLine(r, 5000))}</span></details>` : ''}</span></li>`
-    : `<li><span class="dot d-${r.s}"></span><span>${esc(r.name)}</span><span class="val">${B(r.v ?? '—')}${thr && r.thr ? `<span class="thr">נדרש: ${B(r.thr)}</span>` : ''}</span></li>`;
+    : `<li><span class="dot d-${r.s}"></span><span>${esc(r.name)}</span><span class="val">${B(r.v ?? '—')}${r.note ? `<span class="thr">${B(r.note)}</span>` : ''}${thr && r.thr ? `<span class="thr">נדרש: ${B(r.thr)}</span>` : ''}</span></li>`;
   const badL = shown.filter(r => r.s !== 'pass'), okL = shown.filter(r => r.s === 'pass');
   const ck = badL.map(r => li(r, true)).join('');
   const qc = qCount(res);
@@ -2513,7 +2521,7 @@ function reportText(res) {
   for (const t of [repTxt(REP), perTxt()]) if (t) L.push(t);
   if (ANALYST) L.push(`אנליסטים: ${anSummary(ANALYST)}. זו דעתם, לא חלק מהמסקנה.`);
   L.push('', 'חישוב:', ...v.steps.map(s => `- ${s}`), `- מכפיל סופי: ${v.mult ?? '—'}`);
-  L.push('', 'בדיקות:', ...res.rows.map(r => `- ${r.name}: ${r.v} (${ST[r.s]})`));
+  L.push('', 'בדיקות:', ...res.rows.map(r => `- ${r.name}: ${r.v}${r.note ? `, ${r.note}` : ''} (${ST[r.s]})`));
   L.push('', 'שאלות:', ...res.qrows.map(r => `- ${r.name}: ${r.v}`));
   L.push('', 'נוצר במנתח המניות.');
   return L.map(x => x ? BT(x) : x).join('\n');
@@ -3419,7 +3427,7 @@ async function goClaude(q0, k) {
     if (pos(L.rev) && fy1 != null && revF[fy1] < 0.8 * L.rev) { revF = null; revFNote = `תחזית ההכנסות לא מוצגת בגרף, כי היא נמוכה בהרבה מההכנסות שדווחו (${Math.round(L.rev).toLocaleString('en-US')} מיליון ב־${L.y}), וכנראה נמדדת אחרת`; }
   }
   const rep = data._rep && data._rep.length ? data._rep : null; delete data._rep;
-  const per = data._edT ? { end: data._edT.ok ? data._edT.end : null, ed: data._edT } : null, fcfNi = per && per.end && has(data._fcfNi) ? data._fcfNi : null;
+  const per = data._edT || data._oo ? { end: data._edT && data._edT.ok ? data._edT.end : null, ...(data._edT ? { ed: data._edT } : {}), ...(data._oo ? { oo: data._oo } : {}) } : null, fcfNi = per && per.end && has(data._fcfNi) ? data._fcfNi : null;
   const n = applyData(data, { via: 'claude', rep, per, fcfNi, sic: data._sic, ticker, hist, analyst: an, revF, niF, fx: fxNote, rfSrc: rfR && rfR.src, sanity: sanity(data, { mcap, hist, an, fd }), secM: imC ? imC.secM : sc.m });
   for (const [k, b] of edEst) addSource({ label: FMAP[k].l, shown: b });
   if (revFNote) addSource({ label: 'תחזית הכנסות', shown: revFNote });
@@ -3800,7 +3808,7 @@ async function goProv(q) {
     const revF = data._revF || null, niF = data._niF || null; delete data._niF; delete data._revF;
     // הרבעונים האחרונים נחשבים לשנה שלמה רק כשהם נגמרים בסוף שנת הכספים. רבעון שני או שלישי לא סוגר שנה
     const td0 = fyDate(data._ttmEnd), ttmY = td0 && Math.abs(Date.parse(data._ttmEnd) - fyEnd(td0.L, FISC.m).getTime()) <= 35 * DAY ? td0.L : null;
-    const secAV = prov === 'av' && data._secAV, avMiss = data._avMiss || [], fromFmp = data._fromFmp; delete data._secAV; delete data._avMiss; delete data._fromFmp; const per = data._edT || data._ttmEnd ? { end: data._ttmEnd || null, ...(data._edT ? { ed: data._edT } : {}) } : null; delete data._ttmEnd; const basisK = data._basisK ?? null; delete data._basisK;
+    const secAV = prov === 'av' && data._secAV, avMiss = data._avMiss || [], fromFmp = data._fromFmp; delete data._secAV; delete data._avMiss; delete data._fromFmp; let per = data._edT || data._ttmEnd ? { end: data._ttmEnd || null, ...(data._edT ? { ed: data._edT } : {}) } : null; delete data._ttmEnd; const basisK = data._basisK ?? null; delete data._basisK;
     const hist = data._hist, rawSec = data._sector, rawInd = data._industry, ests = data._est || [], ttm = data._ttm, facts = data._facts; delete data._facts; delete data._hist; delete data._sector; delete data._industry; delete data._est; delete data._ttm;
     const scode = secCode(rawSec, rawInd, secAV);
     const sc = pickSector(scode, rawSec || rawInd, null); data.sectorMult = sc.m; const secM = sc.m;
@@ -3813,7 +3821,7 @@ async function goProv(q) {
     busyMsg(`משלים היסטוריה של ${m.s}…`);
     const ed = isUS ? ed0 : null;
     if (my !== RUN) return;
-    if (ed) { data._pyAvail = pyAvail; data._histLastY = Array.isArray(hist) && hist.length ? hist[hist.length - 1].y : null; data._histRef = hist; data._factsRef = facts; mergeEdgar(data, ed); delete data._histRef; delete data._factsRef; pyAvail = data._pyAvail; delete data._pyAvail; delete data._histLastY; }
+    if (ed) { data._pyAvail = pyAvail; data._histLastY = Array.isArray(hist) && hist.length ? hist[hist.length - 1].y : null; data._histRef = hist; data._factsRef = facts; mergeEdgar(data, ed); if (data._oo) per = { end: null, ...(per || {}), oo: data._oo }; delete data._oo; delete data._histRef; delete data._factsRef; pyAvail = data._pyAvail; delete data._pyAvail; delete data._histLastY; }
     const fl = isUS ? await filingsFor(m.s).catch(e => { if (e && e.name === 'AbortError') throw e; return null; }) : null;
     if (my !== RUN) return;
     if (fl) mergeFilings(data, fl);

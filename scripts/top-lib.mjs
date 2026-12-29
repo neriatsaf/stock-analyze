@@ -41,7 +41,8 @@ export function rules(a, fm, D) {
   const m = k && k >= Number(L.end.slice(0, 4)) ? { [Y]: fm[k], ...(fm[k - 1] ? { [Y - 1]: fm[k - 1] } : {}) } : null;
   const run = ys => { try { return evalAt({ ...a, minY: 3, years: ys, float: fl }, Y, FLAT, 5, m); } catch { return null; } };
   // כמו באתר: הרווח של בעלי המניות הרגילות בכל הכללים, ובשני הכללים של הרווח מול התזרים הרווח של כל הקבוצה, כולל חלק המיעוט
-  const own = run(a.years.map(y => ({ ...y, ni: niOf(y) }))), all = a.years.some(y => (has(y.niF) ? y.niF : y.ni) !== niOf(y)) ? run(a.years.map(y => ({ ...y, ni: has(y.niF) ? y.niF : y.ni }))) : own, CASH = ['fcf', 'ocf'];
+  const own = run(a.years.map(y => ({ ...y, ni: niOf(y), ...(y.oo ? { lni: niOf(y) + y.oo.reduce((s, x) => s + x[2], 0) } : {}) }))), // lni: לכלל החוב בלבד, בלי סכומים חד־פעמיים גדולים (data/rule-one-off-v1.md)
+    all = a.years.some(y => (has(y.niF) ? y.niF : y.ni) !== niOf(y)) ? run(a.years.map(y => ({ ...y, ni: has(y.niF) ? y.niF : y.ni }))) : own, CASH = ['fcf', 'ocf'];
   const r = all && own && { tested: [...own.tested.filter(k => !CASH.includes(k)), ...all.tested.filter(k => CASH.includes(k))], fails: [...own.fails.filter(k => !CASH.includes(k)), ...all.fails.filter(k => CASH.includes(k))] };
   if (!r) return null;
   // שלוש שנות דוחות: מספר המניות נבדק על פני שנתיים, באותו סף

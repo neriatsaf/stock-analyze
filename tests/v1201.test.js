@@ -58,6 +58,17 @@ const FLOW = ['revTTM', 'niTTM', 'fcfTTM', 'ocfTTM', 'sbcTTM', 'dnaTTM'], ANN = 
     x = await run(P(), edgar({ ...Q, ltdNc: 480 }, big)); ok(J(x).v === 'פי 1.4' && J(x).s === 'pass', 'quarter balance sheet: against the last four quarters', J(x));
     x = await run(P(), edgar({ ...noDebt, ltdNc: 480, ni: -20 }, big)); ok(J(x).v === 'חוב בלי רווח' && J(x).s === 'fail', 'a loss in the last four quarters decides', J(x));
     x = await run(P(), edgar({ ...noDebt, ltdNc: 480 }, big)); x.in("setData({ niTTM: 400 })"); ok(J(x).v === 'פי 1.0', 'a number typed by hand is used', J(x)); }
+  // סכומים חד־פעמיים גדולים שהדוח נותן להם שם: רק בבדיקת החוב, בשני הכיוונים, ורק כשהרווח הוא זה שבדוחות
+  { const J = x => JSON.parse(x.in("JSON.stringify(CHECKS.find(c=>c.id==='lev').run({d:readData(),type:'value',x:{}}))")), q = { ...Q, cash: 100, ltdNc: 700 }, noDebt = (({ ltdCur, ...z }) => z)(q);
+    const P = v => { const f = prov(); f['balance-sheet-statement'].forEach(z => { z.totalDebt = v * 1e6; }); return f; };
+    let x = await run(P(200), edgar({ ...q, ni: -50, oo: [['rd', 316.5, 250]] })); ok(J(x).v === 'פי 3.0' && J(x).s === 'border' && J(x).note === 'בלי הוצאה חד־פעמית של 317 מיליון דולר (מחיקת מחקר שנרכש)' && x.f('niTTM') === '-50', 'a loss because of a write-off: checked by the profit without it, and the profit itself does not change', [J(x), x.f('niTTM')]);
+    ok(/חוב.{0,40}317 מיליון דולר \(מחיקת מחקר שנרכש\)/.test(x.tx('#report li')), 'the line is on the screen', x.tx('#report li').slice(0, 600));
+    x = await run(P(200), edgar({ ...q, ltdNc: 500, oo: [['disc', -120, -120], ['imp', 20, 20]] })); ok(J(x).v === 'פי 4.0' && J(x).note === 'בלי הוצאה חד־פעמית של 20 מיליון דולר (ירידת ערך) ובלי רווח חד־פעמי של 120 מיליון דולר (פעילות שהופסקה)', 'both directions', J(x));
+    x = await run(P(200), edgar({ ...q, oo: [['sale', -300, -237]] })); ok(J(x).v === 'חוב בלי רווח' && J(x).s === 'fail' && /מכירת עסק/.test(J(x).note), 'profit only thanks to a sale: fails', J(x));
+    x.in('setData({ niTTM: 400 })'); ok(J(x).v === 'פי 1.5' && !J(x).note, 'a number typed by hand is used as typed', J(x));
+    x = await run(P(500), edgar({ ...noDebt, oo: [['sale', -300, -237]] }, { ltdNc: 480, oo: [['imp', 60, 60]] })); ok(J(x).v === 'פי 2.5 לפי הדוח השנתי' && /60 מיליון דולר \(ירידת ערך\)/.test(J(x).note), 'annual balance sheet: the one-off items of that year', J(x));
+    x = await run(P(500), edgar(null, { ltdNc: 480, oo: [['imp', 60, 60]] })); ok(J(x).v === 'פי 2.5' && /ירידת ערך/.test(J(x).note), 'no quarters: the annual report', J(x));
+    x = await run(P(200), edgar(q)); ok(J(x).v === 'פי 3.0' && !('note' in J(x) && J(x).note), 'nothing named in the filing: the reported profit', J(x)); }
   { const x = await run(prov({ sector: 'Financial Services', industry: 'Banks - Regional' }), edgar()); ok(x.f('niTTM') === '200' && x.f('cash') === '100', 'a bank: profit from the quarters, balance sheet as before', x.F('niTTM', 'cash')); }
   // הגרף: כל שנה במספרים
   { const svg = r.d.querySelector('.cols-plot svg'), t = c => [...svg.querySelectorAll(c)].map(x => x.textContent), n = svg.querySelectorAll('.c-y').length; ok(t('.c-tr').length === n && t('.c-tn').length + t('.c-tl').length === n && t('.c-tr').includes('$1.0B') && t('.c-tn').includes('$220M') && !svg.querySelector('.c-v'), 'revenue and profit of every year, forecasts too', [n, t('.c-t')]);

@@ -121,7 +121,7 @@ export const readCos = J => () => fs.readdirSync('data/edgar').filter(f => /^[A-
 export function addDay(H, D, pd, ids) { if (H.days.some(d => d.d === D)) return H; H.days.push({ d: D, e: pd, ids }); H.days.sort((a, b) => a.d < b.d ? -1 : 1); return H; }
 // סף הכניסה: כללים על הדוח השנתי וגם על ארבעת הרבעונים האחרונים (שינוי מ־28.12.2026). רשימות שנשמרו לפני שינוי בסף הן מעקב נפרד, שנשאר ב־prev ולא נוספות לו רשימות
 // מ־29.12.2026 גם חברות עם נתון חסר שאינו קריטי, וחוב לא ידוע משאיר בחוץ
-export const GATE = 'annual+4q+gaps';
+export const GATE = 'annual+4q+gaps+oneoff'; // oneoff: כלל החוב בלי סכומים חד־פעמיים גדולים (data/rule-one-off-v1.md), 29.12.2026
 // v2 (29.12.2026): הדירוג עצמו לפי ארבעת הרבעונים האחרונים. הרשימות של v1 הן מעקב נפרד
 export const FORMULA = 'v2';
 export function record(H, D, extra = {}) {

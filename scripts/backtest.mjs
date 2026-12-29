@@ -189,7 +189,7 @@ function evalAt(c, Y, prices, erp, fm) {
   if (L.ni > 0) test('pyears', py < 3);
   const net = debtOf(L) - cashOf(L);
   // חוב: לא בבנק ובקרן נדל״ן. חברה מפסידה עם חוב נכשלת כמו באתר (באתר חברת צמיחה נבדקת אחרת, ובבדיקה לאחור אין סוג חברה)
-  if (method === 'pe' && !debtUnknown(L, ys[ys.length - 2])) { const f = L.ni > 0 ? net > 4 * L.ni : net > 0; test('lev', f); if (f) { r.must.push('lev'); if (!(L.ni > 0)) r.levLoss = true; } }
+  if (method === 'pe' && !debtUnknown(L, ys[ys.length - 2])) { const n = has(L.lni) ? L.lni : L.ni /* lni: בלי סכומים חד־פעמיים, רק ברשימת המובילות */, f = n > 0 ? net > 4 * n : net > 0; test('lev', f); if (f) { r.must.push('lev'); if (!(n > 0)) r.levLoss = true; } }
   // השקעות הוניות שלא דווחו לא נחשבות אפס: בלעדיהן אין תזרים חופשי
   const f5 = ys.slice(-5).filter(y => has(y.ocf) && has(y.ni) && has(y.capex));
   const sn = f5.reduce((s, y) => s + y.ni, 0), sf = f5.reduce((s, y) => s + y.ocf - y.capex, 0);
