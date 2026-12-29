@@ -121,3 +121,24 @@ What came out (added after the computation, no rule was changed because of it)
 - Still out: Ferguson (changed its fiscal year, no full-year report since July 2025), Formula One Group (its annual figures include a company that was split off), Liberty Live and Skydance (no three full years), FedEx Freight and Sunbelt Rentals (trading for less than 10 months).
 - Synchrony Financial and Stifel left the list of companies that pass, because their debt is not clear from the reports.
 - The entry conditions changed, so both lists start a new forward record. The earlier ones are kept apart.
+
+## Formula v2: ranked by the last four quarters, 29.12.2026 (1.2.0)
+Written and committed before any rank was computed with it. The reason is not a result: the analysis itself moved to the last four quarters on the same day, and on 29.12.2026 most annual reports describe a year that ended twelve months ago. The user left the choice to Claude.
+
+What changes: only the period of the filing figures inside the price part and the profitability part.
+- When the last four quarters in the filings are newer than the annual report, and were already filed on the day of the list, the figures come from them.
+- Profit of the common holders is one figure. Operating cash flow and capital spending are a pair: when one of them is missing for the quarters, both stay annual.
+- One period inside each ratio:
+  - profit to market value: profit of the four quarters;
+  - free cash flow to market value: the cash flow pair, both of the four quarters or both annual;
+  - operating cash flow to assets: assets at the end of the same quarter. If they are missing, the whole ratio stays annual;
+  - for financial and real estate companies, profit to equity: equity at the end of the same quarter. If it is missing, the whole ratio stays annual.
+- A company with no newer quarters is ranked by its annual report, and the list says so next to its name. So does a company where only a part stayed annual.
+
+What does not change: equal weight for price, profitability and trend; ranks inside the sector; the trend (12 months without the last); the market value; the treatment of missing data; the entry rules and their thresholds, on the annual report and again on the last four quarters.
+
+Records: the lists saved until today were made by v1. They move as they are to data/top/history-v1.json, with their own tracking, and get no new lists. For the locked list the old record stays inside the encrypted file. v2 starts new records.
+
+The historical test above was run on v1, on annual figures. It says nothing about v2, and it was not run again.
+
+Known limit: four quarters can hold a large one-off item (research bought and written off, an impairment, a gain on a sale), exactly as a full year can. Nothing is cleaned.
