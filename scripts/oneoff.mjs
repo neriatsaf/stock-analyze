@@ -12,11 +12,13 @@ const G = {
   disc: ['IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity', 'IncomeLossFromDiscontinuedOperationsNetOfTax']
 };
 const D = 864e5, days = (a, b) => (Date.parse(b) - Date.parse(a)) / D, has = x => typeof x === 'number' && isFinite(x);
+// סעיפי מכירה שסותרים זה את זה בסימן: לא ידוע אם היה רווח או הפסד (מרתון פטרוליום 2025 תייגה רווח במינוס), ולכן הסכום לא נספר
+const oneSide = v => { const x = v.filter(a => has(a) && a !== 0); return x.some(a => a > 0) && x.some(a => a < 0) ? [] : x; };
 const far = v => v.filter(has).reduce((a, x) => Math.abs(x) > Math.abs(a) ? x : a, 0);
 // val(tag): הערך של התקופה או null
 function kinds(val) {
   const pos = n => { const v = val(n); return has(v) && v > 0 ? v : 0; }, mx = l => Math.max(0, ...l.map(pos)), gw = mx(G.gw);
-  return { rd: mx(G.rd), gw, as: Math.max(mx(G.part), mx(G.all) - gw), sale: -far(G.sale.map(val)), end: -far(G.end.map(val)), disc: -(G.disc.map(val).find(has) ?? 0) };
+  return { rd: mx(G.rd), gw, as: Math.max(mx(G.part), mx(G.all) - gw), sale: -far(oneSide(G.sale.map(val))), end: -far(G.end.map(val)), disc: -(G.disc.map(val).find(has) ?? 0) };
 }
 const med = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 // p: { ni: הרווח של הרגילות, all: הרווח של כל הקבוצה, assets }, base: הסוגים בשלוש השנים שלפני הדוח השנתי האחרון
@@ -29,6 +31,11 @@ export function pick(k, base, p) {
   const r = o.filter(([, a, e]) => Math.abs(e) >= LARGE * Math.abs(p.ni) && !(p.assets > 0 && Math.abs(a) > p.assets)).map(([n, a, e]) => [n, Math.round(a * 10) / 10, Math.round(e * 10) / 10]);
   return r.length ? r : null;
 }
+// סכום שהדוח מתאר במילים ואין לו סעיף מתויג, אחרי שנקרא בדוח עצמו: [סוף השנה, סוג, סכום, תיקון לרווח]
+const READ = {
+  // דוח 2025: רווח של כ־0.8 מיליארד מסיום ההסכם עם רזידאו, 1.22 דולר למניה אחרי מס
+  HON: ['2025-12-31', 'end', -800, -781]
+};
 // c: הקובץ של החברה אחרי compact. מוסיף oo לשנה האחרונה ולארבעת הרבעונים
 export function addOneOff(c, facts) {
   const g = facts['us-gaap'] || {}, L = c.years[c.years.length - 1]; if (!L) return c;
@@ -37,6 +44,7 @@ export function addOneOff(c, facts) {
   const base = c.years.slice(-4, -1).map(y => kinds(n => full(n, y.end))), own = y => has(y.niA) ? y.niA : y.ni, grp = y => has(y.niF) ? y.niF : y.ni;
   const set = (o, r) => { if (r) o.oo = r; else delete o.oo; };
   set(L, pick(kinds(n => full(n, L.end)), base, { ni: own(L), all: grp(L), assets: L.assets }));
+  { const x = READ[c.t]; if (x && x[0] === L.end) L.oo = [...(L.oo || []), x.slice(1)]; }
   const q = c.q; if (!q || !has(q.ni)) return c;
   const len = days(L.end, q.end), cum = (n, e) => last(rows(n).filter(u => Math.abs(days(u.end, e)) <= 12 && Math.abs(days(u.start, u.end) - len) <= 12)), prev = new Date(Date.parse(q.end) - 365 * D).toISOString().slice(0, 10);
   // חלק שלא דווח לא מנוחש: בלי התקופה המקבילה אשתקד השנה המלאה לא נכנסת, כי לא ידוע אם הסכום היה בחלק שיצא מהחישוב
