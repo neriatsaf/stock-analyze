@@ -49,7 +49,7 @@ async function analyze(T, ed, ni, est) {
   // האגף: חברה בלי נתונים רבעוניים, סימול עם נקודה, וקובץ פגום
   const x = (t, o) => ({ t, name: t, sec: 'Chems', V: 1, Q: 0.9, M: 0.8, s: 0.9, ...o }), snap = { list: { date: '2026-12-28', prices: '2026-11-30', scored: 5, pass: 2, top: [x('BRK.B'), x('AAA', { nq: 1 })] }, history: { start: '2026-12-28', cohorts: [] } }, e2 = [], p = page({ errs: e2, snap }).window; await wait(150);
   const S = p.SAP._state; S.ready = true; S.items['BRK-B'] = { t: 'BRK-B', hist: [{ at: '2026-12-28T10:00:00Z', verdict: 'גבולית', score: 80, vc: 'v-hold' }] }; p.document.dispatchEvent(new p.CustomEvent('sap:change'));
-  const li = [...p.document.querySelectorAll('#topSec li')].map(q => q.textContent); ok(/גבולית, 80/.test(li[0]), 'saved analysis of a ticker with a dash is found', li[0]); ok(/נבדקה רק לפי הדוח השנתי/.test(li[1]) && !/נבדקה רק/.test(li[0]), 'a company without quarterly data is marked', li);
+  const li = [...p.document.querySelectorAll('#topSec li')].map(q => q.textContent); ok(/גבולית, 80/.test(li[0]), 'saved analysis of a ticker with a dash is found', li[0]); ok(/נבדקה ודורגה רק לפי הדוח השנתי/.test(li[1]) && !/נבדקה רק/.test(li[0]), 'a company without quarterly data is marked', li);
   ok(/ארבעת הרבעונים האחרונים/.test(p.document.querySelector('#topSec details').textContent), 'explanation mentions the last four quarters');
   let bad = ''; await p.__open({ it: 1e9, salt: 'AA==', iv: 'AA==', ct: 'AA==' }, 'k').catch(e => { bad = e.message; }); ok(bad === 'bad file', 'a broken file cannot hang the page', bad); ok(!e2.length, 'no errors in the section', e2);
   console.log(`v0938 tests: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
