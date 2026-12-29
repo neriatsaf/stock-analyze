@@ -3,8 +3,9 @@
 // בלי חכירות, ריבית לשלם וחוב של קרנות מאוחדות שאין לחברה חבות עליו. שורת ״סך החוב״ מחליפה את החלקים שלה.
 // אפס: המאזן נקרא, יש בו שורות התחייבויות, ואין בו אף שורת חוב. לבדיקה ולתיקון חוב חסר באתר.
 import fs from 'node:fs';
+import { applyDebt, applySti } from './bsapply.mjs';
 const DIR = 'data/inspect/bs', OUT = 'data/edgar-bs.json';
-const DEBT = /\b(debt|borrowings?|notes?(?! receivable)|bonds?|debentures?|loans?|credit (facility|facilities|agreement)|line of credit|revolv\w*|commercial paper|term loan|securiti[sz]ation|mortgages?|convertible|senior (unsecured|secured)|obligations? under|current (maturities|portion) of long-term obligations|(amounts? )?due to banks|bank (overdrafts?|loans?)|securities due within one year)\b|^(long|short)-term obligations\b/i;
+const DEBT = /\b(debt|borrowings?|borrowed funds|notes?(?! receivable)|bonds?|debentures?|loans?|credit (facility|facilities|agreement)|line of credit|revolv\w*|commercial paper|term loan|securiti[sz]ation|mortgages?|convertible|senior (unsecured|secured)|obligations? under|current (maturities|portion) of long-term obligations|(amounts? )?due to banks|bank (overdrafts?|loans?)|securities due within one year)\b|^(long|short)-term obligations\b/i;
 const NOT = /\bCLO\b|fund borrowings|letters? of credit|interest (payable|accrued)|accrued interest|receivable|deferred|tax|derivative|warrant|deposits?|customer|policyholder|(of|issued by) consolidated (funds|vies?|entities|variable|investment|sponsored)|consolidated (funds|vies?|investment products)|\bCIP\b|floor ?plan|performance bonds|guaranty fund|subject to repurchase|ginnie mae|affiliated|non-?recourse|due to (affiliat|related)|payable to|dividend|guarantee|asset retirement|pension|benefit|contingent|earn-?out|unearned|obligations? (to|for) (return|purchase)|repurchase agreements|securities sold|financial instruments|collateral/i;
 // תאריך מכותרת העמודה, גם כשאחריו כתובה היחידה (למשל ״Mar. 31, 2026 USD ($)״)
 const pd = s => { const m = String(s).replace(/\./g, '').match(/[A-Za-z]{3,9} \d{1,2}, \d{4}/); const t = m ? Date.parse(m[0] + ' UTC') : NaN; return isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
@@ -19,8 +20,17 @@ function rescale(f) {
   if (!p || ks.some(k => Math.abs(k - p) > 0.05)) return f;
   return { ...f, _rescaled: p, rows: f.rows.map(r => ({ ...r, vals: r.vals.map(v => typeof v === 'number' ? Math.round(v / Math.pow(10, p) * 10) / 10 : v) })) };
 }
+// שמות שורות בנוסח של מילון המושגים (״Assets, Total״, אצל אנטרג׳י) בסדר הרגיל (״Total Assets״), כדי שהסיכומים וגבולות החלקים יזוהו
+const std = f => ({ ...f, rows: (f.rows || []).map(r => { const m = /^(.+), Total$/.exec(r.label.trim()); return m ? { ...r, label: 'Total ' + m[1] } : r; }) });
+// הרכוש השוטף: שורת ההשקעות לטווח קצר, והשורה הגדולה מבין האחרות שאינן מזומן, לקוחות או מלאי (ראו applySti)
+const STI = /^(short-?term (cash )?(investments?|marketable|securities)|marketable (debt )?securities|investments?( in (marketable )?securities)?( ?[,-] ?current)?$|current (marketable|investments?)|(investments|securities) available[ -]for[ -]sale)/i, STN = /long-term|non-?current|restricted|equity method/i;
+function curLines(f) {
+  f = std(rescale(f)); const e = f.rows.findIndex(r => /^total (current assets|assets, current)$/i.test(r.label.trim())); if (e < 1) return [];
+  return (f.dates || []).map((ds, i) => { const rs = f.rows.slice(0, e).filter(r => typeof r.vals[i] === 'number' && r.vals[i] > 0), st = rs.filter(r => STI.test(r.label.trim()) && !STN.test(r.label)), ot = rs.filter(r => !st.includes(r) && !/\bcash\b|inventor|^total|held.for.sale/i.test(r.label) && !(/receivable/i.test(r.label) && !/\bother\b/i.test(r.label)));
+    return rs.length > 1 ? [pd(ds), [st.length ? Math.round(st.reduce((a, r) => a + r.vals[i], 0) * 10) / 10 : null, Math.max(0, ...ot.map(r => r.vals[i]))]] : null; }).filter(x => x && x[0]);
+}
 function classify(f) {
-  f = rescale(f);
+  f = std(rescale(f));
   // שורה היא התחייבות לפי הכותרת שמעליה (״התחייבויות״, ״התחייבויות שוטפות״), כי סדר השורות בקובץ לא תמיד נשמר
   const EQ = /\b(stock|capital|retained|earnings|deficit|comprehensive|treasury|non-?controlling|noncontrolling|equity|partners|members|redeemable|mezzanine)\b/i;
   const seen = new Set(), liab = [];
@@ -53,7 +63,8 @@ function classify(f) {
     const side = /\bassets?\b/i.test(r.sec || '') && !/liabilit/i.test(r.sec || '') ? 'A' : 'L';
     const key = side + '|' + r.label + '|' + JSON.stringify(r.vals); if (seen.has(key)) continue; seen.add(key);
     // חוב לטווח ארוך שמופיע בחלק ״ההון״ של טבלת ״Capitalization״ (חברות תשתית כמו אטמוס) הוא חוב
-    if ((/liabilit|\bdebt\b|borrowings|long-term obligations|capitali[sz]ation/i.test(r.sec || '') || (/equity/i.test(r.sec || '') && /^(securitized )?long-term debt\b/i.test(r.label.trim()))) && !EQ.test(r.label) && !/^total liabilities\b/i.test(r.label)) liab.push(r);
+    // ״Debt securities״ (בנק אוף אמריקה) היא כותרת בצד הנכסים. בבנקים ההתחייבויות מופיעות לפעמים תחת הכותרת של הפיקדונות
+    if ((/liabilit|\bdebt\b(?! securities)|borrowings|borrowed funds|long-term obligations|capitali[sz]ation|^(interest-bearing )?deposits?\b/i.test(r.sec || '') || (/equity/i.test(r.sec || '') && /^(securitized )?long-term debt\b/i.test(r.label.trim()))) && !EQ.test(r.label) && !/^total liabilities\b/i.test(r.label)) liab.push(r);
   }
   if (liab.length < 2) return null;
   const clean = l => l.replace(/\((see )?notes? [\d, and]+\)/ig, '');
@@ -122,7 +133,7 @@ function classify(f) {
   }
   return out;
 }
-const res = {}, ED = {};
+const res = {}, ED = {}, CA = {};
 for (const fn of fs.existsSync(DIR) ? fs.readdirSync(DIR) : []) {
   const j = JSON.parse(fs.readFileSync(`${DIR}/${fn}`, 'utf8')); const by = {};
   try { ED[j.t] = JSON.parse(fs.readFileSync(`data/edgar/${j.t}.json`, 'utf8')).years || []; } catch (e) { ED[j.t] = []; }
@@ -130,8 +141,9 @@ for (const fn of fs.existsSync(DIR) ? fs.readdirSync(DIR) : []) {
   // מהדוח החדש לישן: ערך מדוח חדש יותר (מוצג מחדש) גובר
   for (const f of j.filings || []) { if (f.err) continue; for (const x of classify(f) || []) if (!(x.end in by)) by[x.end] = x; }
   if (Object.keys(by).length) res[j.t] = by;
+  for (const f of j.filings || []) { if (f.err || !f.rows) continue; for (const [d, v] of curLines(f)) if (!((CA[j.t] ||= {})[d])) CA[j.t][d] = v; }
 }
-fs.writeFileSync(OUT, JSON.stringify({ upd: new Date().toISOString().slice(0, 10), unit: 'USD millions', note: 'debt from the balance sheet table of the 10-K, for companies checked in data/inspect/bs', t: res }));
+fs.writeFileSync(OUT, JSON.stringify({ upd: new Date().toISOString().slice(0, 10), unit: 'USD millions', note: 'debt from the balance sheet table of the 10-K, for companies checked in data/inspect/bs. ca: current assets, by date: [short-term investments line or null, largest other line that is not cash, receivables or inventory]', t: res, ca: CA }));
 console.log(Object.keys(res).length, 'companies');
 // APPLY=1: מוסיף את החוב מהמאזן גם לקבצים הקיימים ב־data/edgar, בלי למשוך את הדוחות מחדש
 if (process.env.APPLY) {
@@ -140,7 +152,7 @@ if (process.env.APPLY) {
   for (const f of fs.readdirSync('data/edgar').filter(f => f.endsWith('.json'))) {
     const t = f.slice(0, -5), bs = res[t] || {}, p = `data/edgar/${f}`;
     const c = JSON.parse(fs.readFileSync(p, 'utf8')); let ch = false;
-    for (const y of c.years || []) { const k = Object.keys(bs).find(e => Math.abs(Date.parse(e) - Date.parse(y.end)) <= 10 * 864e5); if (k && (y.bsDebt !== bs[k].debt || !!y.bsOk !== !!bs[k].ok || !!y.bsCur !== !!bs[k].cur || !!y.bsLease !== !!bs[k].lease || y.bsCurAmt !== bs[k].curAmt || 'bsCurLtd' in y)) { y.bsDebt = bs[k].debt; if (bs[k].ok) y.bsOk = true; else delete y.bsOk; if (bs[k].cur) y.bsCur = true; else delete y.bsCur; if (bs[k].lease) y.bsLease = true; else delete y.bsLease; if (typeof bs[k].curAmt === 'number') y.bsCurAmt = bs[k].curAmt; else delete y.bsCurAmt; delete y.bsCurLtd; ch = true; } else if (!k && ('bsDebt' in y || 'bsOk' in y || 'bsCur' in y || 'bsLease' in y || 'bsCurLtd' in y || 'bsCurAmt' in y)) { delete y.bsDebt; delete y.bsOk; delete y.bsCur; delete y.bsLease; delete y.bsCurLtd; delete y.bsCurAmt; ch = true; } }
+    if (applyDebt(c, bs)) ch = true; if (applySti(c, CA[t])) ch = true;
     if (ch) { fs.writeFileSync(p, JSON.stringify(c)); n++; }
   }
   console.log('applied to', n, 'files');

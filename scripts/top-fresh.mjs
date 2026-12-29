@@ -46,8 +46,8 @@ async function main() {
   if (Object.keys(px).length < 600 || R.all.length < 350 || R.ok.length < 50) { console.log('too few companies, old list kept'); process.exitCode = 1; return; }
   const top = topRows(R.ok); let H = null, was = null; const old = J(F);
   if (old) { try { const o = unseal(old, KEY); H = o.history; was = o.list; } catch { console.log('old record cannot be opened with this key, kept aside'); fs.writeFileSync(`data/top/fresh-until-${old.date}.json`, JSON.stringify(old)); } }
-  // מחירים ישנים מאלה שכבר ברשימה (למשל ביום חג) לא מחליפים אותה
-  if (was && was.prices > R.pd) { console.log('older prices, old list kept'); return; }
+  // מחירים שאינם חדשים מאלה שכבר ברשימה מיום קודם (למשל ביום חג) לא מחליפים אותה. באותו יום מותר לחשב שוב, למשל אחרי תיקון
+  if (was && (was.prices > R.pd || (was.prices === R.pd && was.date < D))) { console.log('older prices, old list kept'); return; }
   H = record(H, D, { prices: 'last close' });
   addDay(H, D, R.pd, top.map(x => x.t)); track(H, S, SH); for (const p of H.prev || []) track(p, S, SH);
   const out = { list: { formula: 'v1', date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top, sectors: bySector(R.all, R.ok) }, history: H };
