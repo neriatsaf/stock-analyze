@@ -400,5 +400,5 @@ async function main() {
   if (ok) fs.writeFileSync(path.join(PIT, '_leak.json'), JSON.stringify({ upd: new Date().toISOString(), note: 'fields: values written. oldLate: fields where the old tag choice would have taken a value first filed more than 30 days after the year report; oldLateDiff: of those, value differs by more than 1%. lateFields: fields first filed more than 30 days after the year report (now dated and dropped until filed)', ...LEAK }));
   console.log(`updated ${ok}, missing ${miss.length}${miss.length ? ': ' + miss.slice(0, 30).join(' ') : ''}, total ${have.length}`);
 }
-export { compact, ownProfit, quarter };
+export { compact, ownProfit, quarter, parseInstance, repOf };
 if (!process.env.EDGAR_NO_RUN) main().catch(e => { console.error(e); process.exit(1); });

@@ -262,7 +262,7 @@ header h1{font-size:clamp(30px,7vw,40px)}
 .sap-row .sap-go.sap-open{background:none;box-shadow:none;color:var(--blue);padding:4px 6px}
 .sap-row{padding:0 2px}
 .sap-more{margin-top:12px}.sap-more details.more{border-top:1px solid var(--line)}.sap-more .actions{flex-direction:column;align-items:stretch}
-main:has(#report .hero) #goMsg.ok{display:none}
+main:has(#report .hero) #goMsg.ok:not(.keep){display:none}
 body:has(#report .hero) footer{display:none}
 .ibtn{flex:none;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;display:grid;place-items:center;background:transparent;color:var(--mute);font-size:18px}
 .ibtn:hover{background:var(--card2);color:var(--ink)}
@@ -289,6 +289,7 @@ dialog.drawer[open]{animation:drawIn .22s ease-out}
 .mgrp>details.grp:first-of-type{border-top:0}
 #infoTitle:focus{outline:none}
 #menuKeys:has(#keySaved[hidden]):not(:has(#clBox)){display:none}
+.via{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px;font-size:14px;color:var(--mute)}.via .seg{background:var(--line)}.via .seg label{flex:none;white-space:nowrap}.via[hidden],#clFill[hidden]{display:none}#clFill{text-align:center}
 #clBox{margin-top:12px}#clBox .kr{display:flex;gap:8px;margin-top:6px}#clBox .kr input{flex:1;min-width:0}#clBox label.sw{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}#clBox label.sw input{inline-size:20px;block-size:20px;accent-color:var(--blue);flex:none}#clBox .msg:empty{display:none}
 .mgrp[hidden]{display:none}
 .keybox details.tip{margin-top:0}.keybox details.tip summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--blue);font-size:14px;list-style:none}
@@ -487,7 +488,9 @@ main:has(#goMsg.busy) #topSec{opacity:.5;pointer-events:none}
       </div>
       <p class="small"><a id="provLink" target="_blank" rel="noopener noreferrer">איפה מקבלים מפתח חינמי</a></p>
     </div>
+    <div class="via" id="viaBox" hidden><span id="viaT">ניתוח עם</span><div class="seg" role="radiogroup" aria-labelledby="viaT"><label><input type="radio" name="via" id="via-key" checked><span>מפתחות הנתונים</span></label><label><input type="radio" name="via" id="via-cl"><span>Claude</span></label></div></div>
     <div class="msg" id="goMsg" role="status" aria-live="polite"></div>
+    <div id="clFill" hidden></div>
     <div id="demos" hidden></div>
     <div class="demo-note" id="demoNote" hidden><span id="demoTxt"></span><button type="button" class="sm" id="clearBtn">ניקוי</button></div>
     <input type="hidden" id="ticker">

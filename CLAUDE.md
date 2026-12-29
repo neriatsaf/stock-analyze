@@ -11,7 +11,7 @@
 ## פקודות
 
 ```sh
-python3 src/build.py 1.1.0 /tmp/build
+python3 src/build.py 1.2.0 /tmp/build
 NODE_PATH=tests/node_modules sh tests/run-all.sh index.html
 NODE_PATH=tests/node_modules node scripts/screens.mjs index.html /tmp/screens
 ```

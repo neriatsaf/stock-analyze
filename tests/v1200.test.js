@@ -1,0 +1,57 @@
+// בדיקות לגרסה 1.2.0, על תשובות מומצאות בלבד: ניתוח שלם עם Claude באתר, השלמת נתונים חסרים, והבחירה ביניהם. הרצה: SA_HTML=path node v1200.test.js
+const fs = require('fs'), path = require('path'), { JSDOM } = require('jsdom');
+// אותה סביבה מדומה כמו ב־v1100
+const { open, sse, good, deepTxt, err, F, wait, KEY, U } = new Function('require', 'process', 'const TextDecoder=globalThis.TextDecoder;' + fs.readFileSync(path.join(__dirname, 'v1100.test.js'), 'utf8').split('\n(async () =>')[0] + '\nreturn { open, sse, good, deepTxt, err, F, wait, KEY, U };')(require, process);
+let pass = 0, fail = 0; const ok = (c, n, x) => { if (c) pass++; else { fail++; console.log('FAIL', n, x !== undefined ? JSON.stringify(x).slice(0, 900) : ''); } };
+// שנת התחזית הראשונה מסתיימת יותר מ־91 יום מהיום, כמו באפליקציה
+const Y1 = new Date(Date.now() + 91 * 864e5).getUTCFullYear(), src = 'https://src.test/n', f = (value, o = {}) => ({ value, period: '2026-09-30', source: src, ...o });
+const num = { ticker: 'ZZZ', name: 'Zed Corp', sector: 'it', sectorName: 'Information Technology', reportingCurrency: 'USD', marketCap: 5000, fy1End: `${Y1}-12-31`, industry: '', history: [5, 4, 3, 2, 1].map(k => Y1 - k).map((y, i) => ({ year: +y, fiscalYearEnd: `${y}-12-31`, revenue: 760 + i * 60, netIncome: 100, freeCashFlow: 130, operatingCashFlow: 150, operatingIncome: 140, equity: 500, dilutedEps: 1, pe: 20 })),
+  fields: { price: f(50), shares: f(100), revTTM: f(1000), niTTM: f(100), cash: f(100), debt: f(200), ni1: f(110), ni2: f(120), ni3: f(130), eps1: f(1.1), eps2: f(1.2), rev2: f(1160), revGrowth: f(6), revGrowth3y: f(6), profitYears: f(5), curRatio: f(2), roic: f(15), dilution: f(0), insiderPct: f(4), fcfTTM: f(130), sbcTTM: f(5), productRevenue: { value: 'yes', source: src }, country: { value: 'us', source: src } }, revForecast: [{ year: Y1, fiscalYearEnd: `${Y1}-12-31`, revenue: 1100, netIncome: 110 }, { year: Y1 + 1, fiscalYearEnd: `${Y1 + 1}-12-31`, revenue: 1160, netIncome: 120 }] };
+// ציטוטים מפצלים את הטקסט: כמה חלקים אחרי החיפוש, עם משפט לפני
+function split(obj, o = {}) {
+  const t = 'הנה הנתונים:\n' + JSON.stringify(obj), n = 7, ev = [{ type: 'message_start', message: { usage: {} } }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '{"a":' } }, { type: 'content_block_stop', index: 0 }, { type: 'content_block_start', index: 1, content_block: { type: 'server_tool_use', id: 's', name: 'web_search', input: {} } }, { type: 'content_block_stop', index: 1 }, { type: 'content_block_start', index: 2, content_block: { type: 'web_search_tool_result', tool_use_id: 's', content: [] } }, { type: 'content_block_stop', index: 2 }];
+  const k = Math.ceil(t.length / n); for (let i = 0; i < n; i++) ev.push({ type: 'content_block_start', index: 3 + i, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 3 + i, delta: { type: 'text_delta', text: t.slice(i * k, i * k + k) } }, { type: 'content_block_stop', index: 3 + i });
+  ev.push({ type: 'message_delta', delta: { stop_reason: o.stop || 'end_turn' }, usage: U }, { type: 'message_stop' });
+  const b = new TextEncoder().encode(ev.map(e => `data: ${JSON.stringify(e)}\n\n`).join('')); let i = 0;
+  return { ok: true, status: 200, headers: { get: () => null }, body: { getReader: () => ({ read: async () => i >= b.length ? { done: true } : { done: false, value: b.slice(i, i += 301) }, cancel: async () => {} }) } };
+}
+const N = c => c.kind === 'num' ? split(num) : null, noProv = w => w.localStorage.removeItem('sa.key.fmp');
+(async () => {
+  // הבחירה
+  let r = await open(); ok(!r.$('viaBox').hidden && r.$('via-key').checked && !r.$('via-cl').checked, 'both keys: a choice, the data keys first');
+  await r.go(); ok(!r.calls.some(c => c.kind === 'num') && r.urls.some(u => /financialmodelingprep/.test(u)), 'data keys chosen: numbers from the provider');
+  r = await open({ key: null }); ok(r.$('viaBox').hidden, 'no Claude key: no choice shown'); await r.go(); ok(!r.calls.length && r.$('clFill').hidden, 'and no completion button');
+  // רק מפתח של Claude: בלי לשאול
+  r = await open({ set: noProv, api: N }); ok(r.$('viaBox').hidden && r.$('keyBox').hidden && /הוספת מפתח של ספק נתונים/.test(r.tx('#clBox')), 'only a Claude key: no choice, no provider form in the way, a way to add one in the menu'); await r.go();
+  ok(!r.urls.some(u => /financialmodelingprep|alphavantage/.test(u)) && r.calls.filter(c => c.kind === 'num').length === 1, 'numbers from Claude'); ok(/השאלות נענו לפי הערכה של Claude/.test(r.msg()), 'finished', r.msg());
+  r.d.querySelector('[data-cl=prov]').click(); ok(!r.$('keyBox').hidden, 'the provider form opens from the menu');
+  // ניתוח שלם עם Claude, כשיש שני מפתחות
+  r = await open({ api: N }); r.$('via-cl').checked = true; await r.go(); const c = r.calls;
+  ok(c.map(x => x.kind).join() === 'num,ans,ans,deep', 'numbers and answers, a second look, the written analysis', c.map(x => x.kind)); ok(!c[0].b.output_config.format && c[0].b.tools[0].max_uses === 10 && c[0].q.headers['x-api-key'] === KEY, 'numbers: free form, capped searches');
+  ok(r.$('f-price').value === '50' && r.$('f-niTTM').value === '100' && r.w.__in('AUTO.via') === 'claude' && /טקסט על business/.test(r.tx('#report .deep')), 'the split answer is read whole', r.num()); ok(/כ־\$0\.94/.test(r.msg()) && /\$0\.94/.test(r.tx('#report [data-cost]')) && (r.msg().match(/עלות/g) || []).length === 1, 'one cost line with everything', r.msg());
+  ok(!r.errs.length && !JSON.stringify(Object.entries(r.w.localStorage)).replace(`["sa.key.claude","${KEY}"]`, '').includes('sk-ant'), 'no errors, the key is not in the saved analysis', r.errs);
+  for (const [n, a, re] of [['wrong key', () => err(401, 'invalid x-api-key'), /לא קיבל את המפתח/], ['no credit', () => err(400, 'Your credit balance is too low'), /היתרה/], ['not json', c => c.kind === 'num' ? sse('שלום') : null, /לא החזיר תשובה/]]) { const x = await open({ api: a }); x.$('via-cl').checked = true; await x.go(); ok(re.test(x.msg()) && !x.msg().includes('sk-ant') && !x.$('goBtn').disabled && x.$('stopBtn').hidden, 'Claude analysis, ' + n, x.msg()); }
+  { const x = await open({ api: c => c.kind === 'num' ? sse(JSON.stringify({ error: 'not_found' })) : null }); x.$('via-cl').checked = true; await x.go(); ok(/לא מצאתי חברה/.test(x.msg()), 'unknown company', x.msg()); }
+  // הספק מסרב לחברה: הצעה לנתח עם Claude
+  { const x = await open({ api: N, set: w => setTimeout(() => { const o = w.fetch; w.fetch = async (u, q) => /financialmodelingprep/.test(String(u)) && !/search/.test(String(u)) ? { ok: false, status: 402, json: async () => ({ 'Error Message': 'Premium' }), text: async () => 'Premium' } : o(u, q); }, 0) }); await x.go(); const b = [...x.d.querySelectorAll('#goMsg .pick')].find(b => /ניתוח עם Claude/.test(b.textContent)); ok(b && !x.calls.length, 'the provider refuses: an offer, nothing is sent alone', x.msg()); if (b) { b.click(); await wait(1500); ok(x.calls.some(c => c.kind === 'num'), 'the offer starts the Claude analysis'); } }
+  // השלמה
+  const gaps = { off: true }, before = async o => { const x = await open({ ...gaps, ...o }); await x.go(); return x; }, fill = o => c => c.kind === 'fill' ? split({ ticker: 'ZZZ', fields: o }) : null, press = async x => { x.$('clFillBtn').click(); await wait(100); for (let i = 0; i < 40 && /busy/.test(x.$('goMsg').className); i++) await wait(40); await wait(60); };
+  r = await before({}); const miss = r.w.__in('clMissing()'); ok(!r.$('clFill').hidden && miss.length > 0 && miss.every(k => r.$('f-' + k).value === '') && !r.calls.length, 'a button for what is missing, nothing is sent alone', miss); ok(miss.includes('insiderPct'), 'insider holding is missing here', miss);
+  const had = r.w.__in("CONFIG.fields.map(f => [f.k, document.getElementById('f-' + f.k).value])");
+  r = await before({ api: fill({ insiderPct: f(12.5), price: f(999), niTTM: f(5) }) }); await press(r); const cf = r.calls.filter(c => c.kind === 'fill');
+  ok(cf.length === 1 && cf[0].b.tools[0].max_uses === 5 && miss.every(k => cf[0].b.messages[0].content.includes(`- ${k}: `)) && !cf[0].b.messages[0].content.includes('- price: '), 'asks only for what is missing');
+  ok(r.$('f-insiderPct').value === '12.5' && had.every(([k, v]) => v === '' || r.$('f-' + k).value === v), 'fills the gap, never replaces a number', r.num());
+  ok(/הושלמו עם Claude, ולא מהספק או מהדוחות: .*12\.5%.*src\.test/.test(r.tx('#report [data-clf]')) && r.d.querySelector(`#report [data-clf] a[href="${src}"]`) && [...r.d.querySelectorAll('#srcList li')].some(l => /הושלם עם Claude/.test(l.textContent) && l.querySelector(`a[href="${src}"]`)), 'marked in the result, with a link to its source', r.tx('#srcList')); ok(/השלים נתון אחד/.test(r.msg()) && /עלות Claude בהשלמה הזו/.test(r.msg()), 'says what came in and what it cost', r.msg()); ok(r.$('goMsg').classList.contains('keep') && r.$('clFill').hidden, 'the message stays on screen, and what was already searched is not offered again'); ok(!r.errs.length, 'no errors', r.errs);
+  // ערכים שלא נכנסים
+  r = await before({ api: fill({ insiderPct: f(140) }) }); await press(r); ok(r.$('f-insiderPct').value === '' && /לא נכנסו: .*לא סביר/.test(r.msg()) && !r.w.__in('AUTO.clf'), 'an impossible value stays out', r.msg());
+  r = await before({ api: fill({ insiderPct: f(12, { source: '' }) }) }); await press(r); ok(r.$('f-insiderPct').value === '' && /בלי מקור/.test(r.msg()), 'no source: stays out', r.msg());
+  r = await before({ api: c => c.kind === 'fill' ? split({ ticker: 'QQQ', fields: { insiderPct: f(12) } }) : null }); await press(r); ok(r.$('f-insiderPct').value === '' && /לא הצליחה/.test(r.msg()), 'another company: nothing', r.msg());
+  const k0 = r.tx('#report .kpi'); r = await before({ api: () => err(429, 'slow', null, '90') }); await press(r); ok(r.tx('#report .kpi') === k0 && /יותר מדי בקשות/.test(r.msg()) && !r.$('clFill').hidden, 'a failure leaves the result and the button', r.msg());
+  const vet = (k, v, o) => r.w.__in(`clVet(${JSON.stringify(k)}, ${JSON.stringify(f(v, o))})`);
+  for (const [k, v, good] of [['shares', 100, 1], ['shares', 1e8, 0], ['shares', 0.1, 0], ['cash', 100, 1], ['cash', 1e5, 0], ['ni2', 120, 1], ['ni2', 120000, 0], ['eps2', 1.2, 1], ['eps2', 90, 0], ['rev2', 1100, 1], ['rev2', 1.1, 0], ['debtDue', 100, 1], ['debtDue', 900, 0], ['curRatio', 2, 1], ['curRatio', 200, 0], ['price', 50, 1], ['revTTM', 1000, 1], ['revTTM', 1e6, 0], ['fcfTTM', 1e5, 0]]) ok((vet(k, v) === null) === !!good, `check of ${k} ${v}`, vet(k, v)); ok(vet('cash', 100, { source: 'javascript:alert(1)' }) === 'בלי מקור', 'only a web address is a source');
+  // מטבע אחר: בלי סכומים
+  r.w.__in("AUTO.fx = 'x'; for (const k of ['cash', 'curRatio']) document.getElementById('f-' + k).value = ''"); ok(!r.w.__in('clMissing()').includes('cash') && r.w.__in('clMissing()').includes('curRatio'), 'another currency: ratios only');
+  // עצירה באמצע השלמה
+  { const x = await before({ api: c => c.kind === 'fill' ? new Promise(() => {}) : null }); x.$('clFillBtn').click(); await wait(80); const v = x.tx('#report .verdict'); ok(!x.$('stopBtn').hidden, 'completion can be stopped'); x.$('stopBtn').click(); await wait(60); ok(x.calls.at(-1).q.signal.aborted && x.tx('#report .verdict') === v && !x.$('goBtn').disabled && !x.$('clFill').hidden, 'stopped: the result stays', x.msg()); }
+  console.log(`v1200 tests: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})();

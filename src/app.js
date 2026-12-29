@@ -1091,7 +1091,7 @@ function mergeEdgar(o, ed) {
 // שדות מחושבים מהסדרות: שולי רווח בעבר, תזרים מול רווח, תשואה על ההון, צמיחה למניה בעבר, מכפיל ביחס למדד
 function extraSources(xi, rfR, indLine, viaSearch) {
   if (indLine) addSource({ label: 'ענף', shown: indLine });
-  addSource({ label: 'ריבית', shown: rfR ? `תשואת אג״ח ארה״ב ל־10 שנים ${rfR.v}% (${rfR.src})` : `תשואת אג״ח ארה״ב ל־10 שנים לא ${MODE === 'claude' ? 'נמצאה בחיפוש' : 'התקבלה מהספק'}, אז נלקחה ברירת המחדל באתר: ${T.rfDef}%, 18.12.2026` });
+  addSource({ label: 'ריבית', shown: rfR ? `תשואת אג״ח ארה״ב ל־10 שנים ${rfR.v}% (${rfR.src})` : `תשואת אג״ח ארה״ב ל־10 שנים לא ${viaSearch ? 'נמצאה בחיפוש' : 'התקבלה מהספק'}, אז נלקחה ברירת המחדל באתר: ${T.rfDef}%, 18.12.2026` });
   if (xi && xi.edgar) addSource({ label: 'היסטוריה', shown: `דוחות שנתיים מ־${xi.edgar.from} עד ${xi.edgar.to} מהמאגר של רשות ניירות הערך האמריקאית (SEC EDGAR), עודכן ${xi.edgar.upd}`, source: 'https://www.sec.gov/edgar/search/' });
   else if (viaSearch) addSource({ label: 'היסטוריה', shown: 'מהחיפוש ברשת (כ־5 שנים). לחברה הזו אין דוחות במאגר של רשות ניירות הערך האמריקאית, או שהם לא נטענו' });
   else addSource({ label: 'היסטוריה', shown: 'אין עדיין דוחות מהמאגר של רשות ניירות הערך האמריקאית לחברה הזו, אז ההיסטוריה מהספק בלבד (כ־5 שנים)' });
@@ -2250,7 +2250,7 @@ function checksHTML(res, openQ) {
     ${ck ? `<ul class="ckl">${ck}</ul>` : ''}
     ${okL.length ? `<details class="more"><summary>עברו <span class="small">${N(String(okL.length))}</span></summary><div class="in"><ul class="ckl">${okL.map(r => li(r, false)).join('')}</ul></div></details>` : ''}
     ${open.length ? `<details class="more"><summary>לבדיקה שלך <span class="small">${N(String(open.length))}</span></summary><div class="in"><p class="small">אין עליהן נתונים, ולכן הן לא נספרות בציון.</p><ul class="openq">${open.map(t => `<li>${B(t)}</li>`).join('')}</ul></div></details>` : ''}
-    ${qc.tot ? `<p class="small ck-q">${qText(qc)}</p>` : ''}
+    ${qc.tot ? `<p class="small ck-q">${qText(qc)}</p>` : ''}${clfLine()}
   </section>`;
 }
 
@@ -3022,14 +3022,14 @@ function applyData(data, opts) {
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
   for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-  AUTO.on = true; AUTO.sic = typeof opts.sic === 'number' ? opts.sic : null; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; AUTO.clq = null; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; QTR = opts.qtr || null; REP = opts.rep || null; relabelFiscal();
+  AUTO.on = true; AUTO.sic = typeof opts.sic === 'number' ? opts.sic : null; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; AUTO.clq = null; AUTO.clf = null; AUTO.via = opts.via || ''; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; QTR = opts.qtr || null; REP = opts.rep || null; relabelFiscal();
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   return n;
 }
 // התוצאה של אותו ניתוח התעדכנה בלי חיפוש חדש: מעדכנים גם את מה שנשמר בהיסטוריה
-function sapRefresh() { if (window.SAP && SAP.refresh && AUTO.on && LAST) SAP.refresh(LAST.main, { Y, ver: CONFIG.meta.version, mode: MODE, raw: MODE === 'claude' ? RAW : null }); }
+function sapRefresh() { if (window.SAP && SAP.refresh && AUTO.on && LAST) SAP.refresh(LAST.main, { Y, ver: CONFIG.meta.version, mode: AUTO.via || MODE, raw: AUTO.via === 'claude' ? RAW : null }); }
 let RAW = null;
-function showResult() { run(); if (window.SAP && AUTO.on && LAST) SAP.saved(LAST.main, LAST.other, { auto: true, Y, ver: CONFIG.meta.version, mode: MODE, ticker: $('ticker').value, raw: MODE === 'claude' ? RAW : null }); const r = $('report'); r.classList.remove('fresh'); void r.offsetWidth; r.classList.add('fresh'); r.scrollIntoView({ block: 'start' }); }
+function showResult() { run(); if (window.SAP && AUTO.on && LAST) SAP.saved(LAST.main, LAST.other, { auto: true, Y, ver: CONFIG.meta.version, mode: AUTO.via || MODE, ticker: $('ticker').value, raw: AUTO.via === 'claude' ? RAW : null }); const r = $('report'); r.classList.remove('fresh'); void r.offsetWidth; r.classList.add('fresh'); r.scrollIntoView({ block: 'start' }); }
 
 /* --- Claude: שתי בקשות במקביל, מספרים ותשובות --- */
 const FETCH_KEYS = ['name', 'country', 'productRevenue', 'biotech', 'price', 'shares', 'insiderPct', 'revGrowth', 'revGrowth3y', 'profitYears', 'revTTM', 'revPeak', 'niTTM', 'niPeak', 'niRest', 'ni1', 'ni2', 'ni3', 'ni4', 'ni5', 'eps1', 'eps2', 'eps3', 'eps4', 'eps5', 'rev2', 'dilution', 'cash', 'debt', 'debtDue', 'fcfTTM', 'sbcTTM', 'intCov', 'curRatio', 'roic'];
@@ -3206,7 +3206,7 @@ Return ONLY a JSON object, no prose:
 Leave out anything you did not find; never invent numbers.`;
 }
 // בודק את שער ההמרה שבתשובה, הופך שער שהגיע הפוך, ומבקש בנפרד את מה שחסר. מחזיר ok כשיש שער סביר
-async function fixForeign(out, cur, forceShares, cp) {
+async function fixForeign(out, cur, forceShares, cp, ask) {
   const T0 = String(out.ticker || '').toUpperCase().split('.')[0];
   const f = out.fx && typeof out.fx === 'object' ? out.fx : (out.fx = {});
   let r = num(f.usdPerUnit);
@@ -3214,7 +3214,7 @@ async function fixForeign(out, cur, forceShares, cp) {
   const need = { fx: !fxOk(cur, r), mc: !pos(num(out.marketCap)) || !!forceShares, adr: (ADR_RATIO[T0] == null && !(out.adrRatio && pos(num(out.adrRatio.value)))) || !!forceShares };
   if (need.fx || need.mc || need.adr) {
     busyMsg(need.fx ? `מחפש שער המרה עדכני של ${cur} לדולר…` : 'משלים כמה נתונים על היחידה שנסחרת בארה״ב…');
-    const a = await sampleApi.json(fxPrompt(out, cur, need), { webSearch: true, modelTier: 'default' }).catch(() => null);
+    const a = await ask(fxPrompt(out, cur, need), 'fx').catch(() => null);
     if (RAW) RAW.fx = cp(a);
     if (a && typeof a === 'object' && !a.error) {
       const g = a.fx && typeof a.fx === 'object' ? a.fx : {}, u = num(g.usdPerUnit), pu = num(g.unitsPerUsd);
@@ -3235,8 +3235,9 @@ async function fixForeign(out, cur, forceShares, cp) {
   }
   return { ok: fxOk(cur, r) };
 }
-async function goClaude(q0) {
-  const msg = $('goMsg'), my = RUN;
+// ask: איך שואלים את Claude. בדף בקלוד דרך הדף, ובאתר דרך המפתח של המשתמש (k: שאלה לפי סוג, וההודעות של המסלול הזה)
+async function goClaude(q0, k) {
+  const msg = $('goMsg'), my = RUN, ask = k ? k.ask : p => sampleApi.json(p, { webSearch: true, modelTier: 'default' }), bad = k ? k.err : claudeErr, cost = () => k ? k.cost() : '';
   const nm = lookupName(q0);
   if (!nm.hit && nm.alts.length) return showPicks(nm.alts, 'כמה חברות מתאימות לשם הזה. בחרו אחת:');
   const q = nm.hit ? `${nm.hit.n} (${nm.hit.s})` : q0;
@@ -3251,10 +3252,10 @@ async function goClaude(q0) {
     ({ out, pAns, fyShift, filled, cur } = P); RAW = P.raw;
   } else {
     busyMsg(`מחפש נתונים על ${q}. זה לוקח דקה או שתיים…`);
-    const pNum = sampleApi.json(numbersPrompt(q), { webSearch: true, modelTier: 'default' });
-    pAns = sampleApi.json(answersPrompt(q), { webSearch: true, modelTier: 'default' });
+    const pNum = ask(numbersPrompt(q), 'numbers');
+    pAns = ask(answersPrompt(q), 'answers', Object.keys(QEN));
     pAns.catch(() => {});
-    try { out = await pNum; } catch (e) { return my === RUN ? claudeErr(e) : undefined; }
+    try { out = await pNum; } catch (e) { return my === RUN ? bad(e) : undefined; }
     // התשובות הגולמיות של החיפוש נשמרות עם הניתוח בהיסטוריה, כדי שאפשר יהיה להריץ אותו שוב בדיוק בבדיקת דיוק
     RAW = { v: 1, at: new Date().toISOString(), q: q0, numbers: cp(out) };
     if (my !== RUN) return;
@@ -3264,7 +3265,7 @@ async function goClaude(q0) {
     const need = fillNeeds(out, cur);
     if (need.keys.length || need.pe || need.cf) {
       busyMsg(`חסרים כמה נתונים חיוניים, אז אני מחפש אותם שוב בחיפוש ממוקד…`);
-      const fill = await sampleApi.json(fillPrompt(out, need, cur), { webSearch: true, modelTier: 'default' }).catch(() => null);
+      const fill = await ask(fillPrompt(out, need, cur), 'fill').catch(() => null);
       if (my !== RUN) return;
       filled = mergeFill(out, fill, need);
       RAW.fill = cp(fill);
@@ -3274,7 +3275,7 @@ async function goClaude(q0) {
   // אם בכל זאת עוצרים, מה שנאסף נשמר, וניסיון חוזר משלים רק את מה שחסר
   const keep = (why, shares) => { PENDING = { q: key, at: Date.now(), out, pAns, fyShift, filled, cur, raw: RAW, shares: !!shares }; return say(msg, why + ' מה שנאסף נשמר, ולחיצה נוספת על ״נתח״ תשלים רק את מה שחסר, בלי לחפש הכול מחדש.', false); };
   if (cur && cur !== 'USD') {
-    const fr = await fixForeign(out, cur, P && P.shares, cp);
+    const fr = await fixForeign(out, cur, P && P.shares, cp, ask);
     if (my !== RUN) return;
     if (!fr.ok) return keep(curStop(out.name || q0, cur, 'לא מצאתי עכשיו שער המרה אמין לדולר, גם בחיפוש נפרד רק לשער.'));
   }
@@ -3354,7 +3355,7 @@ async function goClaude(q0) {
     if (pos(L.rev) && fy1 != null && revF[fy1] < 0.8 * L.rev) { revF = null; revFNote = `תחזית ההכנסות לא מוצגת בגרף, כי היא נמוכה בהרבה מההכנסות שדווחו (${Math.round(L.rev).toLocaleString('en-US')} מיליון ב־${L.y}), וכנראה נמדדת אחרת`; }
   }
   const rep = data._rep && data._rep.length ? data._rep : null; delete data._rep;
-  const n = applyData(data, { rep, sic: data._sic, ticker, hist, analyst: an, revF, niF, fx: fxNote, rfSrc: rfR && rfR.src, sanity: sanity(data, { mcap, hist, an, fd }), secM: imC ? imC.secM : sc.m });
+  const n = applyData(data, { via: 'claude', rep, sic: data._sic, ticker, hist, analyst: an, revF, niF, fx: fxNote, rfSrc: rfR && rfR.src, sanity: sanity(data, { mcap, hist, an, fd }), secM: imC ? imC.secM : sc.m });
   for (const [k, b] of edEst) addSource({ label: FMAP[k].l, shown: b });
   if (revFNote) addSource({ label: 'תחזית הכנסות', shown: revFNote });
   if (an) addSource({ label: 'המלצות אנליסטים', shown: anSummary(an), period: an.date, source: an.src });
@@ -3368,17 +3369,17 @@ async function goClaude(q0) {
   if (my === RUN && RAW) RAW.answers = cp(ans);
   if (my !== RUN) return;
   if (!ans || typeof ans !== 'object' || !ans.answers || typeof ans.answers !== 'object' || (ticker && ans.ticker && !sameT(ans.ticker, ticker))) {
-    say(msg, `נאספו ${n} נתונים. את השאלות על העסק לא הצלחתי לבדוק, אז המסקנה מבוססת על המספרים.`, true); run(); sapRefresh(); goDeep(q, ticker); return;
+    say(msg, `נאספו ${n} נתונים. את השאלות על העסק לא הצלחתי לבדוק, אז המסקנה מבוססת על המספרים.${cost()}`, true); run(); sapRefresh(); if (k) k.deep(q, ticker); else goDeep(q, ticker); return;
   }
-  const rechecked = await recheckAnswers((p) => sampleApi.json(p, { webSearch: true, modelTier: 'default' }), ans, data.name, ticker, my);
+  const rechecked = await recheckAnswers((p, w) => ask(p, 'recheck', w), ans, data.name, ticker, my);
   if (!rechecked) return;
   const qa = takeAnswers(ans, rechecked);
   AUTO.qsrc = 'claude';
   setQual(qa, false);
   run(); sapRefresh();
   const qc = qCount(LAST && LAST.main);
-  say(msg, `נאספו ${n} נתונים, ו־${qcN(qc)} השאלות נענו לפי הערכה של Claude.${fxMsg}`, true);
-  goDeep(q, ticker);
+  say(msg, `נאספו ${n} נתונים, ו־${qcN(qc)} השאלות נענו לפי הערכה של Claude.${fxMsg}${cost()}`, true);
+  if (k) k.deep(q, ticker); else goDeep(q, ticker);
 }
 // חיפוש ממוקד אחד נוסף, רק לשאלות החשובות (חיוניות או סימני אזהרה) שנענו בביטחון נמוך, בלי מקור או לא נענו.
 // תשובה חדשה מחליפה רק כשיש לה מקור ספציפי וביטחון שאינו נמוך. הכלל שביטחון נמוך הוא גבולי לא משתנה.
@@ -3392,7 +3393,7 @@ async function recheckAnswers(ask, ans, name, ticker, my, only) {
   busyMsg(`${weakIds.length === 1 ? 'שאלה חשובה אחת נענתה' : `${weakIds.length} שאלות חשובות נענו`} בלי מקור ברור, אז אני מחפש שוב רק אותן…`);
   const rc = await ask(recheckPrompt(name, ticker, weakIds), weakIds).catch(() => null);
   if (my !== RUN) return null;
-  if (RAW && MODE === 'claude') { try { RAW.recheck = JSON.parse(JSON.stringify(rc)); } catch (e) { RAW.recheck = null; } }
+  if (RAW && (MODE === 'claude' || AUTO.via === 'claude')) { try { RAW.recheck = JSON.parse(JSON.stringify(rc)); } catch (e) { RAW.recheck = null; } }
   if (rc && typeof rc === 'object' && rc.answers && typeof rc.answers === 'object' && !(ticker && rc.ticker && !sameT(rc.ticker, ticker)))
     for (const id of weakIds) { const it = rc.answers[id]; if (!qWeak(it)) { ans.answers[id] = it; rechecked.push(id); } }
   return rechecked;
@@ -3715,7 +3716,7 @@ async function goProv(q) {
     // מפתח שהודבק נשמר אם הספק קיבל אותו, גם אם המניה עצמה לא הייתה זמינה אצלו
     const keyOk = typed && (prov === tp || ['premium', 'limit', 'empty', 'other'].includes(fails[tp]));
     if (keyOk) { store.set('sa.key.' + tp, typed); $('apiKey').value = ''; }
-    if (!data) { if (keyOk || (!typed && PROVS.some(keyOf))) { $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved(); } return explainFail(m.s, fails, keys, lastErr, typed ? tp : null, why); }
+    if (!data) { if (keyOk || (!typed && PROVS.some(keyOf))) { $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved(); } explainFail(m.s, fails, keys, lastErr, typed ? tp : null, why); return offerCl(m.s); }
     store.set('sa.prov', prov); $('apiKey').value = ''; $('keyBox').hidden = true; $('keySaved').hidden = false; showKeySaved();
     let fxMsg = '', fxNote = null;
     if (data._cur && data._cur !== 'USD') {
@@ -3807,7 +3808,7 @@ $('keyDel').addEventListener('click', () => { for (const p of PROVS) store.set('
 // בקשה ישירה מהדפדפן ל־Anthropic, בלי ספרייה: האתר הוא קובץ אחד, וספרייה מאתר אחר הייתה מקבלת גישה למפתח.
 // המפתח נשמר רק בדפדפן ונשלח רק בכותרת של הבקשה לכתובת הזו. הוא לא נכנס לכתובות, להיסטוריה, לייצוא או להודעות.
 // המחירים בדולר למיליון יחידות טקסט, מהמחירון של Anthropic, 29.12.2026: קלט, פלט, קריאה מהזיכרון, כתיבה לזיכרון, ומחיר לחיפוש אחד
-const CL = { key: 'sa.key.claude', off: 'sa.claude.off', url: 'https://api.anthropic.com/v1/', ver: '2026-10-21', model: 'claude-opus-5-6', price: { in: 4, out: 20, cr: 0.2, cw: 5, search: 0.01 }, uses: { answers: 8, recheck: 4, deep: 5 }, maxTokens: 16000, cap: 3, idle: 120000 };
+const CL = { key: 'sa.key.claude', off: 'sa.claude.off', url: 'https://api.anthropic.com/v1/', ver: '2026-10-21', model: 'claude-opus-5-6', price: { in: 4, out: 20, cr: 0.2, cw: 5, search: 0.01 }, uses: { numbers: 10, answers: 8, fill: 5, fx: 2, recheck: 4, deep: 5 }, maxTokens: 16000, cap: 3, idle: 120000 };
 const clClean = raw => { const m = String(raw || '').match(/sk-ant-[A-Za-z0-9_-]{20,}/); return m && !/^sk-ant-(admin|oat)/.test(m[0]) ? m[0] : ''; };
 const clKey = () => clClean(store.get(CL.key));
 const clOn = () => MODE === 'prov' && !!clKey() && store.get(CL.off) !== '1';
@@ -3877,7 +3878,7 @@ async function clAsk(prompt, schema, uses, sum, signal) {
   if (sum.usd >= CL.cap) throw clErr('cap');
   const messages = [{ role: 'user', content: `${prompt}\nYou can run at most ${uses} web searches in total, so combine related points in one search and then answer with what you found.` }];
   for (let turn = 0; turn < 4; turn++) {
-    const body = JSON.stringify({ model: CL.model, max_tokens: CL.maxTokens, stream: true, cache_control: { type: 'ephemeral' }, output_config: { effort: 'medium', format: { type: 'json_schema', schema } },
+    const body = JSON.stringify({ model: CL.model, max_tokens: CL.maxTokens, stream: true, cache_control: { type: 'ephemeral' }, output_config: { effort: 'medium', ...(schema ? { format: { type: 'json_schema', schema } } : {}) },
       // direct: כל חיפוש נספר בתקרה, גם כשהתשובה נמשכת בבקשה נוספת
       tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: uses, allowed_callers: ['direct'] }], messages });
     let res = null;
@@ -3893,11 +3894,20 @@ async function clAsk(prompt, schema, uses, sum, signal) {
     if (m.err) throw m.err;
     if (m.stop === 'pause_turn') { if (sum.usd >= CL.cap) throw clErr('cap'); messages.push({ role: 'assistant', content: m.content.filter(Boolean) }); continue; }
     // סירוב, תשובה שנחתכה או תשובה שלא מתאימה למבנה: לא משתמשים בה
+    if (m.stop !== 'end_turn') throw clErr('empty', m.stop);
+    if (!schema) return clJson(m.content);
     const last = m.content.filter(b => b && b.type === 'text' && b.text && b.text.trim()).pop();
-    if (m.stop !== 'end_turn' || !last) throw clErr('empty', m.stop);
+    if (!last) throw clErr('empty', m.stop);
     try { return JSON.parse(last.text); } catch (e) { throw clErr('empty', 'json'); }
   }
   throw clErr('empty', 'pause');
+}
+// תשובה בלי מבנה קבוע (המספרים וההשלמה: יש בהן יותר מדי שדות שמותר להשמיט). ציטוטים מהחיפוש מפצלים את הטקסט לכמה חלקים, ולכן מחברים את
+// כל מה שבא אחרי החיפוש האחרון, ולוקחים את האובייקט שבתוכו
+function clJson(content) {
+  const c = content.filter(Boolean), tx = a => a.filter(b => b.type === 'text').map(b => b.text || '').join(''); let i = c.length; while (i > 0 && c[i - 1].type === 'text') i--;
+  for (const t of [tx(c.slice(i)), tx(c)]) { const a = t.indexOf('{'), z = t.lastIndexOf('}'); if (a >= 0 && z > a) { try { const o = JSON.parse(t.slice(a, z + 1)); if (o && typeof o === 'object') return o; } catch (e) { /* מנסים את הטקסט כולו */ } } }
+  throw clErr('empty', 'json');
 }
 const clObj = p => ({ type: 'object', properties: p, required: Object.keys(p), additionalProperties: false });
 function clAnsSchema(ids) {
@@ -3938,25 +3948,97 @@ async function goKeyClaude({ my, ticker, name, have, n, tail }) {
     goDeep(q, ticker, p => clAsk(p, clDeepSchema(), CL.uses.deep, sum, sg).catch(e => { derr = e; throw e; })).then(() => {
       if (my !== RUN) return;
       if (DEEP) { DEEP.cost = sum.usd > 0 ? clCost(sum) : ''; run(); sapRefresh(); }
-      end(derr ? `${head} הניתוח הכתוב לא הושלם: ${clSay(derr)}` : head, !err && !derr);
+      end(derr ? `${head} הניתוח הכתוב לא הושלם: ${clSay(derr)}` : head, !err && !derr); drawFill();
     });
   } finally { if (my === RUN) CLRUN = false; }
 }
+// ניתוח שלם עם Claude באתר: גם המחיר, המספרים והתחזיות מחיפוש ברשת, באותן בקשות ובאותן בדיקות כמו בדף בקלוד. הדוחות מהמאגר נשארים המקור הראשון
+async function goClaudeKey(q) {
+  const sum = { usd: 0, searches: 0 }, sg = CTRL && CTRL.signal, my = RUN;
+  const ask = (p, kind, ids) => clAsk(p, ids ? clAnsSchema(ids) : null, CL.uses[kind], sum, sg);
+  const cost = () => sum.usd > 0 ? ` ${clCost(sum)}` : '';
+  await goClaude(q, { ask, cost, err: e => say($('goMsg'), `${clSay(e)}${cost()}`, false),
+    deep: (name, ticker) => { const head = $('goMsg').textContent.replace(/ עלות Claude בניתוח הזה:.*$/, ''); let derr = null;
+      goDeep(name, ticker, p => clAsk(p, clDeepSchema(), CL.uses.deep, sum, sg).catch(e => { derr = e; throw e; })).then(() => { if (my !== RUN) return; if (DEEP) { DEEP.cost = sum.usd > 0 ? clCost(sum) : ''; run(); sapRefresh(); } say($('goMsg'), (derr ? `${head} הניתוח הכתוב לא הושלם: ${clSay(derr)}` : head) + cost(), !derr); drawFill(); }); } });
+  if (my === RUN) drawFill();
+}
+/* --- השלמת נתונים חסרים עם Claude, אחרי ניתוח עם מפתחות הנתונים --- */
+const CLF_KEYS = ['price', 'shares', 'revTTM', 'niTTM', 'cash', 'debt', 'fcfTTM', 'sbcTTM', 'curRatio', 'intCov', 'roic', 'dilution', 'insiderPct', 'revGrowth', 'revGrowth3y', 'ni1', 'ni2', 'ni3', 'eps1', 'eps2', 'rev2', 'debtDue'];
+const CLF_PCT = ['curRatio', 'intCov', 'roic', 'dilution', 'insiderPct', 'revGrowth', 'revGrowth3y'];
+const fv = k => num($('f-' + k).value);
+// מה חסר ואפשר לחפש. בחברה שמדווחת במטבע אחר רק יחסים ואחוזים, כי סכום מהחיפוש עלול להגיע במטבע הלא נכון. בבנק וקרן נדל״ן בלי מדדים שלא חלים עליהם
+function clMissing() {
+  const d = LAST && LAST.main && LAST.main.d || {}, m = $('f-method') ? $('f-method').value : d.method, fin = m === 'bank' || isFin(d);
+  return CLF_KEYS.filter(k => $('f-' + k) && $('f-' + k).value === '' && !(AUTO.fx && !CLF_PCT.includes(k)) && !(fin && ['curRatio', 'intCov', 'debt', 'fcfTTM', 'sbcTTM', 'debtDue', 'roic'].includes(k)) && !(k === 'debtDue' && !(fv('niTTM') < 0 && fv('debt') > 0)));
+}
+// מספר מהחיפוש נכנס רק עם מקור, ורק כשהוא מסתדר עם מה שכבר ידוע. מחזיר למה לא, או null
+function clVet(k, it) {
+  const v = num(it && it.value), a = fv, near = (x, y, t) => x > 0 && y > 0 && x / y < t && y / x < t, rev = a('revTTM') > 0 ? a('revTTM') : null, sh = a('shares'), H = HIST && HIST.length ? HIST[HIST.length - 1] : null;
+  if (v == null) return 'לא נמצא'; if (!/^https:\/\/[^\s"'<>]+$/i.test(String(it.source || '').trim())) return 'בלי מקור';
+  const lim = { curRatio: [0, 60], intCov: [-1000, 5000], roic: [-200, 300], dilution: [-50, 150], insiderPct: [0, 100], revGrowth: [-100, 1000], revGrowth3y: [-60, 300], price: [0.01, 1e6], shares: [0.5, 1e5], revTTM: [0, 2e6], cash: [0, 5e6], debt: [0, 5e6], debtDue: [0, 5e6], sbcTTM: [0, 2e5], rev2: [0, 2e6] }[k] || [-1e6, 1e6];
+  const no = 'לא סביר מול שאר הנתונים'; if (v < lim[0] || v > lim[1]) return no;
+  if (k === 'price' && ANALYST && ANALYST.target > 0 && !near(v, ANALYST.target, 4)) return no;
+  if (k === 'shares' && ((a('price') > 0 && (v * a('price') < 5 || v * a('price') > 1.5e7)) || (a('ni1') > 0 && a('eps1') > 0 && !near(v, a('ni1') / a('eps1'), 1.5)))) return no;
+  if (k === 'revTTM' && H && H.rev > 0 && !near(v, H.rev, 3)) return no;
+  if (rev && ['niTTM', 'fcfTTM', 'ni1', 'ni2', 'ni3'].includes(k) && Math.abs(v) > 3 * rev) return no; if (rev && ['cash', 'debt', 'debtDue'].includes(k) && v > 20 * rev && v > 2000) return no;
+  if (rev && k === 'sbcTTM' && v > rev && v > 500) return no; if (rev && k === 'rev2' && !(v > 0.3 * rev && v < 5 * rev)) return no; if (k === 'debtDue' && has(a('debt')) && v > 1.03 * a('debt')) return no;
+  const i = (k.match(/^(?:ni|eps)([1-3])$/) || [])[1]; if (i && sh > 0) { const ni = k[0] === 'n' ? v : a('ni' + i), ep = k[0] === 'e' ? v : a('eps' + i); if (ni && ep && (ni * ep < 0 || !near(Math.abs(ni), Math.abs(ep * sh), 1.6))) return no; }
+  if (/^eps/.test(k) && a('price') > 0 && Math.abs(v) > a('price')) return no;
+  return null;
+}
+// בתוצאה עצמה, וגם בניתוח השמור: אילו נתונים השלים Claude ומאיפה
+function clfLine() { return AUTO.on && AUTO.clf ? `<p class="small ck-q" data-clf>הושלמו עם Claude, ולא מהספק או מהדוחות: ${Object.entries(AUTO.clf).map(([k, x]) => `${esc(FMAP[k].l)} ${B(esc(x.shown))} (<a dir="ltr" href="${esc(x.src)}" target="_blank" rel="noopener noreferrer">${esc(x.host || 'מקור')}</a>)`).join(', ')}.</p>` : ''; }
+function drawFill() {
+  const b = $('clFill'); if (!b) return; const n = !window.claude && AUTO.on && !busy && !CLRUN && !(DEEP && DEEP.wait) && clKey() ? clMissing().filter(k => !(AUTO.clt || []).includes(k)).length : 0;
+  b.hidden = !n; if (n) b.innerHTML = `<button type="button" class="link" id="clFillBtn">${n === 1 ? 'השלמת נתון חסר אחד' : `השלמת ${n} נתונים חסרים`} עם Claude</button>`;
+}
+// הספק לא נתן את החברה (למשל אלי לילי בתוכנית החינמית): אפשר לנתח אותה עם Claude, בלחיצה
+function offerCl(sym) {
+  if (!clKey()) return; const w = document.createElement('span'); w.className = 'picks'; w.innerHTML = '<button type="button" class="pick">ניתוח עם Claude</button>';
+  w.firstChild.addEventListener('click', () => { $('via-cl').checked = true; $('q').value = sym; $('apiKey').value = ''; $('goForm').requestSubmit ? $('goForm').requestSubmit() : $('goBtn').click(); }); $('goMsg').append(w);
+}
+async function goFill() {
+  if (busy || CLRUN) return; const keys = clMissing().filter(k => !(AUTO.clt || []).includes(k)), msg = $('goMsg'); if (!keys.length) return drawFill();
+  const my = ++RUN; CTRL = new AbortController(); busy = true; CLRUN = true; busyUI(true); $('clFill').hidden = true;
+  const sum = { usd: 0, searches: 0 }, tk = $('ticker').value, L = fyEnd(FISC.base + 1, FISC.m), cost = () => sum.usd > 0 ? ` ${clCost(sum).replace('בניתוח הזה', 'בהשלמה הזו')}` : '';
+  busyMsg(`Claude מחפש ${keys.length === 1 ? 'נתון אחד' : `${keys.length} נתונים`} שחסרים. זה לוקח עד דקה…`);
+  try {
+    const f = await clAsk(fillPrompt({ name: $('f-name').value, ticker: tk, fy1End: new Date(L.getTime() - L.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) }, { keys }, 'USD'), null, CL.uses.fill, sum, CTRL.signal);
+    if (my !== RUN) return; if (f.error || !f.fields || typeof f.fields !== 'object' || (f.ticker && tk && !sameT(f.ticker, tk))) throw clErr('empty', 'ticker');
+    const got = [], odd = []; AUTO.clt = [...(AUTO.clt || []), ...keys]; // מה שכבר חיפשנו בניתוח הזה לא מוצע שוב, כדי שלא ישולם פעמיים
+    for (const k of keys) {
+      const it = f.fields[k]; if (!it || typeof it !== 'object' || num(it.value) == null || fv(k) != null) continue; const why = clVet(k, it); if (why) { odd.push(`${FMAP[k].l} (${why})`); continue; }
+      const v = num(it.value), src = String(it.source).trim(), shown = String(r1(v)) + (FMAP[k].u === '%' ? '%' : FMAP[k].u ? ' ' + FMAP[k].u : ''); let host = ''; try { host = new URL(src).hostname.replace(/^www\./, ''); } catch (e) { /* בלי שם אתר */ }
+      setData({ [k]: v }, false); $('f-' + k).classList.add('fetched'); (AUTO.clf = AUTO.clf || {})[k] = { shown, host, src }; got.push(k);
+      addSource({ label: `הושלם עם Claude, ${FMAP[k].l}`, shown, period: typeof it.period === 'string' ? it.period.slice(0, 40) : '', source: src });
+    }
+    run(); sapRefresh(); const left = keys.length - got.length - odd.length;
+    say(msg, `${got.length ? `Claude השלים ${got.length === 1 ? 'נתון אחד' : `${got.length} נתונים`}: ${got.map(k => FMAP[k].l).join(', ')}.` : 'Claude לא מצא נתון שאפשר להשלים.'}${odd.length ? ` לא נכנסו: ${odd.join(', ')}.` : ''}${left > 0 && got.length ? ` ${left === 1 ? 'נתון אחד לא נמצא' : `${left} לא נמצאו`}.` : ''}${cost()}`, !!got.length); msg.classList.add('keep');
+  } catch (e) { if (my !== RUN) return; say(msg, `ההשלמה לא הצליחה: ${clSay(e)} התוצאה למעלה לא השתנתה.${cost()}`, false); }
+  finally { if (my === RUN) { busy = false; CLRUN = false; busyUI(false); drawFill(); } }
+}
+$('clFill').addEventListener('click', e => { if (e.target.closest('#clFillBtn')) goFill(); });
+// במה לנתח: מפתחות הנתונים או Claude. הבחירה מוצגת רק כשיש משניהם, ומתחילה במפתחות הנתונים. כשיש רק מפתח אחד, משתמשים בו בלי לשאול
+const provAny = () => PROVS.some(keyOf);
+const useClaude = () => MODE === 'prov' && !!clKey() && !$('apiKey').value.trim() && (!provAny() || !!($('via-cl') && $('via-cl').checked));
+function drawVia() { if (window.claude) return; $('viaBox').hidden = !(clKey() && provAny()); if ($('viaBox').hidden) $('via-key').checked = true; if (MODE === 'prov' && clKey() && !provAny()) $('keyBox').hidden = true; drawFill(); }
 // המפתח בתפריט: הוספה, כיבוי ומחיקה. רק באתר, כי דף בקלוד לא יכול לפנות לרשת
 function drawCl(open) {
   if (window.claude) return;
   let b = $('clBox'); if (!b) { b = document.createElement('div'); b.id = 'clBox'; $('menuKeys').append(b); }
   const k = clKey();
   b.innerHTML = k ? `<p class="small">מפתח Claude שמור בדפדפן הזה <span style="white-space:nowrap">(מסתיים ב־${N(esc(keyTail(k)))}).</span> <button type="button" class="link" data-cl="ask">החלפה</button> <button type="button" class="link" data-cl="del">מחיקה</button></p>
-    <label class="sw"><input type="checkbox" id="clAuto"${store.get(CL.off) === '1' ? '' : ' checked'}><span>Claude בכל ניתוח חדש</span></label>
+    <label class="sw"><input type="checkbox" id="clAuto"${store.get(CL.off) === '1' ? '' : ' checked'}><span>גם בניתוח עם מפתחות הנתונים</span></label>
     <p class="small">כל ניתוח יורד מהיתרה שלכם ב־Claude, והעלות מופיעה בסופו.</p>`
     : '<button type="button" class="link" data-cl="ask" style="padding-inline-start:0">הוספת מפתח Claude</button><p class="small">Claude יחפש ברשת, יענה על שאלות העסק ויכתוב ניתוח מקיף. התשלום הוא מהיתרה שלכם ב־Claude.</p>';
+  if (k && !PROVS.some(keyOf)) b.insertAdjacentHTML('beforeend', '<button type="button" class="link" data-cl="prov" style="padding-inline-start:0">הוספת מפתח של ספק נתונים</button>');
   b.insertAdjacentHTML('beforeend', `<form id="clForm" autocomplete="off"${open ? '' : ' hidden'}><label for="clInp" class="small">המפתח נשמר רק בדפדפן הזה ונשלח רק ל־Anthropic.</label><div class="kr"><input id="clInp" class="n" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"><button type="submit" class="main">שמירה</button></div></form><div class="msg" id="clMsg" role="status"></div>`);
 }
 $('menuKeys').addEventListener('click', e => {
   const b = e.target.closest('[data-cl]'); if (!b) return;
   if (b.dataset.cl === 'ask') { const f = $('clForm'); f.hidden = !f.hidden; if (!f.hidden) $('clInp').focus(); return; }
-  store.set(CL.key, null); store.set(CL.off, null); drawCl(); say($('clMsg'), 'המפתח נמחק מהדפדפן הזה.', true);
+  if (b.dataset.cl === 'prov') { const m = $('menuKeys').closest('dialog'); if (m && m.close) m.close(); else if (m) m.removeAttribute('open'); return openKeyBox('fmp'); }
+  store.set(CL.key, null); store.set(CL.off, null); drawCl(); drawVia(); if (!provAny()) $('keyBox').hidden = false; say($('clMsg'), 'המפתח נמחק מהדפדפן הזה.', true);
 });
 $('menuKeys').addEventListener('change', e => { if (e.target.id === 'clAuto') store.set(CL.off, e.target.checked ? null : '1'); });
 $('menuKeys').addEventListener('submit', async e => {
@@ -3969,10 +4051,10 @@ $('menuKeys').addEventListener('submit', async e => {
   try { const r = await fetch(CL.url + 'models?limit=1', { headers: clHead(k), credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' }); if (!r.ok) { const j = await r.json().catch(() => null); err = clErr(clKind(r.status, j), j && j.error && j.error.message); } }
   catch (x) { err = clErr('net'); }
   if (err && ['auth', 'cors'].includes(err.kind)) return say(m, err.kind === 'auth' ? 'Claude לא קיבל את המפתח הזה. בדקו שהעתקתם את כולו.' : clSay(err), false);
-  store.set(CL.key, k); store.set(CL.off, null); drawCl();
+  store.set(CL.key, k); store.set(CL.off, null); drawCl(); drawVia();
   say($('clMsg'), err ? `המפתח נשמר, אבל לא הצלחתי לבדוק אותו עכשיו. ${clSay(err)}` : 'המפתח נשמר. Claude ישתתף בניתוח הבא.', !err);
 });
-drawCl();
+drawCl(); drawVia();
 
 $('goForm').addEventListener('submit', async e => {
   e.preventDefault();
@@ -3981,11 +4063,11 @@ $('goForm').addEventListener('submit', async e => {
   if (!q) { $('q').focus(); return say($('goMsg'), 'כתבו שם של חברה או טיקר.', false); }
   const my = ++RUN; if (CTRL) CTRL.abort(); CTRL = new AbortController(); CLRUN = false;
   busy = true; DEEP = null; busyUI(true); setFiscal(12); clearResult();
-  try { if (MODE === 'claude') await goClaude(q); else await goProv(q); }
-  finally { if (my === RUN) { busy = false; busyUI(false); } }
+  try { if (MODE === 'claude') await goClaude(q); else if (useClaude()) await goClaudeKey(q); else await goProv(q); }
+  finally { if (my === RUN) { busy = false; busyUI(false); drawVia(); } }
 });
 // עצירה: כל בקשה שעוד רצה מתבטלת, ותשובה שמגיעה אחרי העצירה לא משנה כלום
-function busyUI(on) { $('goBtn').hidden = on; $('stopBtn').hidden = !on; $('goBtn').disabled = MODE === 'none' || MODE === 'wait'; if (!on && document.activeElement === $('stopBtn')) $('q').focus(); }
+function busyUI(on) { $('goBtn').hidden = on; $('stopBtn').hidden = !on; $('goBtn').disabled = MODE === 'none' || MODE === 'wait'; if (!on && document.activeElement === $('stopBtn')) $('q').focus(); drawFill(); }
 function stopRun() {
   RUN++; if (CTRL) CTRL.abort(); CTRL = null;
   const wasDeep = DEEP && DEEP.wait, wasCl = CLRUN; CLRUN = false;
@@ -3993,11 +4075,12 @@ function stopRun() {
   if (wasDeep) { DEEP = null; run(); say($('goMsg'), 'הניתוח הכתוב נעצר. התוצאות למעלה נשארו, ואפשר לחפש חברה אחרת.', false); }
   else if (wasCl) say($('goMsg'), 'Claude נעצר. הניתוח לפי הדוחות נשאר למעלה.', false);
   else { clearResult(); say($('goMsg'), 'הניתוח נעצר. אפשר לחפש חברה אחרת.', false); }
+  drawFill();
 }
 // ניתוח חדש או עצירה מנקים את התוצאה הקודמת, כדי שלא תיראה כאילו היא של החברה החדשה
 function clearResult() {
   setData({}, true); setQual({}, true); $('ticker').value = '';
-  AUTO.on = false; AUTO.fx = null; AUTO.rfSrc = null; AUTO.pyAvail = null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; AUTO.clq = null;
+  AUTO.on = false; AUTO.fx = null; AUTO.rfSrc = null; AUTO.pyAvail = null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; AUTO.clq = null; AUTO.clf = null; AUTO.clt = null; AUTO.via = '';
   HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); SANITY = []; CFWARN = []; CFOLD = null; DIL1 = null; QTR = null; REP = null;
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
