@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { applyCf } from './cashflow.mjs';
+import { applyDebt, applySti } from './bsapply.mjs';
 
 // המאגר מבקש בכל בקשה שם ודרך ליצור קשר. הערך נשמר כסוד בהגדרות המאגר בגיטהאב (SEC_UA), למשל: "Stock Analyze yourname@example.com"
 const UA = process.env.SEC_UA || '';
@@ -17,6 +18,13 @@ async function getText(url) {
   for (let i = 0; i < 3; i++) { const r = await fetch(url, { headers: { 'User-Agent': UA } }); if (r.ok) return r.text(); if (r.status === 404) return null; await sleep(1000 * (i + 1)); }
   return null;
 }
+// קובץ ה־XBRL של דוח אחד
+async function instanceOf(cik, acc) {
+  const dir = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${acc.replace(/-/g, '')}`;
+  const idx = await get(dir + '/index.json'); const items = ((idx && idx.directory && idx.directory.item) || []).map(x => x.name);
+  const inst = items.find(n => /_htm\.xml$/.test(n)) || items.find(n => /\.xml$/.test(n) && !/^FilingSummary|_(cal|def|lab|pre)\.xml$/.test(n));
+  return inst ? getText(dir + '/' + inst) : null;
+}
 // דוח שנתי שהוגש אבל לא נכנס לנתונים המתויגים של הרשות (companyfacts). כך קרה לדוח של קלורוקס לשנה שהסתיימה ב־30.6.2026:
 // הדוח הוגש ב־7.8.2026 עם נתונים מתויגים, אבל אף נתון ממנו לא מופיע שם. כשהדוח השנתי האחרון ברשימת ההגשות חדש
 // ביותר מ־15 יום מהשנה האחרונה בנתונים, קוראים את הנתונים של התקופה שלו מקובץ ה־XBRL של הדוח עצמו ומוסיפים אותם
@@ -25,21 +33,35 @@ async function missed10K(sub, cik, c) {
   const i = r.form.findIndex(f => f === '10-K'); if (i < 0 || !r.isXBRL[i]) return null;
   const rep = r.reportDate[i], lastEnd = c && c.years.length ? c.years[c.years.length - 1].end : null;
   if (!rep || (lastEnd && days(lastEnd, rep) <= 15)) return null;
-  const dir = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${r.accessionNumber[i].replace(/-/g, '')}`;
-  const idx = await get(dir + '/index.json'); const items = ((idx && idx.directory && idx.directory.item) || []).map(x => x.name);
-  const inst = items.find(n => /_htm\.xml$/.test(n)) || items.find(n => /\.xml$/.test(n) && !/^FilingSummary|_(cal|def|lab|pre)\.xml$/.test(n));
-  if (!inst) return null;
-  const xml = await getText(dir + '/' + inst); if (!xml) return null;
+  const xml = await instanceOf(cik, r.accessionNumber[i]); if (!xml) return null;
   const facts = parseInstance(xml, rep, r.filingDate[i], r.accessionNumber[i]);
   return Object.keys(facts).length ? { facts, rep, filed: r.filingDate[i] } : null;
 }
-// נתוני us-gaap מקובץ XBRL של דוח: רק הקשרים בלי פילוח (כל החברה), שהתקופה שלהם מסתיימת בתאריך הדוח
-function parseInstance(xml, rep, filed, accn) {
+// דוח רבעוני שהוגש ולא נכנס ל־companyfacts. בדצמבר 2026 כך היה ב־35 חברות, רובן חברות חשמל ונדל״ן שמגישות דוח אחד לכמה חברות (דיוק: מהרבעון השני),
+// אבל גם סיטיגרופ, אקסון ורוס. קוראים את הדוח הרבעוני האחרון מקובץ ה־XBRL שלו, עם אותה תקופה בשנה שעברה (לחישוב 12 החודשים האחרונים)
+async function missed10Q(sub, cik, c, facts) {
+  const r = sub && sub.filings && sub.filings.recent; if (!r) return null;
+  const i = r.form.findIndex(f => f === '10-Q' || f === '10-K'); if (i < 0 || r.form[i] !== '10-Q' || !r.isXBRL[i]) return null;
+  const rep = r.reportDate[i], have = reports(facts), last = have.length ? have[have.length - 1][0] : null;
+  if (!rep || !c.years.length || rep <= c.years[c.years.length - 1].end || (last && days(last, rep) <= 15)) return null;
+  const xml = await instanceOf(cik, r.accessionNumber[i]); if (!xml) return null;
+  const f = parseInstance(xml, rep, r.filingDate[i], r.accessionNumber[i], '10-Q');
+  return Object.keys(f).length ? { facts: f, rep, filed: r.filingDate[i] } : null;
+}
+// התאריכים של הדוחות האחרונים שחסרים ב־companyfacts, מרשימת ההגשות
+function repOf(sub, rep) {
+  const r = sub && sub.filings && sub.filings.recent; if (!r) return rep;
+  const o = Object.fromEntries((rep || []).map(x => [x[0], x])), from = rep && rep.length ? rep[0][0] : '';
+  r.form.forEach((f, i) => { const e = r.reportDate[i], d = r.filingDate[i]; if (/^10-[KQ]$/.test(f) && e && e > from && e <= d && days(e, d) < 200 && !Object.keys(o).some(k => Math.abs(days(k, e)) <= 15)) o[e] = [e, f[3], d]; });
+  return Object.values(o).sort((a, b) => a[0] < b[0] ? -1 : 1).slice(-6);
+}
+// נתוני us-gaap מקובץ XBRL של דוח: רק הקשרים בלי פילוח (כל החברה), שהתקופה שלהם מסתיימת בתאריך הדוח. בדוח רבעוני גם אותה תקופה בשנה שעברה
+function parseInstance(xml, rep, filed, accn, form = '10-K') {
   const ctx = {}, unit = {}, out = {};
   for (const m of xml.matchAll(/<(?:xbrli:)?context\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/(?:xbrli:)?context>/g)) {
     if (/segment|scenario/.test(m[2])) continue;
     const g = t => (m[2].match(new RegExp(`<(?:xbrli:)?${t}>\\s*([0-9-]+)\\s*<`)) || [])[1];
-    const end = g('endDate') || g('instant'); if (!end || Math.abs(days(end, rep)) > 10) continue;
+    const end = g('endDate') || g('instant'); if (!end || (Math.abs(days(end, rep)) > 10 && !(form === '10-Q' && g('startDate') && Math.abs(days(end, rep) - 365) <= 12))) continue;
     ctx[m[1]] = { start: g('startDate') || null, end };
   }
   for (const m of xml.matchAll(/<(?:xbrli:)?unit\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/(?:xbrli:)?unit>/g)) {
@@ -50,7 +72,7 @@ function parseInstance(xml, rep, filed, accn) {
     const a = k => (m[2].match(new RegExp(`\\b${k}="([^"]+)"`)) || [])[1];
     const c = ctx[a('contextRef')], u = unit[a('unitRef')], v = Number(m[3].trim());
     if (!c || !u || !isFinite(v) || m[3].trim() === '') continue;
-    const row = { val: v, end: c.end, form: '10-K', fp: 'FY', filed, accn }; if (c.start) row.start = c.start;
+    const row = { val: v, end: c.end, form, fp: form === '10-K' ? 'FY' : 'Q', filed, accn }; if (c.start) row.start = c.start;
     const list = ((out[m[1]] ||= { units: {} }).units[u] ||= []);
     if (!list.some(x => x.end === row.end && x.start === row.start && x.val === row.val)) list.push(row);
   }
@@ -129,6 +151,9 @@ function series(facts, names, flow, pit, big, z) {
       const k = u.end; if (!by[k] || u.filed > by[k].filed) by[k] = u;
       (all[k] ||= []).push(u);
     }
+    // טעות תיוג של החברה: בדוח האחרון לשנה ישנה נרשם מספר של שנה אחרת מאותו דוח, ובכל הדוחות הקודמים (שניים לפחות) היה לה אותו מספר אחר.
+    // כך בדוח של נוטניקס ל־2026: הרווח של 2026 (1,507) נרשם גם ל־2023, שבה היה הפסד של 255. נשאר המספר מהדוחות הקודמים
+    if (!pit) for (const [k, u] of Object.entries(by)) { const pr = all[k].filter(x => x.accn !== u.accn); if (pr.length > 1 && u.val !== 0 && pr.every(x => x.val === pr[0].val) && pr[0].val !== u.val && units.some(x => x.accn === u.accn && x.end !== k && x.val === u.val && (!flow || (x.start && Math.abs(days(x.start, x.end) - days(u.start, u.end)) < 12)))) by[k] = pr[pr.length - 1]; }
     for (const [k, u] of Object.entries(by)) {
       if (!pit) { const cur = merged[k]; if (cur == null || (big && u.val > cur) || (z && cur === 0 && u.val > 0)) merged[k] = u.val; continue; }
       const list = all[k].sort((a, b) => a.filed < b.filed ? -1 : a.filed > b.filed ? 1 : 0);
@@ -220,7 +245,7 @@ function ownProfit(p) {
 }
 // ארבעת הרבעונים האחרונים והמאזן האחרון, מהדוח הרבעוני האחרון שהוגש אחרי הדוח השנתי. לכל נתון שוטף: השנה המלאה, ועוד מתחילת השנה הזו, פחות אותה תקופה בשנה שעברה.
 // רק ממושג אחד שיש לו את שלושת החלקים, ושהערך השנתי שלו הוא זה שנשמר בשנה האחרונה. נתון שחסר לא מושלם ולא נחשב אפס
-const QFLOW = ['rev', 'ni', 'ocf', 'capex', 'opInc', 'intExp'], QBAL = ['eq', 'pref', 'ltd', 'debtTot', 'ltdNc', 'ltdCur', 'ltdPart', 'std', 'cash', 'sti', 'curA', 'curL', 'assets'];
+const QFLOW = ['rev', 'ni', 'ocf', 'capex', 'opInc', 'intExp', 'sbc', 'dna'], QBAL = ['eq', 'pref', 'ltd', 'debtTot', 'ltdNc', 'ltdCur', 'ltdPart', 'std', 'cash', 'sti', 'curA', 'curL', 'assets'];
 function quarter(facts, L) {
   const g = facts['us-gaap'] || {}, rows = (n, u0) => { const f = g[n]; return f ? (f.units[u0 || 'USD'] || []) : []; };
   const isQ = u => /^10-Q/.test(u.form || '');
@@ -233,10 +258,13 @@ function quarter(facts, L) {
     const r = rows(n).filter(u => u.start && /^10-[KQ]/.test(u.form || ''));
     const y = last(r.filter(u => Math.abs(days(u.end, L.end)) <= 10 && days(u.start, u.end) >= 330 && days(u.start, u.end) <= 400)), a = last(r.filter(u => u.end === E && Math.abs(days(L.end, u.start)) <= 10));
     const b = a && last(r.filter(u => Math.abs(days(u.end, E) - 365) <= 12 && Math.abs(days(u.start, u.end) - days(a.start, a.end)) <= 12));
-    return y && a && b ? { v: (y.val + a.val - b.val) / 1e6, fy: y.val / 1e6 } : null;
+    if (!(y && a && b)) return null; const o = { v: (y.val + a.val - b.val) / 1e6, fy: y.val / 1e6 };
+    // אותם ארבעה רבעונים שנה קודם, לצמיחה: השנה הקודמת, ועוד התקופה המקבילה, פחות התקופה שלפניה
+    const y1 = last(r.filter(u => Math.abs(days(u.end, L.end) - 365) <= 12 && days(u.start, u.end) >= 330 && days(u.start, u.end) <= 400)), c = last(r.filter(u => Math.abs(days(u.end, E) - 730) <= 14 && Math.abs(days(u.start, u.end) - days(a.start, a.end)) <= 12));
+    if (y1 && c) o.p = (y1.val + b.val - c.val) / 1e6; return o;
   };
   const o = { end: E, filed }, rd = v => Math.round(v * 10) / 10;
-  for (const k of QFLOW) { if (typeof L[k] !== 'number') continue; for (const n of k === 'capex' ? [...C.capex, ...CAPEX_ALT] : C[k]) { const x = ttm(n); if (x && Math.abs(x.fy - L[k]) <= 0.01 * Math.abs(L[k]) + 0.1) { o[k] = rd(x.v); break; } } }
+  for (const k of QFLOW) { if (typeof L[k] !== 'number') continue; for (const n of k === 'capex' ? [...C.capex, ...CAPEX_ALT] : C[k]) { const x = ttm(n); if (x && Math.abs(x.fy - L[k]) <= 0.01 * Math.abs(L[k]) + 0.1) { o[k] = rd(x.v); if (k === 'rev' && x.p > 0) o.revP = rd(x.p); break; } } }
   // הרווח של בעלי המניות הרגילות ושל כל הקבוצה, באותה דרך. כשחלק מהסעיפים לא מדווחים ברבעון, הפער של השנה האחרונה נשאר
   if (typeof o.ni === 'number') {
     const p = {}, miss = new Set(); for (const [k, names] of Object.entries(OWN)) for (const n of names) { const x = ttm(n); if (x) { p[k] = x.v; break; } if (rows(n).some(u => u.start && Math.abs(days(u.end, L.end)) <= 10 && days(u.start, u.end) >= 330)) miss.add(k); }
@@ -257,6 +285,11 @@ export function reports(facts) {
   const o = {}; for (const b of Object.values(by)) if (days(b.e, b.f) < 200 && (!o[b.e] || b.f < o[b.e][2])) o[b.e] = [b.e, b.k, b.f];
   return Object.values(o).sort((a, b) => a[0] < b[0] ? -1 : 1).slice(-6);
 }
+// מספר המניות ביחידות. חלק מהחברות מתייגות אותו באלפים או במיליונים (נוטניקס, טמפוס, מקדונלד׳ס), ולפעמים פי אלף יותר מדי. הקנה מידה נקבע לפי הרווח
+// חלקי הרווח למניה (עד 30% הפרש, בגלל מניות בכורה ומניות מדוללות), ובשנה בלי רווח למניה לפי השנים האחרות. בלי ראיה לא משנים
+const KS = [1, 1e3, 1e6, 1e-3];
+const kOf = (sh, ni, eps) => { if (!(sh > 0) || !ni || !eps || Math.abs(eps) < 0.03 || ni * eps < 0) return null; const q = ni / eps / sh; return KS.find(k => Math.abs(q / k - 1) < 0.3) || null; };
+const shScale = (sh, nis, eps) => { for (const n of nis) { const k = kOf(sh, n, eps); if (k) return k; } return null; };
 function compact(t, cik, j) {
   const facts = j.facts || {}, s = {};
   for (const [k, names] of Object.entries(C)) s[k] = series(facts, names, FLOW.has(k), false, k === 'rev', ZERO_NOT_FINAL.has(k));
@@ -272,7 +305,12 @@ function compact(t, cik, j) {
   const years = ends.map(e => {
     const r = { end: e };
     for (const k of Object.keys(C)) { const v = near(s[k], e); if (v != null) r[k] = fmt(k, v); }
-    for (const k of ['sh', 'eps']) { const v = near(ps[k], e); if (v) { r[k + 'F'] = fmt(k, v.val); if (v.rv != null) r[k + 'R'] = fmt(k, v.rv); } }
+    const nis = [near(s.ni, e), near(own.av, e), near(own.nil, e)].filter(v => v != null), sh0 = near(s.sh, e); let k0 = sh0 != null ? shScale(sh0, nis, near(s.eps, e)) : null;
+    if (sh0 > 0 && !k0) { const o = ends.map(x => [near(s.sh, x), near(s.ni, x), near(s.eps, x)]).map(x => [x[0], kOf(x[0], x[1], x[2])]).filter(x => x[1]).sort((a, b) => Math.abs(Math.log(a[0] / sh0)) - Math.abs(Math.log(b[0] / sh0)))[0]; if (o && Math.abs(Math.log(o[0] / sh0)) < Math.log(4)) k0 = o[1]; }
+    if (k0 && k0 !== 1) r.sh = Math.round(sh0 * k0);
+    // המספר כפי שהוגש לראשונה וכפי שתוקן: כל אחד בקנה המידה שמקרב אותו למספר של השנה (פיצול לא מגיע לפי 30)
+    const fit = v => { if (!(v > 0) || !(r.sh > 0)) return v; const k = KS.find(k => Math.abs(Math.log(v * k / r.sh)) < Math.log(30)); return k ? v * k : v; };
+    for (const k of ['sh', 'eps']) { const v = near(ps[k], e); if (v) { const z = k === 'sh' ? fit : x => x; r[k + 'F'] = fmt(k, z(v.val)); if (v.rv != null) r[k + 'R'] = fmt(k, z(v.rv)); } }
     // niA ו־niF נשמרים רק כשהם שונים מהרווח שנבחר (ni)
     const o = ownProfit(Object.assign(Object.fromEntries(Object.keys(OWN).map(k => { const v = near(own[k], e); return [k, v == null ? null : v / 1e6]; })), typeof r.ni === 'number' && typeof r.eps === 'number' && typeof r.sh === 'number' ? { ni: r.ni, es: r.eps * r.sh / 1e6 } : null));
     for (const k of ['niA', 'niF']) if (o[k] != null && typeof r.ni === 'number' && Math.abs(o[k] - r.ni) > 0.15) r[k] = o[k];
@@ -332,16 +370,21 @@ async function main() {
           const was = c.years[c.years.length - 1].end; c = compact(t, cik, j); const now = c.years[c.years.length - 1].end;
           // רק כשנוספה שנה: דוח של תקופה קצרה (למשל אחרי מיזוג) לא נותן שנה שלמה, ואז הנתונים נשארים כמו שהיו
           if (now !== was) { c.late10K = { rep: add.rep, filed: add.filed }; console.log('added a 10-K missing from companyfacts', t, add.rep); } else console.log('10-K missing from companyfacts has no full year', t, add.rep); } }
+      const addQ = async (sb, ck) => { const add = await missed10Q(sb, ck, c, j.facts || {}).catch(e => { console.log('missed 10-Q read failed', t, e.message); return null; }); if (!add) return;
+        const g = (j.facts['us-gaap'] ||= {}); for (const [n, f] of Object.entries(add.facts)) for (const [u, rows] of Object.entries(f.units)) ((g[n] ||= { units: {} }).units[u] ||= []).push(...rows);
+        c = compact(t, cik, j); console.log('added a 10-Q missing from companyfacts', t, add.rep, c.q && c.q.end === add.rep ? '' : 'NO QUARTER'); };
+      if (j && c && c.years.length) { const l = c.late10K; await addQ(sub0, cik); if (l) c.late10K = l; c.rep = repOf(sub0, c.rep); }
       // חברת אחזקות חדשה (אקסון מובייל, סיסקו): הדוחות הישנים נמצאים אצל החברה הקודמת. ממזגים: שנים שיש רק אצל הקודמת נשארות,
       // ובשנה שיש בשתיהן החדשה קובעת, ומהקודמת ממלאים רק נתונים שחסרים בחדשה. עד שהחדשה מגישה דוח שנתי, הכול מהקודמת
       if (PREV[t] && PREV[t].cik) { const j2 = await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${PREV[t].cik}.json`); if (j2) { const c2 = compact(t, PREV[t].cik, j2); if (c2.years.length) { if (!c || !c.years.length) { j = j2; cik = PREV[t].cik; c = c2; c.prevCik = true; } else { console.log('merged with predecessor', t, PREV[t].cik, j2.entityName || '', c2.years[0].end + '..' + c2.years[c2.years.length - 1].end); c = mergePrev(c, c2); } } } }
+      if (c && c.prevCik) { const sn = await get(`https://data.sec.gov/submissions/CIK${x.cik}.json`).catch(() => null); await addQ(sn, x.cik); c.prevCik = true; c.rep = repOf(sn, c.rep); }
       if (!c || !c.years.length) { miss.push(t); continue; }
       // קוד הענף של הרשות (SIC), כדי לזהות בנקים, חברות ביטוח וקרנות נדל״ן כמו באתר
       const sub = sub0 && cik === x.cik ? sub0 : await get(`https://data.sec.gov/submissions/CIK${cik}.json`).catch(() => null);
       if (sub && Number(sub.sic)) c.sic = Number(sub.sic);
       // חוב מטבלת המאזן בדוח (data/edgar-bs.json), לשנים בלי סעיף חוב מתויג
       const bs = (BS.t || {})[t] || {};
-      for (const y of c.years) { const k = Object.keys(bs).find(e => Math.abs(Date.parse(e) - Date.parse(y.end)) <= 10 * 864e5); if (k && typeof bs[k].debt === 'number') { y.bsDebt = bs[k].debt; if (bs[k].ok) y.bsOk = true; if (bs[k].cur) y.bsCur = true; if (bs[k].lease) y.bsLease = true; if (typeof bs[k].curAmt === 'number') y.bsCurAmt = bs[k].curAmt; } }
+      applyDebt(c, bs); applySti(c, (BS.ca || {})[t]);
       // הוצאות השקעה מדוח התזרים עצמו (scripts/cashflow.mjs)
       if (CF[t]) applyCf(c, CF[t]);
       const pit = c._pit; delete c._pit;
@@ -360,5 +403,5 @@ async function main() {
   if (ok) fs.writeFileSync(path.join(PIT, '_leak.json'), JSON.stringify({ upd: new Date().toISOString(), note: 'fields: values written. oldLate: fields where the old tag choice would have taken a value first filed more than 30 days after the year report; oldLateDiff: of those, value differs by more than 1%. lateFields: fields first filed more than 30 days after the year report (now dated and dropped until filed)', ...LEAK }));
   console.log(`updated ${ok}, missing ${miss.length}${miss.length ? ': ' + miss.slice(0, 30).join(' ') : ''}, total ${have.length}`);
 }
-export { compact, ownProfit, quarter };
+export { instanceOf, compact, ownProfit, quarter, parseInstance, repOf };
 if (!process.env.EDGAR_NO_RUN) main().catch(e => { console.error(e); process.exit(1); });

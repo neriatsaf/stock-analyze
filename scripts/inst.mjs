@@ -1,0 +1,7 @@
+process.env.EDGAR_NO_RUN='1';const {instanceOf}=await import('./edgar.mjs');const UA=process.env.SEC_UA,H={headers:{'User-Agent':UA}};
+const C={FLUT:'0001635327',THC:'0000070318',BIIB:'0000875045',UPS:'0001090727',MKC:'0000063754',PAA:'0001070423'};
+const RX=/Impair|InProcess|IPR|Gain|Restructur|Litig|Settlement|Upfront|Milestone|Amortization|Discontinued|EquityMethod|Separation|Transformation|OtherIncome|NonoperatingIncome|^OperatingIncomeLoss$|^NetIncomeLoss$|^ProfitLoss$|OtherOperating|Acquisition/i;
+for(const t in C){const s=await (await fetch(`https://data.sec.gov/submissions/CIK${C[t]}.json`,H)).json(),r=s.filings.recent,i=r.form.indexOf('10-Q');const xml=await instanceOf(C[t],r.accessionNumber[i]);console.log('##',t,r.reportDate[i],r.filingDate[i],xml?xml.length:'none');if(!xml)continue;
+ const ctx={};for(const m of xml.matchAll(/<(?:xbrli:)?context\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/(?:xbrli:)?context>/g)){if(/segment|scenario/.test(m[2]))continue;const g=k=>(m[2].match(new RegExp(`<(?:xbrli:)?${k}>\\s*([0-9-]+)`))||[])[1];if(g('startDate'))ctx[m[1]]=[g('startDate'),g('endDate')]}
+ const o={};for(const m of xml.matchAll(/<([A-Za-z0-9-]+):([A-Za-z0-9_]+)\b([^>]*?)>([^<]*)<\/\1:\2>/g)){if(!RX.test(m[2]))continue;const c=ctx[(m[3].match(/contextRef="([^"]+)"/)||[])[1]],v=Number(m[4]);if(!c||!isFinite(v)||Math.abs(v)<8e7||(Date.parse(c[1])-Date.parse(c[0]))/864e5<170)continue;(o[m[2]]=o[m[2]]||{})[c[1]]=Math.round(v/1e6)}
+ for(const k in o)console.log('  ',k.slice(0,100),JSON.stringify(o[k]))}

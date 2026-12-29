@@ -12,4 +12,4 @@ jobs:
       - uses: actions/checkout@v4
       - env:
           SEC_UA: ${{ secrets.SEC_UA }}
-        run: node scripts/oneoff.mjs FLUT TRMB VNOM AXON BKR CRH DHR GILD VMC BAH BIIB ETN PH VRSK MRK MSI UPS ALB ECHO U RVMD BSY ZBRA EHC BTSG BWXT PAA BWA MKC THC UNP MTCH
+        run: node scripts/inst.mjs
