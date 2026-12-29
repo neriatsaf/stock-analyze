@@ -21,6 +21,6 @@ export function due({ now, upd, list, fresh, manual, oldF }) {
 if (process.argv[1] && process.argv[1].endsWith('due.mjs')) {
   const J = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } };
   // הרשימה הנעולה חושבה בנוסחה קודמת (שדה f): מחושבת שוב בלי לחכות לשעה
-  const fb = J('data/top/fresh.json'), r = due({ now: Date.now(), oldF: !!fb.ct && fb.f !== 'v2', upd: J('data/edgar/index.json').upd, list: J('data/top/list.json').date, fresh: fb.date, manual: process.env.EVENT === 'workflow_dispatch' });
+  const fb = J('data/top/fresh.json'), r = due({ now: Date.now(), oldF: !!fb.ct && fb.f !== 'v2.1', upd: J('data/edgar/index.json').upd, list: J('data/top/list.json').date, fresh: fb.date, manual: process.env.EVENT === 'workflow_dispatch' });
   console.log(JSON.stringify(r)); if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(r).map(([k, v]) => `${k}=${v}\n`).join(''));
 }

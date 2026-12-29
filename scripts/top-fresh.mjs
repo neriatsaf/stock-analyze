@@ -5,10 +5,10 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { evidence, secGet } from './top-splits.mjs';
-import { bySector, unsure, withFresh, compute, topRows, readCos, addDay, track, record, FORMULA } from './top-daily.mjs';
+import { bySector, unsure, withFresh, compute, topRows, readCos, addDay, track, record, FORMULA, RULES } from './top-daily.mjs';
 const F = 'data/top/fresh.json', IT = 310000, PAD = 4096;
 const derive = (key, salt, it) => crypto.pbkdf2Sync(key.trim().toLowerCase(), salt, it, 32, 'sha256');
-export function seal(o, key, date, f = FORMULA) {
+export function seal(o, key, date, f = RULES) {
   const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', derive(key, salt, IT), iv);
   // ריפוד לגודל קבוע, כדי שגודל הקובץ לא יגלה כלום
   let t = Buffer.from(JSON.stringify(o)); t = Buffer.concat([t, Buffer.alloc((PAD - t.length % PAD) % PAD, 32)]);
@@ -48,11 +48,11 @@ async function main() {
   if (old) { try { const o = unseal(old, KEY); H = o.history; was = o.list; } catch { console.log('old record cannot be opened with this key, kept aside'); fs.writeFileSync(`data/top/fresh-until-${old.date}.json`, JSON.stringify(old)); } }
   // מחירים שאינם חדשים מאלה שכבר ברשימה מיום קודם (למשל ביום חג) לא מחליפים אותה. באותו יום מותר לחשב שוב, למשל אחרי תיקון
   // נוסחה חדשה: מחושבת מיד, גם באותם מחירים. day: היום של המחירים, כדי שהעדכון הרגיל של היום עוד ירוץ
-  const day = was && was.prices === R.pd && was.formula !== FORMULA ? old.date : D;
-  if (was && (was.prices > R.pd || (was.prices === R.pd && was.date < D && was.formula === FORMULA))) { console.log('older prices, old list kept'); return; }
+  const day = was && was.prices === R.pd && was.rules !== RULES ? old.date : D;
+  if (was && (was.prices > R.pd || (was.prices === R.pd && was.date < D && was.rules === RULES))) { console.log('older prices, old list kept'); return; }
   H = record(H, D, { prices: 'last close' });
   addDay(H, D, R.pd, top.map(x => x.t)); track(H, S, SH); for (const p of H.prev || []) track(p, S, SH);
-  const out = { list: { formula: FORMULA, date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top, sectors: bySector(R.all, R.ok) }, history: H };
+  const out = { list: { formula: FORMULA, rules: RULES, date: D, prices: R.pd, scored: R.all.length, pass: R.ok.length, top, sectors: bySector(R.all, R.ok) }, history: H };
   fs.writeFileSync(F, JSON.stringify(seal(out, KEY, day)));
   console.log('locked list written');
 }

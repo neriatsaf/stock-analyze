@@ -2,6 +2,7 @@
 import assert from 'node:assert';
 import { due } from '../scripts/due.mjs';
 process.env.TOP_NO_RUN = '1';
+import fs from 'node:fs';
 const L = await import('../scripts/top-lib.mjs'), P = await import('../scripts/top-prices.mjs'), T = await import('../scripts/top-daily.mjs');
 let n = 0; const ok = (name, f) => { f(); n++; };
 ok('rank with ties', () => assert.deepEqual(L.rank01([3, 1, 2, 2]), [1, 0, 0.5, 0.5]));
@@ -122,6 +123,7 @@ ok('forward record: first list of the month, bought at the first price after it,
 const F = await import('../scripts/top-fresh.mjs');
 ok('locked list opens only with its key, and shows nothing without it', () => {
   const o = { list: { top: [{ t: 'ZZQQ' }] }, history: { days: [] } }, b = F.seal(o, 'AbCdEf0123456789', '2026-12-28');
+  assert.equal(b.f, T.RULES); assert.ok(fs.readFileSync(new URL('../scripts/due.mjs', import.meta.url), 'utf8').includes(`fb.f !== '${T.RULES}'`));
   assert.deepEqual(F.unseal(b, ' abcdef0123456789 '), o); assert.throws(() => F.unseal(b, 'abcdef0123456780'));
   assert.deepEqual(Object.keys(b).sort(), ['ct', 'date', 'f', 'it', 'iv', 'salt', 'v']); assert.ok(!JSON.stringify(b).includes('ZZQQ')); assert.equal((Buffer.from(b.ct, 'base64').length - 16) % 4096, 0);
 });
@@ -145,6 +147,13 @@ ok('last four quarters: full year plus this year to date minus the same period l
 const yr = (end, o) => ({ end, ni: 100, ocf: 150, capex: 20, opInc: 140, intExp: 5, eq: 500, ltdNc: 200, cash: 100, curA: 300, curL: 150, assets: 1000, sh: 1e8, eps: 1, rev: 1000, ...o });
 const base = q => ({ t: 'X', cik: '1', sic: 3674, years: ['2020', '2021', '2022', '2023', '2024', '2025'].map(y => yr(y + '-12-31')), float: [{ d: '2025-06-30', v: 5000 }], q });
 const Qy = o => ({ end: '2026-09-30', filed: '2026-11-01', ni: 100, ocf: 150, capex: 20, opInc: 140, eq: 500, ltdNc: 200, cash: 100, curA: 300, curL: 150, assets: 1000, shG: 1, ...o });
+ok('entry gate: the debt rule without large one-off items, and nothing else changes', () => {
+  const g = (q, y) => { const b = base(q); Object.assign(b.years[5], y || {}); const a = L.asOf(b, '2026-12-28', true), an = L.rules(a, null, '2026-12-28'); return [an.fails, (L.rulesQ(a, '2026-12-28', an) || { fails: null }).fails]; };
+  assert.deepEqual(g(Qy({ ltdNc: 450, oo: [['sale', -50, -40]] })), [[], ['lev']]); // 350 מול 60, במקום מול 100
+  assert.deepEqual(g(Qy({ ltdNc: 900, oo: [['rd', 200, 158]] })), [[], []]); // 800 מול 258
+  assert.deepEqual(g(Qy({ ni: -58, ltdNc: 400, oo: [['rd', 200, 158]] }))[1], ['loss']); // ההפסד עצמו עדיין מכשיל, והחוב לא
+  assert.deepEqual(g(undefined, { ltdNc: 900, oo: [['imp', 158, 158]] })[0], []); assert.deepEqual(g(undefined, { ltdNc: 900 })[0], ['lev']);
+});
 ok('entry gate: the same rules on the last four quarters', () => {
   const g = q => { const a = L.asOf(base(q), '2026-12-28', true), an = L.rules(a, null, '2026-12-28'); assert.deepEqual(an.fails, []); return L.rulesQ(a, '2026-12-28', an); };
   assert.deepEqual(g(Qy()).fails, []); assert.deepEqual(g(Qy({ ni: -1 })).fails.includes('loss'), true); assert.deepEqual(g(Qy({ ltdNc: 900 })).fails, ['lev']); assert.deepEqual(g(Qy({ curA: 100 })).fails, ['liq']); assert.deepEqual(g(Qy({ shG: 1.4 })).fails, ['shares']);

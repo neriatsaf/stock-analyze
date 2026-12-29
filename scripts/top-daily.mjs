@@ -124,6 +124,7 @@ export function addDay(H, D, pd, ids) { if (H.days.some(d => d.d === D)) return 
 export const GATE = 'annual+4q+gaps+oneoff'; // oneoff: כלל החוב בלי סכומים חד־פעמיים גדולים (data/rule-one-off-v1.md), 29.12.2026
 // v2 (29.12.2026): הדירוג עצמו לפי ארבעת הרבעונים האחרונים. הרשימות של v1 הן מעקב נפרד
 export const FORMULA = 'v2';
+export const RULES = 'v2.1'; // הנוסחה וכללי הכניסה יחד: כשאחד מהם משתנה, הרשימה הנעולה מחושבת מיד מחדש (גם ב־due.mjs)
 export function record(H, D, extra = {}) {
   if (H && H.gate === GATE && H.formula === FORMULA) return H; const { prev, ...old } = H || {};
   return { formula: FORMULA, gate: GATE, ...extra, start: D, days: [], ...(H ? { prev: [...(prev || []), old] } : {}) };
