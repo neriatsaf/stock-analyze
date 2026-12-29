@@ -335,7 +335,7 @@ function readData() {
 function readQual() { const a = {}; for (const q of CONFIG.questions) a[q.id] = (document.querySelector(`input[name="q-${q.id}"]:checked`) || {}).value || 'unk'; return a; }
 function readSet() {
   for (const k of Object.keys(DEF)) { const el = $('t-' + k); const n = el ? num(el.value) : null; T[k] = n == null ? DEF[k] : n; }
-  return { typeSel: $('typeSel').value, ignoreUnk: AUTO.on, light: AUTO.on ? (AUTO.light || []) : [], low: AUTO.on ? (AUTO.low || []) : [], qwhy: AUTO.on ? (AUTO.qwhy || {}) : {}, hand: AUTO.on ? (AUTO.hand || {}) : {}, qsrc: AUTO.on ? AUTO.qsrc || '' : '' };
+  return { typeSel: $('typeSel').value, ignoreUnk: AUTO.on, light: AUTO.on ? (AUTO.light || []) : [], low: AUTO.on ? (AUTO.low || []) : [], qwhy: AUTO.on ? (AUTO.qwhy || {}) : {}, hand: AUTO.on ? (AUTO.hand || {}) : {}, qsrc: AUTO.on ? AUTO.qsrc || '' : '', clq: AUTO.on ? AUTO.clq || null : null };
 }
 const fieldByKey = {};
 for (const f of CONFIG.fields) { fieldByKey[f.k.toLowerCase()] = f; fieldByKey[f.l] = f; }
@@ -1872,7 +1872,7 @@ function analyze(d, q, S) {
     const lowc = a !== 'unk' && !!(S.low && S.low.includes(qq.id));
     // עזיבה של מנהל: מעבר מתוכנן שהוכרז מראש נחשב גבולי, ועזיבה לא צפויה נשארת נכשלת
     const hand = a === 'no' && S.hand ? S.hand[qq.id] || '' : '';
-    res.qrows.push({ q: 1, id: qq.id, a, lowc, hand, ev: aw ? String(aw).trim() : '', light: !!(S.light && S.light.includes(qq.id)), name: qq.text, v: (a === 'yes' ? 'כן' : a === 'no' ? 'לא' : 'לא ידוע') + (hand === 'planned' ? ' (מעבר מתוכנן)' : '') + (lowc ? ' (ביטחון נמוך)' : aw ? ' (מוערך)' : ''), s: lowc ? (a === 'no' && qq.bonus ? 'na' : 'border') : a === 'yes' ? 'pass' : a === 'no' ? (qq.bonus ? 'na' : hand === 'planned' ? 'border' : qq.must || qq.red ? 'fail' : 'border') : 'na', must: !!qq.must, red: !!qq.red, bonus: !!qq.bonus, why: aw ? `${S.qsrc === 'claude' ? 'הערכת Claude' : 'מוערך אוטומטית'}: ${aw}` : qq.why });
+    res.qrows.push({ q: 1, id: qq.id, a, lowc, hand, ev: aw ? String(aw).trim() : '', light: !!(S.light && S.light.includes(qq.id)), name: qq.text, v: (a === 'yes' ? 'כן' : a === 'no' ? 'לא' : 'לא ידוע') + (hand === 'planned' ? ' (מעבר מתוכנן)' : '') + (lowc ? ' (ביטחון נמוך)' : aw ? ' (מוערך)' : ''), s: lowc ? (a === 'no' && qq.bonus ? 'na' : 'border') : a === 'yes' ? 'pass' : a === 'no' ? (qq.bonus ? 'na' : hand === 'planned' ? 'border' : qq.must || qq.red ? 'fail' : 'border') : 'na', must: !!qq.must, red: !!qq.red, bonus: !!qq.bonus, why: aw ? `${S.qsrc === 'claude' && (!S.clq || S.clq.includes(qq.id)) ? 'הערכת Claude' : 'מוערך אוטומטית'}: ${aw}` : qq.why });
   }
   const all = res.rows.concat(res.qrows);
   let got = 0, max = 0;
@@ -2273,12 +2273,14 @@ const DEEP_HE = { business: 'העסק ואיך הוא מרוויח', moat: 'ית
 function deepHTML(d) {
   if (!DEEP || (d.ticker && DEEP.ticker && !sameT(DEEP.ticker, d.ticker))) return '';
   if (DEEP.wait) return '<section class="deep"><h3>ניתוח מקיף של Claude</h3><p class="small">Claude כותב עכשיו ניתוח מקיף של החברה, וזה לוקח עוד דקה או שתיים. התוצאות למעלה כבר סופיות.</p><button type="button" class="sm" id="deepStop" style="margin-top:10px">עצור את הניתוח הכתוב</button></section>';
-  if (DEEP.failed) return '<section class="deep"><h3>ניתוח מקיף של Claude</h3><p class="small">לא הצלחתי לכתוב את הניתוח הכתוב הפעם. אפשר לחפש את החברה שוב.</p></section>';
+  const cost = DEEP.cost ? `<p class="small" data-cost>${B(DEEP.cost)}</p>` : '';
+  if (DEEP.failed) return `<section class="deep"><h3>ניתוח מקיף של Claude</h3><p class="small">לא הצלחתי לכתוב את הניתוח הכתוב הפעם. אפשר לחפש את החברה שוב.</p>${cost}</section>`;
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
   return `<section class="deep" dir="rtl"><h3>ניתוח מקיף של Claude</h3>
     <p class="small">${esc(DEEP.date)}, לפי חיפוש ברשת. לא חלק מהמסקנה.</p>
     ${DEEP.sections.map(x => `<h4>${DEEP_HE[x.id]}</h4><p>${B(x.text)}</p>`).join('')}
     ${DEEP.sources.length ? `<p class="small">מקורות: ${DEEP.sources.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title || host(x.url))}</a>`).join(' · ')}</p>` : ''}
+    ${cost}
   </section>`;
 }
 function analystHTML(d) {
@@ -2964,7 +2966,7 @@ function parseHist(arr) {
 }
 
 // מצב: claude = חיפוש ברשת דרך Claude, prov = ספק נתונים עם מפתח, none = רק עריכה ידנית
-let MODE = window.claude ? 'wait' : 'prov', sampleApi = null, busy = false, RUN = 0, CTRL = null;
+let MODE = window.claude ? 'wait' : 'prov', sampleApi = null, busy = false, RUN = 0, CTRL = null, CLRUN = false;
 function setMode(m) {
   MODE = m;
   const intro = $('goIntro');
@@ -3020,7 +3022,7 @@ function applyData(data, opts) {
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
   for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-  AUTO.on = true; AUTO.sic = typeof opts.sic === 'number' ? opts.sic : null; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; QTR = opts.qtr || null; REP = opts.rep || null; relabelFiscal();
+  AUTO.on = true; AUTO.sic = typeof opts.sic === 'number' ? opts.sic : null; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; AUTO.clq = null; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; QTR = opts.qtr || null; REP = opts.rep || null; relabelFiscal();
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   return n;
 }
@@ -3108,7 +3110,7 @@ For founderStays answered "no", also add "planned": true or false, as described:
 Statements, and where to look:
 ${ids.map(k => `- ${k}: ${QEN[k]} (look in: ${RECHECK_HINT[k] || 'its latest filings and reliable news'})`).join('\n')}`;
 }
-function answersPrompt(q) {
+function answersPrompt(q, ids) {
   return `The user typed ${JSON.stringify(q)} to name a publicly traded company (a company name in any language, or a ticker). Identify it; if several match, pick the largest listed one. Today is ${today()}.
 Search the web (recent news, filings such as the 10-K and proxy statement, earnings-call remarks, analyst coverage and estimate revisions, insider-trading records such as Form 4) and judge EVERY statement below about this company: "yes" if true, "no" if false. Give your best judgment for each one even when the evidence is partial, and say in "why" what it rests on and how sure you are. Use "unknown" only when you found nothing at all that bears on it.
 Return ONLY a JSON object, no prose:
@@ -3122,7 +3124,7 @@ If no specific page you read supports an answer, set "sure":"low" and leave "sou
 For founderStays answered "no", also add "planned": true if it is an orderly succession announced in advance (for example a named successor, and the departing leader stays on as chair or adviser), or "planned": false if the departure was sudden, forced or without a successor ready; and in "why" say who left, who replaced them and when.
 In Hebrew text, join a one-letter prefix to a number or an English word with the Hebrew maqaf (־), as in כ־478, ב־13% or ו־iPad, never with a hyphen.
 Statements:
-${Object.entries(QEN).map(([k, t]) => `- ${k}: ${t}`).join('\n')}
+${Object.entries(QEN).filter(([k]) => !ids || ids.includes(k)).map(([k, t]) => `- ${k}: ${t}`).join('\n')}
 If no listed company matches, return {"error":"not_found"}.`;
 }
 // חיפוש שני וממוקד, רק לנתונים חיוניים שלא נמצאו בחיפוש הראשון, לפני שנקבעת המסקנה
@@ -3368,25 +3370,38 @@ async function goClaude(q0) {
   if (!ans || typeof ans !== 'object' || !ans.answers || typeof ans.answers !== 'object' || (ticker && ans.ticker && !sameT(ans.ticker, ticker))) {
     say(msg, `נאספו ${n} נתונים. את השאלות על העסק לא הצלחתי לבדוק, אז המסקנה מבוססת על המספרים.`, true); run(); sapRefresh(); goDeep(q, ticker); return;
   }
-  // חיפוש ממוקד אחד נוסף, רק לשאלות החשובות (חיוניות או סימני אזהרה) שנענו בביטחון נמוך, בלי מקור או לא נענו.
-  // תשובה חדשה מחליפה רק כשיש לה מקור ספציפי וביטחון שאינו נמוך. הכלל שביטחון נמוך הוא גבולי לא משתנה
+  const rechecked = await recheckAnswers((p) => sampleApi.json(p, { webSearch: true, modelTier: 'default' }), ans, data.name, ticker, my);
+  if (!rechecked) return;
+  const qa = takeAnswers(ans, rechecked);
+  AUTO.qsrc = 'claude';
+  setQual(qa, false);
+  run(); sapRefresh();
+  const qc = qCount(LAST && LAST.main);
+  say(msg, `נאספו ${n} נתונים, ו־${qcN(qc)} השאלות נענו לפי הערכה של Claude.${fxMsg}`, true);
+  goDeep(q, ticker);
+}
+// חיפוש ממוקד אחד נוסף, רק לשאלות החשובות (חיוניות או סימני אזהרה) שנענו בביטחון נמוך, בלי מקור או לא נענו.
+// תשובה חדשה מחליפה רק כשיש לה מקור ספציפי וביטחון שאינו נמוך. הכלל שביטחון נמוך הוא גבולי לא משתנה.
+// משותף לדף בקלוד ולאתר עם מפתח Claude. מחזיר אילו שאלות הוחלפו, או null אם התחיל בינתיים ניתוח אחר
+async function recheckAnswers(ask, ans, name, ticker, my, only) {
   // רק שאלות שחלות על סוג החברה, לפי הניתוח שכבר מוצג
   const tcK = LAST && LAST.main && LAST.main.type ? TCODE[LAST.main.type] : 'vgs';
-  const keyIds = CONFIG.questions.filter(x => (x.must || x.red) && QEN[x.id] && x.types.split('').some(t => tcK.includes(t))).map(x => x.id);
-  const weakIds = keyIds.filter(id => qWeak(ans.answers[id]));
-  const rechecked = [];
-  if (weakIds.length) {
-    busyMsg(`${weakIds.length === 1 ? 'שאלה חשובה אחת נענתה' : `${weakIds.length} שאלות חשובות נענו`} בלי מקור ברור, אז אני מחפש שוב רק אותן…`);
-    const rc = await sampleApi.json(recheckPrompt(data.name, ticker, weakIds), { webSearch: true, modelTier: 'default' }).catch(() => null);
-    if (my !== RUN) return;
-    if (RAW) RAW.recheck = cp(rc);
-    if (rc && typeof rc === 'object' && rc.answers && typeof rc.answers === 'object' && !(ticker && rc.ticker && !sameT(rc.ticker, ticker))) {
-      for (const id of weakIds) { const it = rc.answers[id]; if (!qWeak(it)) { ans.answers[id] = it; rechecked.push(id); } }
-    }
-  }
-  const qa = {}; let k = 0;
+  const keyIds = CONFIG.questions.filter(x => (x.must || x.red) && QEN[x.id] && (!only || only.includes(x.id)) && x.types.split('').some(t => tcK.includes(t))).map(x => x.id);
+  const weakIds = keyIds.filter(id => qWeak(ans.answers[id])), rechecked = [];
+  if (!weakIds.length) return rechecked;
+  busyMsg(`${weakIds.length === 1 ? 'שאלה חשובה אחת נענתה' : `${weakIds.length} שאלות חשובות נענו`} בלי מקור ברור, אז אני מחפש שוב רק אותן…`);
+  const rc = await ask(recheckPrompt(name, ticker, weakIds), weakIds).catch(() => null);
+  if (my !== RUN) return null;
+  if (RAW && MODE === 'claude') { try { RAW.recheck = JSON.parse(JSON.stringify(rc)); } catch (e) { RAW.recheck = null; } }
+  if (rc && typeof rc === 'object' && rc.answers && typeof rc.answers === 'object' && !(ticker && rc.ticker && !sameT(rc.ticker, ticker)))
+    for (const id of weakIds) { const it = rc.answers[id]; if (!qWeak(it)) { ans.answers[id] = it; rechecked.push(id); } }
+  return rechecked;
+}
+// התשובות של Claude נכנסות לשאלות, עם ההסבר והמקור. מחזיר את התשובות
+function takeAnswers(ans, rechecked, only) {
+  const qa = {};
   for (const [id, it] of Object.entries(ans.answers)) {
-    if (!QEN[id] || !it || typeof it !== 'object') continue;
+    if (!QEN[id] || !it || typeof it !== 'object' || (only && !only.includes(id))) continue;
     let a = yn(it.a) || 'unk'; if (a === 'unk') continue;
     // התשובה לפי הראיה שלה: לקוח אחד מעל כ־20% מההכנסות. הסף לא משתנה
     const mc = id === 'noDependence' ? num(it.maxCustomerPct ?? ans.answers.maxCustomerPct) : null;
@@ -3397,7 +3412,7 @@ async function goClaude(q0) {
     const selfy = generic.test(ev);
     if (selfy) ev = ev.split(/(?<=[.!?])\s+/).filter(x => !generic.test(x)).join(' ').trim();
     const noSrc = !/^https:\/\//i.test(typeof it.source === 'string' ? it.source.trim() : '');
-    qa[id] = a; k++; if (it.sure === 'low' || selfy || noSrc) AUTO.low.push(id);
+    qa[id] = a; if (it.sure === 'low' || selfy || noSrc) AUTO.low.push(id);
     ev = clip(ev, 900);
     if (ev) AUTO.qwhy[id] = ev;
     if (id === 'founderStays' && a === 'no' && typeof it.planned === 'boolean') AUTO.hand[id] = it.planned ? 'planned' : 'unexpected';
@@ -3405,12 +3420,7 @@ async function goClaude(q0) {
     document.querySelector(`[data-q="${id}"]`)?.classList.add('est');
     addSource({ label: 'שאלה', shown: `${qq.text}: ${a === 'yes' ? 'כן' : 'לא'}`, source: typeof it.source === 'string' ? it.source.trim() : '', why: `${ev ? ev + ' ' : ''}(הערכת Claude${AUTO.low.includes(id) ? ', בביטחון נמוך' : SURE_HE[it.sure] ? `, ${SURE_HE[it.sure]}` : ''}${noSrc ? ', בלי מקור ספציפי' : ''}${rechecked.includes(id) ? ', מהחיפוש החוזר' : ''})` });
   }
-  AUTO.qsrc = 'claude';
-  setQual(qa, false);
-  run(); sapRefresh();
-  const qc = qCount(LAST && LAST.main);
-  say(msg, `נאספו ${n} נתונים, ו־${qcN(qc)} השאלות נענו לפי הערכה של Claude.${fxMsg}`, true);
-  goDeep(q, ticker);
+  return qa;
 }
 const SURE_HE = { high: 'בביטחון גבוה', medium: 'בביטחון בינוני', low: 'בביטחון נמוך' };
 // ניתוח כתוב מקיף: רק בעמוד שבתוך Claude, אחרי שהאתר כבר חישב את המסקנה שלו
@@ -3452,12 +3462,12 @@ function deepFacts() {
     checks: r.rows.concat(r.qrows).filter(x => !x.info && x.s !== 'skip').map(x => ({ check: x.name, value: x.v, status: st(x.s) })).slice(0, 40)
   };
 }
-async function goDeep(q, ticker) {
-  if (!sampleApi) return;
+async function goDeep(q, ticker, ask) {
+  if (!ask) { if (!sampleApi) return; ask = p => sampleApi.json(p, { webSearch: true, modelTier: 'default' }); }
   const msg = $('goMsg'), keep = msg.textContent, cls = msg.className, my = RUN;
   DEEP = { ticker, wait: true }; run();
   let out = null;
-  try { out = await sampleApi.json(deepPrompt(q, deepFacts()), { webSearch: true, modelTier: 'default' }); } catch (e) { out = null; }
+  try { out = await ask(deepPrompt(q, deepFacts())); } catch (e) { out = null; }
   if (my !== RUN || !DEEP || DEEP.ticker !== ticker) return;
   const ok = out && typeof out === 'object' && Array.isArray(out.sections) && !(ticker && out.ticker && !sameT(out.ticker, ticker));
   DEEP = ok ? {
@@ -3472,7 +3482,9 @@ async function goDeep(q, ticker) {
 function claudeErr(e) {
   const c = e && e.code, msg = $('goMsg');
   if (c === 'not_granted') { sampleApi = null; setMode('none'); say(msg, 'בלי אישור לחיפוש אי אפשר לאסוף נתונים אוטומטית. אפשר להכניס אותם בעריכה, למטה.', false); }
-  else say(msg, c === 'rate_limited' ? 'הגעתם למגבלת השימוש ב־Claude כרגע. נסו שוב מאוחר יותר.' : 'החיפוש נכשל. אפשר לנסות שוב.', false);
+  // הסיבה מגיעה רק כשנגמרה המכסה (reason). בלי סיבה לא מנחשים, כי אותה שגיאה מגיעה גם מעומס בקשות וגם מחלון נוסף
+  else say(msg, c !== 'rate_limited' ? 'החיפוש נכשל. אפשר לנסות שוב.' : e.reason === 'usage_limit' ? 'הגעתם למגבלת השימוש שלכם ב־Claude. אפשר לנסות שוב אחרי שהמכסה תתחדש.'
+    : 'Claude לא קיבל את הבקשה כרגע, ולא מסר למה. זה קורה כשנשלחות הרבה בקשות יחד, כשהדף פתוח בעוד חלון או כשהמכסה נגמרה. סגרו חלונות נוספים של הדף ונסו שוב בעוד כמה דקות.', false);
 }
 
 /* --- ספק נתונים עם מפתח: מחוץ ל־Claude --- */
@@ -3770,11 +3782,12 @@ async function goProv(q) {
     AUTO.light = LIGHT_PROV.concat(DATA_GAP_Q.filter(id => !aa[id]));
     const IMPORTANT = ['price', 'shares', 'revGrowth', 'revGrowth3y', 'profitYears', 'niTTM', 'ni1', 'ni2', 'ni3', 'eps1', 'eps2', 'rev2', 'cash', 'debt', 'insiderPct', 'dilution'];
     const miss = IMPORTANT.filter(k => !(fxNote && /^eps/.test(k)) && $('f-' + k).value === '').map(k => FMAP[k].l);
-    addSource({ label: 'חסר', shown: (miss.length ? `${miss.join(', ')}. ` : '') + 'שאלות שרק אדם יכול לענות עליהן, כמו איום טכנולוגי או תלות בלקוח, נשארו פתוחות. אפשר להשלים הכול בעריכה.' });
+    addSource({ label: 'חסר', shown: (miss.length ? `${miss.join(', ')}. ` : '') + (clOn() ? 'שאלות שהדוחות לא עונים עליהן נשלחו ל־Claude. מה שנשאר פתוח אפשר להשלים בעריכה.' : 'שאלות שרק אדם יכול לענות עליהן, כמו איום טכנולוגי או תלות בלקוח, נשארו פתוחות. אפשר להשלים הכול בעריכה.') });
     const via = fails.fmp === 'premium' ? ` הנתונים הגיעו מ־Alpha Vantage, כי ${m.s} לא כלולה בתוכנית החינמית של Financial Modeling Prep.` : typed && fails[tp] === 'auth' ? ` ${PROV_NAME[tp]} לא קיבל את המפתח שהודבק, ולכן הנתונים הגיעו מ־${PROV_NAME[prov]}.` : '';
     showResult();
     const qc = qCount(LAST && LAST.main);
     say(msg, `נאספו ${n} נתונים, ו־${qcN(qc)} השאלות נענו לפי הדוחות.${fxMsg}${via}`, true);
+    if (clOn()) await goKeyClaude({ my, ticker: m.s, name: data.name || m.s, have: Object.keys(qa), n, tail: fxMsg + via });
   } catch (e) {
     if (my !== RUN) return;
     const t = String(e && e.message || e), k = errKind(e);
@@ -3790,12 +3803,183 @@ provLink(); $('prov').addEventListener('change', () => { provLink(); keyHint(); 
 $('keyEdit').addEventListener('click', () => { keyHint(); $('keyBox').hidden = false; $('keySaved').hidden = true; $('apiKey').focus(); });
 $('keyDel').addEventListener('click', () => { for (const p of PROVS) store.set('sa.key.' + p, null); store.set('sa.key', null); $('keySaved').hidden = true; $('keyBox').hidden = false; say($('goMsg'), 'המפתחות נמחקו מהדפדפן הזה.', true); });
 
+/* ---------- Claude באתר, עם המפתח של המשתמש ---------- */
+// בקשה ישירה מהדפדפן ל־Anthropic, בלי ספרייה: האתר הוא קובץ אחד, וספרייה מאתר אחר הייתה מקבלת גישה למפתח.
+// המפתח נשמר רק בדפדפן ונשלח רק בכותרת של הבקשה לכתובת הזו. הוא לא נכנס לכתובות, להיסטוריה, לייצוא או להודעות.
+// המחירים בדולר למיליון יחידות טקסט, מהמחירון של Anthropic, 29.12.2026: קלט, פלט, קריאה מהזיכרון, כתיבה לזיכרון, ומחיר לחיפוש אחד
+const CL = { key: 'sa.key.claude', off: 'sa.claude.off', url: 'https://api.anthropic.com/v1/', ver: '2026-10-21', model: 'claude-opus-5-6', price: { in: 4, out: 20, cr: 0.2, cw: 5, search: 0.01 }, uses: { answers: 8, recheck: 4, deep: 5 }, maxTokens: 16000, cap: 3, idle: 120000 };
+const clClean = raw => { const m = String(raw || '').match(/sk-ant-[A-Za-z0-9_-]{20,}/); return m && !/^sk-ant-(admin|oat)/.test(m[0]) ? m[0] : ''; };
+const clKey = () => clClean(store.get(CL.key));
+const clOn = () => MODE === 'prov' && !!clKey() && store.get(CL.off) !== '1';
+const clRedact = t => String(t || '').replace(/sk-ant-[A-Za-z0-9_-]+/g, '***').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 160);
+const clHead = key => ({ 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': CL.ver, 'anthropic-dangerous-direct-browser-access': 'true' });
+const clErr = (kind, said) => Object.assign(new Error(kind), { kind, said: clRedact(said) });
+// סוג התקלה לפי קוד התשובה. כשהתשובה לא אומרת מה הסיבה, גם ההודעה לא אומרת
+function clKind(st, body) {
+  const er = (body && body.error) || {}, t = String(er.message || ''), code = er.details && er.details.error_code;
+  if (st === 401) return /^CORS requests are not allowed/i.test(t) ? 'cors' : 'auth';
+  if (st === 402 || code === 'enforced_spend_limit_reached' || (st === 400 && /credit balance|spend(ing)? limit|usage limit/i.test(t))) return 'credit';
+  if (st === 403) return 'perm';
+  if (st === 429) return 'rate';
+  if (st >= 500) return 'busy';
+  return 'other';
+}
+const CL_HE = {
+  auth: 'Claude לא קיבל את המפתח. אפשר להחליף אותו בתפריט.', cors: 'הגדרה בחשבון ה־Claude שלכם חוסמת פנייה מדפדפן, ולכן המפתח לא יכול לעבוד כאן.',
+  credit: 'היתרה בחשבון ה־Claude נגמרה, או שהגעתם לתקרת ההוצאה שלו.', perm: 'למפתח הזה אין הרשאה לבקשה.', rate: 'נשלחו ל־Claude יותר מדי בקשות בזמן קצר. אפשר לנסות שוב בעוד כמה דקות.',
+  busy: 'השירות של Claude עמוס או לא זמין כרגע.', net: 'החיבור ל־Claude נכשל.', empty: 'Claude לא החזיר תשובה שאפשר להשתמש בה.', cap: 'הניתוח הגיע לתקרת העלות שלו.', other: 'Claude לא קיבל את הבקשה.'
+};
+const clSay = e => { const k = CL_HE[e && e.kind] ? e.kind : 'other'; return CL_HE[k] + (['other', 'perm'].includes(k) && e && e.said ? ` (התשובה שלו: ${e.said})` : ''); };
+// עלות לפי מה שהתשובות עצמן דיווחו
+function clAdd(sum, u) {
+  if (!u) return sum;
+  const n = k => Math.max(0, Number(u[k]) || 0), p = CL.price, s = Math.max(0, Number(u.server_tool_use && u.server_tool_use.web_search_requests) || 0);
+  sum.usd += (n('input_tokens') * p.in + n('output_tokens') * p.out + n('cache_read_input_tokens') * p.cr + n('cache_creation_input_tokens') * p.cw) / 1e6 + s * p.search;
+  sum.searches += s; return sum;
+}
+const clCost = c => `עלות Claude בניתוח הזה: ${c.usd < 0.01 ? 'פחות מ־$0.01' : `כ־$${c.usd.toFixed(2)}`}, עם ${c.searches === 1 ? 'חיפוש אחד' : `${c.searches} חיפושים`}.`;
+// קריאת תשובה שמגיעה בחלקים. הבלוקים נבנים כמו שהם, כי תשובה שנעצרה באמצע נשלחת חזרה בלי שינוי
+async function clRead(res, signal) {
+  const rd = res.body.getReader(), dec = new TextDecoder(), msg = { content: [], usage: {}, stop: null, done: false }, part = {};
+  let buf = '';
+  const on = ev => {
+    if (ev.type === 'message_start') Object.assign(msg.usage, ev.message && ev.message.usage);
+    else if (ev.type === 'content_block_start') msg.content[ev.index] = { ...ev.content_block };
+    else if (ev.type === 'content_block_delta') {
+      const b = msg.content[ev.index], d = ev.delta || {}; if (!b) return;
+      if (d.type === 'text_delta') b.text = (b.text || '') + d.text;
+      else if (d.type === 'input_json_delta') part[ev.index] = (part[ev.index] || '') + d.partial_json;
+      else if (d.type === 'thinking_delta') b.thinking = (b.thinking || '') + d.thinking;
+      else if (d.type === 'signature_delta') b.signature = d.signature;
+      else if (d.type === 'citations_delta') (b.citations = b.citations || []).push(d.citation);
+    } else if (ev.type === 'content_block_stop') { if (part[ev.index]) msg.content[ev.index].input = JSON.parse(part[ev.index]); }
+    else if (ev.type === 'message_delta') { if (ev.delta && ev.delta.stop_reason) msg.stop = ev.delta.stop_reason; for (const [k, v] of Object.entries(ev.usage || {})) if (v != null) msg.usage[k] = v; }
+    else if (ev.type === 'message_stop') msg.done = true;
+    else if (ev.type === 'error') msg.err = clErr(ev.error && ev.error.type === 'rate_limit_error' ? 'rate' : 'busy', ev.error && ev.error.message);
+  };
+  try {
+    for (;;) {
+      let tm; const quiet = new Promise((_, no) => { tm = setTimeout(() => no(clErr('net', 'timeout')), CL.idle); });
+      const { value, done } = await Promise.race([rd.read(), quiet]).finally(() => clearTimeout(tm));
+      if (done) break;
+      buf = (buf + dec.decode(value, { stream: true })).replace(/\r\n/g, '\n');
+      let i; while ((i = buf.indexOf('\n\n')) >= 0) {
+        const data = buf.slice(0, i).split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('\n'); buf = buf.slice(i + 2);
+        if (data) on(JSON.parse(data));
+      }
+    }
+  } catch (e) { if (signal && signal.aborted) throw e; msg.err = msg.err || (e && e.kind ? e : clErr('net', e && e.message)); try { rd.cancel(); } catch (x) { /* כבר נסגר */ } }
+  if (!msg.done && !msg.err) msg.err = clErr('net', 'cut');
+  return msg;
+}
+// שאלה אחת ל־Claude עם חיפוש ברשת, במבנה תשובה קבוע. sum צובר את העלות, גם כשהתשובה נכשלת
+async function clAsk(prompt, schema, uses, sum, signal) {
+  if (sum.usd >= CL.cap) throw clErr('cap');
+  const messages = [{ role: 'user', content: `${prompt}\nYou can run at most ${uses} web searches in total, so combine related points in one search and then answer with what you found.` }];
+  for (let turn = 0; turn < 4; turn++) {
+    const body = JSON.stringify({ model: CL.model, max_tokens: CL.maxTokens, stream: true, cache_control: { type: 'ephemeral' }, output_config: { effort: 'medium', format: { type: 'json_schema', schema } },
+      // direct: כל חיפוש נספר בתקרה, גם כשהתשובה נמשכת בבקשה נוספת
+      tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: uses, allowed_callers: ['direct'] }], messages });
+    let res = null;
+    for (let go = 0; ; go++) {
+      try { res = await fetch(CL.url + 'messages', { method: 'POST', headers: clHead(clKey()), body, signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' }); }
+      catch (e) { if (signal && signal.aborted) throw e; throw clErr('net', e && e.message); }
+      if (res.ok) break;
+      const j = await res.json().catch(() => null), kind = clKind(res.status, j), wait = Number(res.headers && res.headers.get && res.headers.get('retry-after')) || 3;
+      if (go || !['rate', 'busy'].includes(kind) || wait > 20) throw clErr(kind, j && j.error && j.error.message);
+      await new Promise(r => setTimeout(r, wait * 1000)); if (signal && signal.aborted) throw clErr('net');
+    }
+    const m = await clRead(res, signal); clAdd(sum, m.usage);
+    if (m.err) throw m.err;
+    if (m.stop === 'pause_turn') { if (sum.usd >= CL.cap) throw clErr('cap'); messages.push({ role: 'assistant', content: m.content.filter(Boolean) }); continue; }
+    // סירוב, תשובה שנחתכה או תשובה שלא מתאימה למבנה: לא משתמשים בה
+    const last = m.content.filter(b => b && b.type === 'text' && b.text && b.text.trim()).pop();
+    if (m.stop !== 'end_turn' || !last) throw clErr('empty', m.stop);
+    try { return JSON.parse(last.text); } catch (e) { throw clErr('empty', 'json'); }
+  }
+  throw clErr('empty', 'pause');
+}
+const clObj = p => ({ type: 'object', properties: p, required: Object.keys(p), additionalProperties: false });
+function clAnsSchema(ids) {
+  const base = { a: { type: 'string', enum: ['yes', 'no', 'unknown'] }, sure: { type: 'string', enum: ['high', 'medium', 'low'] }, why: { type: 'string' }, source: { type: 'string' } };
+  return clObj({ ticker: { type: 'string' }, answers: clObj(Object.fromEntries(ids.map(id => [id, clObj(id === 'noDependence' ? { ...base, maxCustomerPct: { type: ['number', 'null'] } } : id === 'founderStays' ? { ...base, planned: { type: ['boolean', 'null'] } } : base)]))) });
+}
+const clDeepSchema = () => clObj({ ticker: { type: 'string' }, sections: { type: 'array', items: clObj({ id: { type: 'string', enum: Object.keys(DEEP_HE) }, text: { type: 'string' } }) }, sources: { type: 'array', items: clObj({ title: { type: 'string' }, url: { type: 'string' } }) } });
+// אחרי שהניתוח לפי הדוחות כבר מוצג: Claude עונה על שאלות העסק שהדוחות לא ענו עליהן, בודק שוב תשובות חלשות וכותב ניתוח מקיף.
+// המספרים מהספק ומהדוחות, והתשובות שנקבעו לפיהם, לא משתנים. תקלה כאן לא פוגעת בניתוח שכבר מוצג
+async function goKeyClaude({ my, ticker, name, have, n, tail }) {
+  const msg = $('goMsg'), sum = { usd: 0, searches: 0 }, sg = CTRL && CTRL.signal, q = `${name} (${ticker})`;
+  const tcK = LAST && LAST.main && LAST.main.type ? TCODE[LAST.main.type] : 'vgs';
+  const ids = CONFIG.questions.filter(x => QEN[x.id] && !have.includes(x.id) && x.types.split('').some(t => tcK.includes(t))).map(x => x.id);
+  const end = (t, ok) => say(msg, `נאספו ${n} נתונים. ${t}${sum.usd > 0 ? ` ${clCost(sum)}` : ''}${tail}`, ok);
+  CLRUN = true;
+  try {
+    let done = null, err = null;
+    if (ids.length) {
+      busyMsg('התוצאה לפי הדוחות מוכנה. עכשיו Claude מחפש ברשת תשובות על העסק, וזה לוקח דקה או שתיים…');
+      try {
+        const ans = await clAsk(answersPrompt(q, ids), clAnsSchema(ids), CL.uses.answers, sum, sg);
+        if (my !== RUN) return;
+        if (!ans || !ans.answers || typeof ans.answers !== 'object' || (ans.ticker && !sameT(ans.ticker, ticker))) throw clErr('empty', 'ticker');
+        const re = await recheckAnswers((p, w) => clAsk(p, clAnsSchema(w), CL.uses.recheck, sum, sg), ans, name, ticker, my, ids);
+        if (!re) return;
+        const qa = takeAnswers(ans, re, ids); done = Object.keys(qa).length;
+        AUTO.light = (AUTO.light || []).filter(id => !(id in qa)); AUTO.qsrc = 'claude'; AUTO.clq = Object.keys(qa); // באתר רק חלק מהתשובות של Claude, והשאר לפי הדוחות
+        setQual(qa, false); run(); sapRefresh();
+      } catch (e) { if (my !== RUN) return; err = e; }
+    }
+    // תקלה שתחזור גם בבקשה הבאה: לא ממשיכים לניתוח הכתוב
+    if (err && err.kind !== 'empty') return end(`Claude לא השלים את החלק שלו: ${clSay(err)} התוצאה למעלה היא לפי הדוחות, וחסרות בה תשובות על העסק.`, false);
+    const qc = qCount(LAST && LAST.main), head = err ? `${CL_HE.empty} התוצאה למעלה היא לפי הדוחות.` : done ? `${qcN(qc)} השאלות נענו, לפי הדוחות ולפי הערכה של Claude.` : `${qcN(qc)} השאלות נענו לפי הדוחות.`;
+    end(head, !err);
+    CLRUN = false;
+    // הניתוח הכתוב ממשיך ברקע, כמו בדף בקלוד
+    let derr = null;
+    goDeep(q, ticker, p => clAsk(p, clDeepSchema(), CL.uses.deep, sum, sg).catch(e => { derr = e; throw e; })).then(() => {
+      if (my !== RUN) return;
+      if (DEEP) { DEEP.cost = sum.usd > 0 ? clCost(sum) : ''; run(); sapRefresh(); }
+      end(derr ? `${head} הניתוח הכתוב לא הושלם: ${clSay(derr)}` : head, !err && !derr);
+    });
+  } finally { if (my === RUN) CLRUN = false; }
+}
+// המפתח בתפריט: הוספה, כיבוי ומחיקה. רק באתר, כי דף בקלוד לא יכול לפנות לרשת
+function drawCl(open) {
+  if (window.claude) return;
+  let b = $('clBox'); if (!b) { b = document.createElement('div'); b.id = 'clBox'; $('menuKeys').append(b); }
+  const k = clKey();
+  b.innerHTML = k ? `<p class="small">מפתח Claude שמור בדפדפן הזה <span style="white-space:nowrap">(מסתיים ב־${N(esc(keyTail(k)))}).</span> <button type="button" class="link" data-cl="ask">החלפה</button> <button type="button" class="link" data-cl="del">מחיקה</button></p>
+    <label class="sw"><input type="checkbox" id="clAuto"${store.get(CL.off) === '1' ? '' : ' checked'}><span>Claude בכל ניתוח חדש</span></label>
+    <p class="small">כל ניתוח יורד מהיתרה שלכם ב־Claude, והעלות מופיעה בסופו.</p>`
+    : '<button type="button" class="link" data-cl="ask" style="padding-inline-start:0">הוספת מפתח Claude</button><p class="small">Claude יחפש ברשת, יענה על שאלות העסק ויכתוב ניתוח מקיף. התשלום הוא מהיתרה שלכם ב־Claude.</p>';
+  b.insertAdjacentHTML('beforeend', `<form id="clForm" autocomplete="off"${open ? '' : ' hidden'}><label for="clInp" class="small">המפתח נשמר רק בדפדפן הזה ונשלח רק ל־Anthropic.</label><div class="kr"><input id="clInp" class="n" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"><button type="submit" class="main">שמירה</button></div></form><div class="msg" id="clMsg" role="status"></div>`);
+}
+$('menuKeys').addEventListener('click', e => {
+  const b = e.target.closest('[data-cl]'); if (!b) return;
+  if (b.dataset.cl === 'ask') { const f = $('clForm'); f.hidden = !f.hidden; if (!f.hidden) $('clInp').focus(); return; }
+  store.set(CL.key, null); store.set(CL.off, null); drawCl(); say($('clMsg'), 'המפתח נמחק מהדפדפן הזה.', true);
+});
+$('menuKeys').addEventListener('change', e => { if (e.target.id === 'clAuto') store.set(CL.off, e.target.checked ? null : '1'); });
+$('menuKeys').addEventListener('submit', async e => {
+  if (e.target.id !== 'clForm') return; e.preventDefault();
+  const raw = $('clInp').value, k = clClean(raw), m = $('clMsg');
+  if (!k) return say(m, /sk-ant-(admin|oat)/.test(raw) ? 'זה מפתח ניהול. צריך מפתח רגיל לשימוש ב־Claude.' : 'לא מצאתי מפתח Claude בטקסט שהודבק. הוא מתחיל ב־sk-ant.', false);
+  m.className = 'msg busy'; m.textContent = 'בודק את המפתח…';
+  // בקשה לרשימת המודלים, בלי עלות: מפתח שגוי מתגלה כבר עכשיו
+  let err = null;
+  try { const r = await fetch(CL.url + 'models?limit=1', { headers: clHead(k), credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' }); if (!r.ok) { const j = await r.json().catch(() => null); err = clErr(clKind(r.status, j), j && j.error && j.error.message); } }
+  catch (x) { err = clErr('net'); }
+  if (err && ['auth', 'cors'].includes(err.kind)) return say(m, err.kind === 'auth' ? 'Claude לא קיבל את המפתח הזה. בדקו שהעתקתם את כולו.' : clSay(err), false);
+  store.set(CL.key, k); store.set(CL.off, null); drawCl();
+  say($('clMsg'), err ? `המפתח נשמר, אבל לא הצלחתי לבדוק אותו עכשיו. ${clSay(err)}` : 'המפתח נשמר. Claude ישתתף בניתוח הבא.', !err);
+});
+drawCl();
+
 $('goForm').addEventListener('submit', async e => {
   e.preventDefault();
   if (busy || MODE === 'none' || MODE === 'wait') return;
   const q = cleanQuery($('q').value);
   if (!q) { $('q').focus(); return say($('goMsg'), 'כתבו שם של חברה או טיקר.', false); }
-  const my = ++RUN; CTRL = new AbortController();
+  const my = ++RUN; if (CTRL) CTRL.abort(); CTRL = new AbortController(); CLRUN = false;
   busy = true; DEEP = null; busyUI(true); setFiscal(12); clearResult();
   try { if (MODE === 'claude') await goClaude(q); else await goProv(q); }
   finally { if (my === RUN) { busy = false; busyUI(false); } }
@@ -3804,15 +3988,16 @@ $('goForm').addEventListener('submit', async e => {
 function busyUI(on) { $('goBtn').hidden = on; $('stopBtn').hidden = !on; $('goBtn').disabled = MODE === 'none' || MODE === 'wait'; if (!on && document.activeElement === $('stopBtn')) $('q').focus(); }
 function stopRun() {
   RUN++; if (CTRL) CTRL.abort(); CTRL = null;
-  const wasDeep = DEEP && DEEP.wait;
+  const wasDeep = DEEP && DEEP.wait, wasCl = CLRUN; CLRUN = false;
   busy = false; busyUI(false);
   if (wasDeep) { DEEP = null; run(); say($('goMsg'), 'הניתוח הכתוב נעצר. התוצאות למעלה נשארו, ואפשר לחפש חברה אחרת.', false); }
+  else if (wasCl) say($('goMsg'), 'Claude נעצר. הניתוח לפי הדוחות נשאר למעלה.', false);
   else { clearResult(); say($('goMsg'), 'הניתוח נעצר. אפשר לחפש חברה אחרת.', false); }
 }
 // ניתוח חדש או עצירה מנקים את התוצאה הקודמת, כדי שלא תיראה כאילו היא של החברה החדשה
 function clearResult() {
   setData({}, true); setQual({}, true); $('ticker').value = '';
-  AUTO.on = false; AUTO.fx = null; AUTO.rfSrc = null; AUTO.pyAvail = null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = '';
+  AUTO.on = false; AUTO.fx = null; AUTO.rfSrc = null; AUTO.pyAvail = null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; AUTO.clq = null;
   HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); SANITY = []; CFWARN = []; CFOLD = null; DIL1 = null; QTR = null; REP = null;
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');

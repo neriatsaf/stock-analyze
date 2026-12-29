@@ -288,7 +288,8 @@ dialog.drawer[open]{animation:drawIn .22s ease-out}
 .mgrp .sap-more{margin:0}
 .mgrp>details.grp:first-of-type{border-top:0}
 #infoTitle:focus{outline:none}
-#menuKeys:has(#keySaved[hidden]){display:none}
+#menuKeys:has(#keySaved[hidden]):not(:has(#clBox)){display:none}
+#clBox{margin-top:12px}#clBox .kr{display:flex;gap:8px;margin-top:6px}#clBox .kr input{flex:1;min-width:0}#clBox label.sw{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}#clBox label.sw input{inline-size:20px;block-size:20px;accent-color:var(--blue);flex:none}#clBox .msg:empty{display:none}
 .mgrp[hidden]{display:none}
 .keybox details.tip{margin-top:0}.keybox details.tip summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--blue);font-size:14px;list-style:none}
 .keybox details.tip p{margin-top:6px}
