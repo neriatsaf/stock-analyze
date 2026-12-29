@@ -1857,7 +1857,7 @@ const SKIP = v => ({ s: 'skip', v });
 const FINARM = new Set(['DE', 'CAT', 'PCAR', 'GM', 'F', 'CNH', 'HOG']);
 // הרווח שמול החוב הוא מאותה תקופה כמו המאזן. הפסד ברבעונים האחרונים קובע בכל מקרה, ומספר שתוקן ביד נשאר
 // סכומים חד־פעמיים גדולים שהדוח נותן להם שם (oo, ראו scripts/oneoff.mjs) יורדים מהרווח, בשני הכיוונים. רק כשהרווח הוא זה שבדוחות, ולא כשהוקלד מספר אחר
-const OO_HE = { rd: 'מחיקת מחקר שנרכש', imp: 'ירידת ערך', sale: 'מכירת עסק או החזקה', end: 'סיום חוזה', disc: 'פעילות שהופסקה' };
+const OO_HE = { rd: 'מחיקת מחקר שנרכש', imp: 'ירידת ערך', sale: 'מכירת עסק או נכסים', end: 'סיום חוזה', disc: 'פעילות שהופסקה' };
 const levNi = d => {
   const p = AUTO.on && AUTO.per, e = p && p.ed, L = e && e.lev, y = !!(L && has(L.ni) && pos(d.niTTM) && d.niTTM === L.q && d.cash === L.cash && L.ni !== L.q), ni = y ? L.ni : d.niTTM;
   const O = has(ni) && ((p && p.oo) || []).find(x => Math.abs(x.ni - ni) <= 0.02 * Math.max(Math.abs(ni), 1)); if (!O || !O.oo) return { ni, y };

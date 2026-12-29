@@ -6,7 +6,8 @@ const G = {
   gw: ['GoodwillImpairmentLoss'],
   part: ['ImpairmentOfIntangibleAssetsExcludingGoodwill', 'ImpairmentOfIntangibleAssetsIndefinitelivedExcludingGoodwill', 'ImpairmentOfIntangibleAssetsFinitelived', 'ImpairmentOfLongLivedAssetsHeldForUse', 'ImpairmentOfLongLivedAssetsToBeDisposedOf', 'ImpairmentOfOilAndGasProperties', 'ImpairmentOfRealEstate', 'TangibleAssetImpairmentCharges'],
   all: ['AssetImpairmentCharges', 'GoodwillAndIntangibleAssetImpairment'], // כולל לפעמים את המוניטין, ולכן הוא יורד מהם
-  sale: ['GainLossOnSaleOfBusiness', 'DeconsolidationGainOrLossAmount', 'DisposalGroupNotDiscontinuedOperationGainLossOnDisposal', 'EquityMethodInvestmentRealizedGainLossOnDisposal'],
+  sale: ['GainLossOnSaleOfBusiness', 'DeconsolidationGainOrLossAmount', 'DisposalGroupNotDiscontinuedOperationGainLossOnDisposal', 'EquityMethodInvestmentRealizedGainLossOnDisposal',
+    'GainLossOnDispositionOfAssets1', 'GainLossOnDispositionOfAssets', 'GainLossOnSaleOfOtherAssets', 'GainLossOnSaleOfPropertyPlantEquipment', 'GainLossOnSaleOfProperties'], // רווח ממכירת נכסים: נוסף אחרי שפיליפס 66 דיווחה כך על מכירת עסק (ראו תיקון בקובץ הכלל)
   end: ['GainLossOnContractTermination'],
   disc: ['IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity', 'IncomeLossFromDiscontinuedOperationsNetOfTax']
 };
