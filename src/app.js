@@ -1872,7 +1872,7 @@ const peakNi = d => {
     const from = Math.min(...[top && top.y, H.length ? H[0].y : null].filter(has)), C = Y.filter(y => y.y >= from && (!H.length || y.y <= H[H.length - 1].y)).filter(y => { const h = H.find(h => h.y === y.y); return !h || ooNear(y.ni, h.ni); });
     for (const h of H) if (!C.some(c => c.y === h.y)) C.push({ y: h.y, ni: h.ni });
     const val = c => c.oo ? ooSum(c) : c.ni, by = f => C.reduce((a, c) => f(c) > f(a) ? c : a, C[0]), was = by(c => c.ni), now = by(val);
-    if (C.some(c => c.oo) && val(now) > 0 && val(now) !== was.ni) { peak = val(now); const s = now.oo ? now : was; if (s.oo) notes.push(`השיא${s === now ? ` (${s.y})` : ''} ${ooTxt(s)}${s === now ? '' : ` ב־${s.y}`}`); }
+    if (C.some(c => c.oo) && val(now) > 0 && val(now) !== was.ni) { peak = val(now); const s = now.oo ? now : was; if (s.oo && JSON.stringify(s.oo) !== JSON.stringify(O.oo)) notes.push(`השיא${s === now ? ` (${s.y})` : ''} ${ooTxt(s)}${s === now ? '' : ` ב־${s.y}`}`); }
   } else if (O.oo && ooNear(d.niPeak, d.niTTM)) peak = cur > 0 ? cur : peak;
   return { cur, peak, note: notes.join('. ') };
 };

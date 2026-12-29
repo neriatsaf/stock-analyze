@@ -17,6 +17,7 @@ ok('discontinued operations are after tax, and nothing is counted twice', () => 
   assert.deepEqual(run({ disc: [fy(2025, 200)], sale: [fy(2025, 900)] })[0], [['sale', -900, -711]]); assert.deepEqual(run({ disc: [fy(2025, -300)], sale: [fy(2025, 900)] })[0], [['sale', -900, -711], ['disc', 300, 300]]);
 });
 ok('only the share of the common holders', () => { assert.deepEqual(run({ end: [qt(2025, 0), qt(2026, 1000)] }, { ni: 1000, niA: 750 })[1], [['end', -1000, -592.5]]); assert.deepEqual(run({ gw: [fy(2025, 400)] }, {}, { ni: 500, niF: 1000 })[0], [['imp', 400, 200]]); });
+ok('minority owners who lost money bore part of the cost', () => { assert.deepEqual(run({ gw: [fy(2025, 400)] }, {}, { ni: 1000, niF: 900 })[0], [['imp', 400, 300]]); assert.equal(run({ gw: [fy(2025, 158)] }, {}, { ni: 1000, niF: 900 })[0], null); });
 ok('four quarters: nothing is guessed', () => {
   assert.deepEqual(run({ gw: [fy(2025, 500), qt(2025, 500)] }), [[['imp', 500, 500]], null]); // היה לפני תחילת ארבעת הרבעונים
   assert.deepEqual(run({ gw: [fy(2025, 500), qt(2025, 0)] })[1], [['imp', 500, 500]]); assert.equal(run({ gw: [fy(2025, 500)] })[1], null); // לא ידוע מתי בשנה

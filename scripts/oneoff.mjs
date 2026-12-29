@@ -27,6 +27,9 @@ export function pick(k, base, p) {
   const x = {}; for (const n of ['rd', 'gw', 'as', 'sale', 'end']) { const u = base.length ? med(base.map(b => b[n])) : 0, v = k[n] - (Math.sign(u) === Math.sign(k[n]) ? u : 0); x[n] = Math.sign(v) === Math.sign(k[n]) ? v : 0; } x.disc = k.disc;
   const part = has(p.all) && p.all > 0 && p.ni > 0 && p.ni < 0.9 * p.all ? p.ni / p.all : 1;
   const o = [['rd', x.rd, x.rd * (1 - TAX)], ['imp', x.gw + x.as, x.gw + x.as * (1 - TAX)], ['sale', x.sale, x.sale * (1 - TAX)], ['end', x.end, x.end * (1 - TAX)], ['disc', x.disc, x.disc]].map(([n, a, e]) => [n, a, n === 'disc' ? e : e * part]);
+  // כשבעלי המיעוט הפסידו באותה תקופה, הם נשאו בחלק מההוצאה (רוקוול 2023: ירידת ערך בחברה בת משותפת), וההפסד שלהם יורד ממנה
+  const lost = has(p.all) ? p.ni - p.all : 0, cost = o.slice(0, 4).reduce((s, z) => s + Math.max(0, z[2]), 0);
+  if (lost > 0 && cost > 0) for (const z of o.slice(0, 4)) if (z[2] > 0) z[2] *= Math.max(0, 1 - lost / cost);
   const d = o[4]; for (const i of [1, 2]) if (d[2] && Math.sign(d[2]) === Math.sign(o[i][2])) { if (Math.abs(o[i][2]) > Math.abs(d[2])) d[1] = d[2] = 0; else o[i][1] = o[i][2] = 0; }
   const r = o.filter(([, a, e]) => Math.abs(e) >= LARGE * Math.abs(p.ni) && !(p.assets > 0 && Math.abs(a) > p.assets)).map(([n, a, e]) => [n, Math.round(a * 10) / 10, Math.round(e * 10) / 10]);
   return r.length ? r : null;

@@ -44,3 +44,5 @@ Approved by the user on 29.12.2026 at 18:01, after he was told that about 21 com
 - A peak or a profit typed by hand, or one that is not the figure in the filings, is used as it is.
 - The screen says what was left out, from the current profit and from the peak year.
 - The leading list has no such check among its entry rules or in its formula, so nothing changes there and its record goes on.
+
+Correction after the first computation of this check: Rockwell's 2023 peak was raised by a whole goodwill impairment in a company it holds together with a partner, although the partner bore part of it. When minority owners lost money in the period, their loss is now taken off the one-off cost, for both checks. It can take off too much when they lost for another reason, and then the correction is smaller, not larger.
