@@ -9,10 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
       - env:
           SEC_UA: ${{ secrets.SEC_UA }}
-          URL: ${{ github.event.inputs.url }}
-        run: |
-          case "$URL" in https://www.sec.gov/*|https://data.sec.gov/*) ;; *) echo "only sec.gov"; exit 1;; esac
-          curl -s -o /tmp/f -w "status %{http_code} size %{size_download}\n" -H "User-Agent: $SEC_UA" "$URL"
-          (unzip -l /tmp/f 2>/dev/null || head -c 300 /tmp/f) | head -20
+        run: node scripts/oneoff.mjs FLUT TRMB VNOM AXON BKR CRH DHR GILD VMC BAH BIIB ETN PH VRSK MRK MSI UPS ALB ECHO U RVMD BSY ZBRA EHC BTSG BWXT PAA BWA MKC THC UNP MTCH
