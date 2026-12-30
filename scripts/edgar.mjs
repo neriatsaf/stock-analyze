@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { applyCf } from './cashflow.mjs';
 import { applyDebt, applySti } from './bsapply.mjs';
-import { addOneOff } from './oneoff.mjs';
+import { addOneOff, yearBasis } from './oneoff.mjs';
 
 // המאגר מבקש בכל בקשה שם ודרך ליצור קשר. הערך נשמר כסוד בהגדרות המאגר בגיטהאב (SEC_UA), למשל: "Stock Analyze yourname@example.com"
 const UA = process.env.SEC_UA || '';
@@ -48,6 +48,18 @@ async function missed10Q(sub, cik, c, facts) {
   const xml = await instanceOf(cik, r.accessionNumber[i]); if (!xml) return null;
   const f = parseInstance(xml, rep, r.filingDate[i], r.accessionNumber[i], '10-Q');
   return Object.keys(f).length ? { facts: f, rep, filed: r.filingDate[i] } : null;
+}
+// סעיף רווח של החברה עצמה, רק בפילוח של היחידות הרגילות: [שם הסעיף, הפילוח]
+const OWN_TAG = { PAA: ['paa:NetIncomeLossAllocatedToCommonUnitholdersBasic', 'paa:CommonUnitsMember'] };
+async function ownTag(sub, cik, tag) {
+  const r = sub.filings.recent, out = [], k = r.form.indexOf('10-K'), i = r.form.indexOf('10-Q');
+  for (const x of [k, ...(i >= 0 && i < k ? [i] : [])]) { if (x < 0) continue; const xml = await instanceOf(cik, r.accessionNumber[x]); if (xml) out.push(...tagRows(xml, tag, { form: r.form[x], filed: r.filingDate[x], accn: r.accessionNumber[x], fp: r.form[x] === '10-K' ? 'FY' : 'Q' })); }
+  return out;
+}
+function tagRows(xml, [name, member], meta) {
+  const ctx = {}, out = {}; for (const m of xml.matchAll(/<(?:xbrli:)?context id="([^"]+)">([\s\S]*?)<\/(?:xbrli:)?context>/g)) { const s = (m[2].match(/startDate>([^<]+)/) || [])[1], e = (m[2].match(/endDate>([^<]+)/) || [])[1], d = [...m[2].matchAll(/dimension="[^"]+">([^<]+)/g)].map(z => z[1].trim()); if (s && e && d.length === 1 && d[0] === member) ctx[m[1]] = [s, e]; }
+  for (const m of xml.matchAll(new RegExp(`<${name} contextRef="([^"]+)"[^>]*>(-?[\\d.]+)<`, 'g'))) if (ctx[m[1]]) out[ctx[m[1]].join()] = { start: ctx[m[1]][0], end: ctx[m[1]][1], val: Number(m[2]), ...meta };
+  return Object.values(out);
 }
 // התאריכים של הדוחות האחרונים שחסרים ב־companyfacts, מרשימת ההגשות
 function repOf(sub, rep) {
@@ -260,12 +272,16 @@ function quarter(facts, L) {
     const y = last(r.filter(u => Math.abs(days(u.end, L.end)) <= 10 && days(u.start, u.end) >= 330 && days(u.start, u.end) <= 400)), a = last(r.filter(u => u.end === E && Math.abs(days(L.end, u.start)) <= 10));
     const b = a && last(r.filter(u => Math.abs(days(u.end, E) - 365) <= 12 && Math.abs(days(u.start, u.end) - days(a.start, a.end)) <= 12));
     if (!(y && a && b)) return null; const o = { v: (y.val + a.val - b.val) / 1e6, fy: y.val / 1e6 };
+    // כשהתקופה המקבילה סווגה מחדש אחרי הדוח השנתי והשנה המלאה עוד לפי הסיווג הקודם (האניוול 2026: 30.6 מיליארד ירדו ל־14.7 אחרי שחלק מהחברה הופרד),
+    // החיבור מערבב שתי חברות שונות, ולכן אין נתון של ארבעה רבעונים
+    const b0 = last(r.filter(u => u.filed <= y.filed && Math.abs(days(u.end, E) - 365) <= 12 && Math.abs(days(u.start, u.end) - days(a.start, a.end)) <= 12));
+    if (b0 && yearBasis(y.val, b0.val, b.val, days(a.start, a.end) / 365) === 'old') o.mix = true;
     // אותם ארבעה רבעונים שנה קודם, לצמיחה: השנה הקודמת, ועוד התקופה המקבילה, פחות התקופה שלפניה
     const y1 = last(r.filter(u => Math.abs(days(u.end, L.end) - 365) <= 12 && days(u.start, u.end) >= 330 && days(u.start, u.end) <= 400)), c = last(r.filter(u => Math.abs(days(u.end, E) - 730) <= 14 && Math.abs(days(u.start, u.end) - days(a.start, a.end)) <= 12));
     if (y1 && c) o.p = (y1.val + b.val - c.val) / 1e6; return o;
   };
   const o = { end: E, filed }, rd = v => Math.round(v * 10) / 10;
-  for (const k of QFLOW) { if (typeof L[k] !== 'number') continue; for (const n of k === 'capex' ? [...C.capex, ...CAPEX_ALT] : C[k]) { const x = ttm(n); if (x && Math.abs(x.fy - L[k]) <= 0.01 * Math.abs(L[k]) + 0.1) { o[k] = rd(x.v); if (k === 'rev' && x.p > 0) o.revP = rd(x.p); break; } } }
+  for (const k of QFLOW) { if (typeof L[k] !== 'number') continue; for (const n of k === 'capex' ? [...C.capex, ...CAPEX_ALT] : C[k]) { const x = ttm(n); if (x && Math.abs(x.fy - L[k]) <= 0.01 * Math.abs(L[k]) + 0.1) { if (x.mix && k !== 'ni') { (o.mix ||= []).push(k); break; } o[k] = rd(x.v); if (k === 'rev' && x.p > 0) o.revP = rd(x.p); break; } } }
   // הרווח של בעלי המניות הרגילות ושל כל הקבוצה, באותה דרך. כשחלק מהסעיפים לא מדווחים ברבעון, הפער של השנה האחרונה נשאר
   if (typeof o.ni === 'number') {
     const p = {}, miss = new Set(); for (const [k, names] of Object.entries(OWN)) for (const n of names) { const x = ttm(n); if (x) { p[k] = x.v; break; } if (rows(n).some(u => u.start && Math.abs(days(u.end, L.end)) <= 10 && days(u.start, u.end) >= 330)) miss.add(k); }
@@ -275,6 +291,13 @@ function quarter(facts, L) {
     if (typeof p.pl === 'number') { if (Math.abs(w.niF - o.ni) > 0.15) o.niF = w.niF; } else if (typeof L.niF === 'number') o.niF = rd(o.ni + L.niF - L.ni);
   }
   for (const k of QBAL) for (const n of C[k]) { const x = last(rows(n).filter(u => !u.start && isQ(u) && u.end === E)); if (x && !(ZERO_NOT_FINAL.has(k) && x.val === 0 && o[k] == null && C[k].indexOf(n) < C[k].length - 1 && C[k].some(m => m !== n && last(rows(m).filter(u => !u.start && isQ(u) && u.end === E && u.val > 0))))) { o[k] = rd(x.val / 1e6); break; } }
+  // DebtCurrent הוא כל החוב לשנה הקרובה, ולכן הלוואות קצרות שמתחתיו לא נוספות שוב (סטרייקר 2026)
+  if (o.std > 0 && o.std <= o.ltdCur && ['LongTermDebtCurrent', 'LongTermDebtAndCapitalLeaseObligationsCurrent'].every(n => !rows(n).some(u => !u.start && isQ(u) && u.end === E)) && rows('DebtCurrent').some(u => isQ(u) && u.end === E && rd(u.val / 1e6) === o.ltdCur)) o.std = 0;
+  // LongTermDebtAndCapitalLeaseObligations הוא החוב הארוך בלי החלק השוטף. כשבדוח השנתי נבחר סעיף שכולל אותו (יוניון פסיפיק), והמספר של סוף השנה באותו סעיף
+  // ועוד החלק השוטף שווים לסך החוב, גם ברבעון החלק השוטף נוסף
+  { const n = 'LongTermDebtAndCapitalLeaseObligations', at = (m, e, f) => { const x = last(rows(m).filter(u => !u.start && u.end === e && f(u))); return x ? x.val / 1e6 : null; }, v = at(n, E, isQ), v0 = at(n, L.end, () => true);
+    const cur = C.ltdCur.map(m => at(m, L.end, () => true)).find(x => x > 0), near = (a, b) => Math.abs(a - b) <= 0.005 * Math.max(Math.abs(a), Math.abs(b));
+    if (v > 0 && v0 > 0 && cur > 0 && o.ltdCur > 0 && typeof L.ltd === 'number' && near(o.ltd, rd(v)) && [L.ltd, L.bsDebt, (L.bsDebt || 0) - (L.std || 0)].some(X => X > 0 && Math.abs(v0 + cur - X) <= Math.max(0.005 * X, 0.25 * cur) && Math.abs(v0 - X) > 0.6 * cur)) { if (!(o.ltdNc > 0)) o.ltdNc = rd(v); o.ltd = rd(v + o.ltdCur); } }
   // שינוי במספר המניות בשנה האחרונה, משני מספרים מאותו דוח, כך שפיצול כבר מתואם בשניהם
   for (const n of C.sh) { const r = rows(n, 'shares').filter(u => u.start && isQ(u) && days(u.start, u.end) < 100), a = last(r.filter(u => u.end === E)), b = a && r.find(u => u.accn === a.accn && Math.abs(days(u.end, E) - 365) <= 12); if (a && b && b.val > 0) o.shG = Math.round(a.val / b.val * 1e4) / 1e4; }
   return o;
@@ -371,6 +394,9 @@ async function main() {
           const was = c.years[c.years.length - 1].end; c = compact(t, cik, j); const now = c.years[c.years.length - 1].end;
           // רק כשנוספה שנה: דוח של תקופה קצרה (למשל אחרי מיזוג) לא נותן שנה שלמה, ואז הנתונים נשארים כמו שהיו
           if (now !== was) { c.late10K = { rep: add.rep, filed: add.filed }; console.log('added a 10-K missing from companyfacts', t, add.rep); } else console.log('10-K missing from companyfacts has no full year', t, add.rep); } }
+      // רווח בעלי היחידות הרגילות שמתויג רק בסעיף של החברה עצמה, ולכן לא נמצא ב־companyfacts: מקובץ הדוח השנתי האחרון ומהדוח הרבעוני שאחריו
+      if (OWN_TAG[t] && sub0) { const add = await ownTag(sub0, cik, OWN_TAG[t]).catch(e => { console.log('own profit read failed', t, e.message); return []; });
+        if (add.length) { (((j.facts['us-gaap'] ||= {}).NetIncomeLossAvailableToCommonStockholdersBasic ||= { units: {} }).units.USD ||= []).push(...add); const l = c.late10K; c = compact(t, cik, j); if (l) c.late10K = l; console.log('own profit from the filing', t, add.length); } }
       const addQ = async (sb, ck) => { const add = await missed10Q(sb, ck, c, j.facts || {}).catch(e => { console.log('missed 10-Q read failed', t, e.message); return null; }); if (!add) return;
         const g = (j.facts['us-gaap'] ||= {}); for (const [n, f] of Object.entries(add.facts)) for (const [u, rows] of Object.entries(f.units)) ((g[n] ||= { units: {} }).units[u] ||= []).push(...rows);
         c = compact(t, cik, j); console.log('added a 10-Q missing from companyfacts', t, add.rep, c.q && c.q.end === add.rep ? '' : 'NO QUARTER'); };
@@ -406,5 +432,5 @@ async function main() {
   if (ok) fs.writeFileSync(path.join(PIT, '_leak.json'), JSON.stringify({ upd: new Date().toISOString(), note: 'fields: values written. oldLate: fields where the old tag choice would have taken a value first filed more than 30 days after the year report; oldLateDiff: of those, value differs by more than 1%. lateFields: fields first filed more than 30 days after the year report (now dated and dropped until filed)', ...LEAK }));
   console.log(`updated ${ok}, missing ${miss.length}${miss.length ? ': ' + miss.slice(0, 30).join(' ') : ''}, total ${have.length}`);
 }
-export { compact, ownProfit, quarter, parseInstance, repOf };
+export { compact, ownProfit, quarter, parseInstance, repOf, tagRows };
 if (!process.env.EDGAR_NO_RUN) main().catch(e => { console.error(e); process.exit(1); });

@@ -1585,7 +1585,9 @@ function ttmEd(o, ed, ref) {
   if (sp && Math.abs(Date.parse(o._ttmEnd) - Date.parse(q.end)) > 10 * DAY) { T1.why.push('הרבעונים אצל הספק מתאריך אחר'); return; }
   if (!near(ref.rev, last.rev, 0.02) || !(near(ref.ni, last.niR, 0.02) || near(ref.ni, last.ni, 0.02))) { T1.why.push('ההכנסות או הרווח אצל הספק נמדדים אחרת'); return; }
   const need = { rev: has(last.rev), ni: true, ocf: has(ref.fcf), capex: has(ref.fcf), sbc: pos(ref.sbc), dna: pos(ref.dna) }, val = { ...q, ni }, reit = finSic(o._sic ?? ed.sic) && (o._sic ?? ed.sic) === 6798;
-  const miss = ks => ks.filter(x => need[x] && (!has(val[x]) || (x === 'rev' && !pos(q.rev)) || ((x === 'sbc' || x === 'dna') && !pos(last[x])))).map(x => TTM_HE[x]);
+  // q.mix: אחרי הדוח השנתי חלק מהחברה הופרד או סווג מחדש, ולכן השנה המלאה והרבעונים מודדים חברות שונות (האניוול 2026)
+  const mixed = ks => (Array.isArray(q.mix) ? q.mix : []).some(x => ks.includes(x) && need[x]) ? ['אחרי הדוח השנתי חלק מהפעילות סווג מחדש, והרבעונים לא ניתנים לחיבור עם השנה'] : null;
+  const miss = ks => mixed(ks) || ks.filter(x => need[x] && (!has(val[x]) || (x === 'rev' && !pos(q.rev)) || ((x === 'sbc' || x === 'dna') && !pos(last[x])))).map(x => TTM_HE[x]);
   // בקרן נדל״ן הרווח מחובר לפחת, ולכן שניהם מאותה תקופה
   T1.why = miss(reit ? ['rev', 'ni', 'dna'] : ['rev', 'ni']); if (T1.why.length) return;
   T1.ok = true; if (o._est) o._est = o._est.filter(e => e[0] !== 'revTTM');
@@ -3671,7 +3673,7 @@ function applyData(data, opts) {
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');
   $('ticker').value = opts.ticker || ''; $('typeSel').value = 'auto'; syncSectSel(); demoNote('');
   for (const k of Object.keys(data)) $('f-' + k).classList.add('fetched');
-  AUTO.on = true; AUTO.sic = typeof opts.sic === 'number' ? opts.sic : null; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; AUTO.clq = null; AUTO.clf = null; AUTO.via = opts.via || ''; AUTO.per = opts.per || null; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; QTR = opts.qtr || null; REP = opts.rep || null; relabelFiscal();
+  AUTO.on = true; AUTO.sic = typeof opts.sic === 'number' ? opts.sic : null; AUTO.rfSrc = opts.rfSrc || null; AUTO.pyAvail = opts.pyAvail || null; AUTO.fx = opts.fx || null; HIST = opts.hist || null; ANALYST = opts.analyst || null; REVF = opts.revF || null; NIF = opts.niF || null; TTMY = opts.ttmY || null; SECM = opts.secM || null; BASISK = opts.basisK ?? null; FCFNI = opts.fcfNi ?? null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; AUTO.clq = null; AUTO.clf = null; AUTO.clSum = null; AUTO.via = opts.via || ''; AUTO.per = opts.per || null; SANITY = opts.sanity || []; CFOLD = opts.cfOld || null; DIL1 = opts.dil1 ?? null; QTR = opts.qtr || null; REP = opts.rep || null; relabelFiscal();
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   return n;
 }
@@ -3796,7 +3798,7 @@ function fillPrompt(out, need, cur) {
   const foreign = cur && cur !== 'USD';
   return `Find a few missing figures for the publicly traded company ${JSON.stringify(String(out.name || out.ticker || '').slice(0, 80))} (ticker ${JSON.stringify(String(out.ticker || '').slice(0, 15))}). Today is ${today()}. Search the web for ONLY the items below, from reliable sources: the company's latest filings first (10-K, 10-Q, 20-F, annual report), then major financial data sites.
 Return ONLY a JSON object, no prose:
-{"ticker":"<main ticker>","fields":{"<key>":{"value":<number>,"period":"<date or fiscal period>","source":"<https URL of the page it came from>"}}${need.pe ? ',"pe":[{"year":<fiscal year>,"fiscalYearEnd":"<YYYY-MM-DD>","pe":<trailing P/E ratio at that fiscal year end>}]' : ''}${need.cf ? ',"cashHistory":[{"year":<fiscal year>,"fiscalYearEnd":"<YYYY-MM-DD>","netIncome":<USD millions>,"operatingCashFlow":<USD millions>,"freeCashFlow":<USD millions>,"operatingIncome":<USD millions>,"equity":<shareholders equity at year end, USD millions>}]' : ''}}
+{"ticker":"<main ticker>","fields":{"<key>":{"value":<number>,"period":"<the period of the figure, always with its year: a date for a balance or a trailing figure, the fiscal year end for a forecast>","source":"<https URL of the page it came from>"}}${need.pe ? ',"pe":[{"year":<fiscal year>,"fiscalYearEnd":"<YYYY-MM-DD>","pe":<trailing P/E ratio at that fiscal year end>}]' : ''}${need.cf ? ',"cashHistory":[{"year":<fiscal year>,"fiscalYearEnd":"<YYYY-MM-DD>","netIncome":<USD millions>,"operatingCashFlow":<USD millions>,"freeCashFlow":<USD millions>,"operatingIncome":<USD millions>,"equity":<shareholders equity at year end, USD millions>}]' : ''}}
 ${out.fy1End ? `FY1 is the company's fiscal year that ends on ${String(out.fy1End).slice(0, 10)}; every forecast is by the company's own fiscal years, counted from FY1.` : ''}
 ${foreign ? `Give every money field in ${cur} (millions), the currency of its financial statements, and shares as ordinary shares (millions). price is for the US listing, in US dollars.` : 'All money in US dollars.'}
 ${need.keys.length ? `Fields (use exactly these keys; leave a key out if you did not find a reliable figure; never invent numbers):\n${need.keys.map(k => `- ${k}: ${FETCH_DESC[k]}`).join('\n')}` : ''}
@@ -3806,7 +3808,7 @@ If you cannot identify the company, return {"error":"not_found"}.`;
 }
 function mergeFill(out, fill, need) {
   const got = [];
-  if (!fill || typeof fill !== 'object' || fill.error || (fill.ticker && out.ticker && !sameT(fill.ticker, out.ticker))) return got;
+  if (!fill || typeof fill !== 'object' || fill.error || (out.ticker && !sameT(fill.ticker, out.ticker))) return got;
   const ff = fill.fields && typeof fill.fields === 'object' ? fill.fields : {};
   out.fields = out.fields || {};
   for (const k of need.keys) if (goodField(ff[k]) && !goodField(out.fields[k])) { out.fields[k] = ff[k]; got.push(k); }
@@ -4568,7 +4570,7 @@ const clDeepSchema = () => clObj({ ticker: { type: 'string' }, sections: { type:
 // אחרי שהניתוח לפי הדוחות כבר מוצג: Claude עונה על שאלות העסק שהדוחות לא ענו עליהן, בודק שוב תשובות חלשות וכותב ניתוח מקיף.
 // המספרים מהספק ומהדוחות, והתשובות שנקבעו לפיהם, לא משתנים. תקלה כאן לא פוגעת בניתוח שכבר מוצג
 async function goKeyClaude({ my, ticker, name, have, n, tail }) {
-  const msg = $('goMsg'), sum = { usd: 0, searches: 0 }, sg = CTRL && CTRL.signal, q = `${name} (${ticker})`;
+  const msg = $('goMsg'), sum = AUTO.clSum = { usd: 0, searches: 0 }, sg = CTRL && CTRL.signal, q = `${name} (${ticker})`;
   const tcK = LAST && LAST.main && LAST.main.type ? TCODE[LAST.main.type] : 'vgs';
   const ids = CONFIG.questions.filter(x => QEN[x.id] && !have.includes(x.id) && x.types.split('').some(t => tcK.includes(t))).map(x => x.id);
   const end = (t, ok) => say(msg, `נאספו ${n} נתונים. ${t}${sum.usd > 0 ? ` ${clCost(sum)}` : ''}${tail}`, ok);
@@ -4580,7 +4582,7 @@ async function goKeyClaude({ my, ticker, name, have, n, tail }) {
       try {
         const ans = await clAsk(answersPrompt(q, ids), clAnsSchema(ids), CL.uses.answers, sum, sg);
         if (my !== RUN) return;
-        if (!ans || !ans.answers || typeof ans.answers !== 'object' || (ans.ticker && !sameT(ans.ticker, ticker))) throw clErr('empty', 'ticker');
+        if (!ans || !ans.answers || typeof ans.answers !== 'object' || !sameT(ans.ticker, ticker)) throw clErr('empty', 'ticker');
         const re = await recheckAnswers((p, w) => clAsk(p, clAnsSchema(w), CL.uses.recheck, sum, sg), ans, name, ticker, my, ids);
         if (!re) return;
         const qa = takeAnswers(ans, re, ids); done = Object.keys(qa).length;
@@ -4610,7 +4612,7 @@ async function goClaudeKey(q) {
   await goClaude(q, { ask, cost, err: e => say($('goMsg'), `${clSay(e)}${cost()}`, false),
     deep: (name, ticker) => { const head = $('goMsg').textContent.replace(/ עלות Claude בניתוח הזה:.*$/, ''); let derr = null;
       goDeep(name, ticker, p => clAsk(p, clDeepSchema(), CL.uses.deep, sum, sg).catch(e => { derr = e; throw e; })).then(() => { if (my !== RUN) return; if (DEEP) { DEEP.cost = sum.usd > 0 ? clCost(sum) : ''; run(); sapRefresh(); } say($('goMsg'), (derr ? `${head} הניתוח הכתוב לא הושלם: ${clSay(derr)}` : head) + cost(), !derr); drawFill(); }); } });
-  if (my === RUN) drawFill();
+  if (my === RUN) { AUTO.clSum = sum; drawFill(); }
 }
 /* --- השלמת נתונים חסרים עם Claude, אחרי ניתוח עם מפתחות הנתונים --- */
 const CLF_KEYS = ['price', 'shares', 'revTTM', 'niTTM', 'cash', 'debt', 'fcfTTM', 'sbcTTM', 'curRatio', 'intCov', 'roic', 'dilution', 'insiderPct', 'revGrowth', 'revGrowth3y', 'ni1', 'ni2', 'ni3', 'eps1', 'eps2', 'rev2', 'debtDue'];
@@ -4627,9 +4629,16 @@ function clVet(k, it) {
   if (v == null) return 'לא נמצא'; if (!/^https:\/\/[^\s"'<>]+$/i.test(String(it.source || '').trim())) return 'בלי מקור';
   const lim = { curRatio: [0, 60], intCov: [-1000, 5000], roic: [-200, 300], dilution: [-50, 150], insiderPct: [0, 100], revGrowth: [-100, 1000], revGrowth3y: [-60, 300], price: [0.01, 1e6], shares: [0.5, 1e5], revTTM: [0, 2e6], cash: [0, 5e6], debt: [0, 5e6], debtDue: [0, 5e6], sbcTTM: [0, 2e5], rev2: [0, 2e6] }[k] || [-1e6, 1e6];
   const no = 'לא סביר מול שאר הנתונים'; if (v < lim[0] || v > lim[1]) return no;
+  // התקופה: תחזית רק לשנת הכספים שלה, ונתון שדווח רק מהשנה וחצי האחרונות. סכום רק בדולרים
+  { const per = String(it.period || ''), ys = (per.match(/(?:19|20)\d\d/g) || []).map(Number), fk = (k.match(/^(?:ni|eps|rev)([1-5])$/) || [])[1];
+    if (!CLF_PCT.includes(k) && /[€£¥₪]|\b(?:EUR|GBP|CAD|AUD|JPY|CNY|RMB|INR|KRW|CHF|SEK|DKK|NOK|BRL|TWD|HKD|ILS)\b/i.test(per)) return 'במטבע אחר';
+    if (fk) { const e = fyEnd(fyL(+fk), FISC.m).getFullYear(); if (!ys.includes(e) && !ys.includes(fyL(+fk))) return 'לא לשנה הנכונה'; }
+    else if (!['price', 'insiderPct', 'revGrowth3y'].includes(k) && !(Math.max(0, ...ys) >= new Date(Date.now() - 548 * DAY).getUTCFullYear())) return ys.length ? 'מתקופה ישנה' : 'בלי תקופה'; }
   if (k === 'price' && ANALYST && ANALYST.target > 0 && !near(v, ANALYST.target, 4)) return no;
   if (k === 'shares' && ((a('price') > 0 && (v * a('price') < 5 || v * a('price') > 1.5e7)) || (a('ni1') > 0 && a('eps1') > 0 && !near(v, a('ni1') / a('eps1'), 1.5)))) return no;
   if (k === 'revTTM' && H && H.rev > 0 && !near(v, H.rev, 3)) return no;
+  // סכום קטן פי אלפים מההכנסות: כנראה במיליארדים ולא במיליונים
+  if (rev >= 2000 && ['cash', 'debt', 'debtDue', 'niTTM', 'fcfTTM', 'sbcTTM', 'ni1', 'ni2', 'ni3'].includes(k) && v !== 0 && Math.abs(v) < 1e-4 * rev) return no;
   if (rev && ['niTTM', 'fcfTTM', 'ni1', 'ni2', 'ni3'].includes(k) && Math.abs(v) > 3 * rev) return no; if (rev && ['cash', 'debt', 'debtDue'].includes(k) && v > 20 * rev && v > 2000) return no;
   if (rev && k === 'sbcTTM' && v > rev && v > 500) return no; if (rev && k === 'rev2' && !(v > 0.3 * rev && v < 5 * rev)) return no; if (k === 'debtDue' && has(a('debt')) && v > 1.03 * a('debt')) return no;
   const i = (k.match(/^(?:ni|eps)([1-3])$/) || [])[1]; if (i && sh > 0) { const ni = k[0] === 'n' ? v : a('ni' + i), ep = k[0] === 'e' ? v : a('eps' + i); if (ni && ep && (ni * ep < 0 || !near(Math.abs(ni), Math.abs(ep * sh), 1.6))) return no; }
@@ -4650,11 +4659,12 @@ function offerCl(sym) {
 async function goFill() {
   if (busy || CLRUN) return; const keys = clMissing().filter(k => !(AUTO.clt || []).includes(k)), msg = $('goMsg'); if (!keys.length) return drawFill();
   const my = ++RUN; CTRL = new AbortController(); busy = true; CLRUN = true; busyUI(true); $('clFill').hidden = true;
-  const sum = { usd: 0, searches: 0 }, tk = $('ticker').value, L = fyEnd(FISC.base + 1, FISC.m), cost = () => sum.usd > 0 ? ` ${clCost(sum).replace('בניתוח הזה', 'בהשלמה הזו')}` : '';
+  // התקרה היא לכל הניתוח, ולכן ההשלמה ממשיכה מהעלות שכבר הייתה בו. השורה מראה רק את העלות של ההשלמה
+  const was = AUTO.clSum || { usd: 0, searches: 0 }, sum = AUTO.clSum = { ...was }, tk = $('ticker').value, L = fyEnd(FISC.base + 1, FISC.m), cost = () => sum.usd > was.usd ? ` ${clCost({ usd: sum.usd - was.usd, searches: sum.searches - was.searches }).replace('בניתוח הזה', 'בהשלמה הזו')}` : '';
   busyMsg(`Claude מחפש ${keys.length === 1 ? 'נתון אחד' : `${keys.length} נתונים`} שחסרים. זה לוקח עד דקה…`);
   try {
     const f = await clAsk(fillPrompt({ name: $('f-name').value, ticker: tk, fy1End: new Date(L.getTime() - L.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) }, { keys }, 'USD'), null, CL.uses.fill, sum, CTRL.signal);
-    if (my !== RUN) return; if (f.error || !f.fields || typeof f.fields !== 'object' || (f.ticker && tk && !sameT(f.ticker, tk))) throw clErr('empty', 'ticker');
+    if (my !== RUN) return; if (f.error || !f.fields || typeof f.fields !== 'object' || (tk && !sameT(f.ticker, tk))) throw clErr('empty', 'ticker');
     const got = [], odd = []; AUTO.clt = [...(AUTO.clt || []), ...keys]; // מה שכבר חיפשנו בניתוח הזה לא מוצע שוב, כדי שלא ישולם פעמיים
     for (const k of keys) {
       const it = f.fields[k]; if (!it || typeof it !== 'object' || num(it.value) == null || fv(k) != null) continue; const why = clVet(k, it); if (why) { odd.push(`${FMAP[k].l} (${why})`); continue; }
@@ -4730,7 +4740,7 @@ function stopRun() {
 // ניתוח חדש או עצירה מנקים את התוצאה הקודמת, כדי שלא תיראה כאילו היא של החברה החדשה
 function clearResult() {
   setData({}, true); setQual({}, true); $('ticker').value = '';
-  AUTO.on = false; AUTO.fx = null; AUTO.rfSrc = null; AUTO.pyAvail = null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; AUTO.clq = null; AUTO.clf = null; AUTO.clt = null; AUTO.per = null; AUTO.via = '';
+  AUTO.on = false; AUTO.fx = null; AUTO.rfSrc = null; AUTO.pyAvail = null; AUTO.light = []; AUTO.low = []; AUTO.qwhy = {}; AUTO.hand = {}; AUTO.qsrc = ''; AUTO.clq = null; AUTO.clf = null; AUTO.clSum = null; AUTO.clt = null; AUTO.per = null; AUTO.via = '';
   HIST = null; ANALYST = null; REVF = null; NIF = null; TTMY = null; SECM = null; BASISK = null; FCFNI = null; setFiscal(12); SANITY = []; CFWARN = []; CFOLD = null; DIL1 = null; QTR = null; REP = null;
   for (const n of document.querySelectorAll('.qauto')) n.remove();
   for (const el of document.querySelectorAll('.q.est')) el.classList.remove('est');

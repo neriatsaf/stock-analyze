@@ -27,4 +27,22 @@ ok('earlier years: each against the three years before it', () => {
   assert.deepEqual(c.years.map(y => y.oo || null), [null, [['sale', -2000, -1580]], null, null]);
 });
 ok('an amount larger than all the assets, and no tags: the reported profit stays', () => { assert.deepEqual(run({ gw: [fy(2025, 90000)] }), [null, null]); assert.deepEqual(run({}), [null, null]); });
+// תיקונים אחרי הבדיקה החיצונית של 1.2.0
+const tag = (o, q, y = {}) => { const c = { t: y.t, years: Y.map(e => ({ end: `${e}-12-31`, ni: 1000, assets: 50000, ...(e === 2025 ? y : {}) })), q: { end: '2026-09-30', ni: 1000, assets: 50000, ...q } }; addOneOff(c, { 'us-gaap': Object.fromEntries(Object.entries(o).map(([k, r]) => [k, { units: { USD: r } }])) }); return c; };
+const late = (y, v) => ({ ...qt(y, v), filed: `${y + 1}-11-01` });
+ok('a small opposite sale amount is another event, not a doubt about the sign', () => {
+  assert.deepEqual(tag({ DeconsolidationGainOrLossAmount: [qt(2026, 6629)], EquityMethodInvestmentRealizedGainLossOnDisposal: [qt(2026, -140)] }, { ni: 7052 }).q.oo, [['sale', -6629, -5236.9]]);
+  assert.equal(tag({ DeconsolidationGainOrLossAmount: [qt(2026, 6629)], EquityMethodInvestmentRealizedGainLossOnDisposal: [qt(2026, -700)] }, { ni: 7052 }).q.oo, undefined);
+});
+ok('operations moved to discontinued after the annual report do not become a loss', () => {
+  assert.deepEqual(tag({ [T.disc]: [fy(2025, 268), late(2025, 3238), qt(2026, 1042)] }, { ni: 7052 }).q.oo, [['disc', -1042, -1042]]);
+  assert.deepEqual(tag({ [T.disc]: [fy(2025, 600), late(2025, 400), qt(2026, 1000)] }, { ni: 3000 }).q.oo, [['disc', -1200, -1200]]);
+});
+ok('the part of last year follows the classification of the annual report', () => {
+  const rev = (a, b, f) => ({ Revenues: [fy(2025, f), qt(2025, a), late(2025, b)] }), d = { [T.disc]: [fy(2025, -836), qt(2025, -1365), late(2025, -824), qt(2026, -75)] };
+  assert.deepEqual(tag({ ...rev(8720, 5156, 6849), ...d }, { ni: 301 }).q.oo, [['disc', 87, 87]]); // השנה כבר לפי הסיווג החדש
+  assert.deepEqual(tag({ ...rev(8301, 5838, 10890), [T.gw]: [fy(2025, 1153), qt(2025, 1153), late(2025, 34), qt(2026, 23)] }, { ni: 184 }).q.oo, [['imp', 23, 23]]); // השנה עוד לפי הקודם
+});
+ok('the same sale amount in two years in a row is not of the year', () => { const c = tag({ DisposalGroupNotDiscontinuedOperationGainLossOnDisposal: [fy(2024, 1900), fy(2025, 1900)] }, {}); assert.deepEqual(c.years.map(y => y.oo || null), [null, null, null, null]); });
+ok('an amount read in the report replaces the tagged one, in any year', () => assert.deepEqual(tag({ [T.sale]: [fy(2024, 1333)] }, {}, { t: 'CMI' }).years.length && (() => { const c = { t: 'CMI', years: Y.map(e => ({ end: `${e}-12-31`, ni: 4000, assets: 50000 })) }; addOneOff(c, { 'us-gaap': { [T.sale]: { units: { USD: [fy(2024, 1333)] } } } }); return c.years[2].oo; })(), [['sale', -1333, -1333]]));
 console.log(`oneoff: ${n} passed`);

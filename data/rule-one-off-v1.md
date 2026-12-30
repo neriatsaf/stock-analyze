@@ -46,3 +46,10 @@ Approved by the user on 29.12.2026 at 18:01, after he was told that about 21 com
 - The leading list has no such check among its entry rules or in its formula, so nothing changes there and its record goes on.
 
 Correction after the first computation of this check: Rockwell's 2023 peak was raised by a whole goodwill impairment in a company it holds together with a partner, although the partner bore part of it. When minority owners lost money in the period, their loss is now taken off the one-off cost, for both checks. It can take off too much when they lost for another reason, and then the correction is smaller, not larger.
+
+## Corrections after an outside check, 30.12.2026
+An outside check of this version found errors in how the rule was carried out. The definition, the 10% limit and the thresholds did not change. Written before the verdicts were computed again.
+- Sale tags with opposite signs: a small opposite amount is a separate small event and not a doubt about the sign. The kind is left out only when the opposite amount is at least a tenth of the larger one. Honeywell's gain of 6,629 million on Quantinuum had been dropped because of a loss of 140 million in another tag. Marathon (173 against 897) is still left out.
+- The last four quarters take the same part of last year off the full year, so both must follow the same classification: the part as it was reported up to the annual report, or, when revenue shows that the annual report already follows the new one (DuPont, Occidental), the part as reported later. For discontinued operations that were moved only after the annual report, a part that cannot be inside the year is not used, and the quarter before the start of the year is left out (Honeywell: 3,238 for nine months against 268 for the whole year, which had looked like a loss of 1,928).
+- The same sale amount tagged for two years in a row belongs to the deal and not to the year, and is not counted (Fidelity National: 1,900 in 2023 and 2024).
+- Cummins: the 2024 split-off of Atmus was free of tax (annual report 2025, note 29), so the whole gain is taken off and not 79% of it.
