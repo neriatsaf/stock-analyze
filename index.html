@@ -676,7 +676,7 @@ const CONFIG = {
     { k: 'debtDue', l: 'חוב שנפרע ב־12 החודשים הקרובים', u: 'מיליונים' },
     { k: 'sectorMult', l: 'מכפיל רווח של הענף' },
     { k: 'industry', l: 'ענף', t: 'text' },
-    { k: 'method', l: 'שיטת הערכה', t: 'sel', opts: [['pe', 'רווח כפול מכפיל'], ['bank', 'בנק או ביטוח: הון עצמי ותשואה עליו'], ['reit', 'קרן נדל״ן: תזרים מהנכסים']] },
+    { k: 'method', l: 'שיטת הערכה', t: 'sel', opts: [['pe', 'רווח כפול מכפיל'], ['bank', 'בנק, ברוקר או ביטוח: הון עצמי ותשואה עליו'], ['reit', 'קרן נדל״ן: תזרים מהנכסים']] },
     { k: 'cyc', l: 'ענף מחזורי', t: 'yn' },
     { k: 'indGrowth', l: 'צמיחה צפויה ברווחי הענף', u: '% לשנה' },
     { k: 'histRel', l: 'מכפיל החברה בעבר ביחס למדד', u: 'פי' },
@@ -1620,11 +1620,15 @@ function balEd(o, ed, last, prev) {
   if (has(q.eq)) o._eq = q.eq - (pos(q.pref) ? q.pref : pos(last.pref) ? last.pref : 0);
   T1.bal = true; T1.lev = null; for (const k of ['cash', 'debt', 'debtDue']) if (o._est) o._est = o._est.filter(e => e[0] !== k);
 }
+// בנק השקעות או ברוקר (קוד ענף 6211) נבדק כמו בנק: החוב מממן ניירות ערך ולקוחות, ולכן נמדדים ההון והתשואה עליו.
+// לא מנהלי נכסים שרשומים באותו קוד. אל־פי־אל רשומה בקוד אחר ונשארת עם בדיקת החוב: החוב שלה מימן רכישות, ואת הלקוחות מממנים כספי הלקוחות
+const NOT_BROKER = ['BLK', 'SEIC'], brokerCo = (sic, t) => sic === 6211 && !NOT_BROKER.includes(t);
 function mergeEdgar(o, ed) {
   if (Array.isArray(ed.rep) && ed.rep.length) o._rep = repJoin(ed.rep, o._rep);
   const ys = splitAdjust(edYears(ed)).slice(-10);
   if (!ys.length) return false;
   const yOf = y => effY(y.end, parseInt(y.end, 10));
+  if (o.method === 'pe' && brokerCo(ed.sic, ed.t)) o.method = 'bank';
   // בלי הוצאות השקעה בדוח התזרים החופשי לא ידוע, ולא שווה לתזרים מפעילות
   const fcfOf = y => has(y.ocf) && has(y.capex) ? y.ocf - y.capex : null;
   // חוב לטווח ארוך כולל החלק השוטף כשהוא מדווח כסכום אחד, ואחרת שני החלקים
@@ -2325,7 +2329,7 @@ function valuation(d, x, type, q, risk, sc) {
     const roe = (d.roe >= 0 ? d.roe * scK : d.roe * (2 - scK)) / 100, g = Math.max(0, Math.min(0.04, roe * 0.5, o.h - 0.01));
     const pb = clamp((roe - g) / (o.h - g), 0.3, 3) * fd;
     o.fair = d.bvps * pb; o.target = o.fair * Math.pow(1 + o.h, o.yrs); o.mult = Math.round(pb * 100) / 100;
-    o.steps.push(`בבנק ובחברת ביטוח מכפיל רווח לא מתאים, כי ההון העצמי הוא חומר הגלם של העסק. השווי הוא ההון העצמי למניה (${money(d.bvps)}) כפול מכפיל הון`);
+    o.steps.push(`בבנק, בברוקר ובחברת ביטוח מכפיל רווח לא מתאים, כי ההון העצמי הוא חומר הגלם של העסק. השווי הוא ההון העצמי למניה (${money(d.bvps)}) כפול מכפיל הון`);
     o.steps.push(`מכפיל ההון: (תשואה על ההון ${pct(roe)} פחות צמיחה ${pct(g)}) חלקי (תשואה נדרשת ${pct(o.h)} פחות צמיחה) = ${o.mult}${fd < 1 ? `, אחרי הנחה של ${T.country}% לחברה משוק מתפתח` : ''}`);
     return finish(o, d, risk);
   }
@@ -2463,7 +2467,7 @@ const CHECKS = [
       if (AUTO.on && AUTO.pyAvail && p >= AUTO.pyAvail && p < T.pyPass && p >= 4) return { v: `${p}, כל השנים שיש בנתונים`, s: 'pass' };
       return { v: String(p), s: p >= T.pyPass ? 'pass' : p >= T.pyBorder ? 'border' : 'fail' }; } },
   { id: 'lev', name: 'חוב', types: 'vg', must: 1, why: 'חוב גבוה מול הרווח מגדיל את הסיכון לפשיטת רגל או להנפקה בתנאים גרועים.', thr: () => `חוב פחות מזומן עד פי ${T.levPass} מהרווח השנתי. עד פי ${T.levBorder} גבולי`,
-    run: c => { const d = c.d; if (finArm(d)) return SKIP(FINARM_WHY); if (d.method === 'bank') return SKIP('בבנק החוב הוא חומר הגלם, ונמדדים ההון והתשואה עליו'); if (d.method === 'reit') return SKIP('בקרן נדל״ן החוב נמדד מול שווי הנכסים, ואין עדיין סף שנבדק'); if (!has(d.debt) || !has(d.cash)) return NA; const net = d.debt - d.cash; if (net <= 0) return { v: 'יותר מזומן מחוב', s: 'pass' }; if (!has(d.niTTM)) return NA; if (c.type === 'growth' && !pos(d.niTTM)) return SKIP('נבדק לפי המזומן עד הרווח'); const L = levNi(d), yr = L.y ? ' לפי הדוח השנתי' : ''; if (!pos(L.ni)) return { v: 'חוב בלי רווח' + yr, s: 'fail', note: L.note }; const r = net / L.ni; return { v: `פי ${r.toFixed(1)}${yr}`, note: L.note, s: r <= T.levPass ? 'pass' : r <= T.levBorder ? 'border' : 'fail' }; } },
+    run: c => { const d = c.d; if (finArm(d)) return SKIP(FINARM_WHY); if (d.method === 'bank') return SKIP(`${AUTO.on && AUTO.sic === 6211 ? 'בבנק השקעות ובברוקר' : 'בבנק'} החוב הוא חומר הגלם, ונמדדים ההון והתשואה עליו`); if (d.method === 'reit') return SKIP('בקרן נדל״ן החוב נמדד מול שווי הנכסים, ואין עדיין סף שנבדק'); if (!has(d.debt) || !has(d.cash)) return NA; const net = d.debt - d.cash; if (net <= 0) return { v: 'יותר מזומן מחוב', s: 'pass' }; if (!has(d.niTTM)) return NA; if (c.type === 'growth' && !pos(d.niTTM)) return SKIP('נבדק לפי המזומן עד הרווח'); const L = levNi(d), yr = L.y ? ' לפי הדוח השנתי' : ''; if (!pos(L.ni)) return { v: 'חוב בלי רווח' + yr, s: 'fail', note: L.note }; const r = net / L.ni; return { v: `פי ${r.toFixed(1)}${yr}`, note: L.note, s: r <= T.levPass ? 'pass' : r <= T.levBorder ? 'border' : 'fail' }; } },
   { id: 'growth', name: 'צמיחה בהכנסות', types: 'g', must: 1, why: 'הערכת השווי של חברת צמיחה נשענת על כך שהצמיחה תימשך.', thr: () => `${T.growthPass}% ומעלה. מ־${T.growthClass}% גבולי`,
     run: c => c.x.g == null ? NA : { v: c.x.g + '%', s: c.x.g >= T.growthPass ? 'pass' : c.x.g >= T.growthClass ? 'border' : 'fail' } },
   { id: 'first', name: 'מתי החברה תרוויח', types: 'g', red: 1, why: 'ככל שהרווח הראשון רחוק יותר, התחזית פחות אמינה.', thr: () => `תוך ${T.fpPass} שנים. שנה נוספת גבולי`,
@@ -2479,9 +2483,9 @@ const CHECKS = [
   { id: 'floor', name: 'כמה מהמחיר מגובה במזומן', types: 's', when: c => c.d.biotech === 'yes', why: 'בביוטק, אם הניסוי נכשל, המזומן הוא מה שנשאר. ככל שהפער קטן, הסיכון קטן.', thr: () => `המחיר גבוה ממזומן נטו למניה בעד ${T.floorPass}%. מעל ${T.floorBorder}% נכשל`,
     run: c => { const d = c.d; if (!pos(d.price) || !has(d.cash) || !has(d.debt) || !pos(c.x.shares)) return NA; const nc = (d.cash - d.debt) / c.x.shares, v = (d.price - nc) / d.price * 100; return { v: v.toFixed(0) + '%', s: v <= T.floorPass ? 'pass' : v <= T.floorBorder ? 'border' : 'fail' }; } },
   { id: 'fcfq', name: 'תזרים חופשי מול רווח', types: 'vg', heavy: 1, why: 'רווח שלא הופך לכסף בקופה יכול להעיד על רווח מנופח, או על השקעות כבדות שימשיכו.', thr: () => '80% מהרווח ומעלה, לאורך השנים. מ־50% גבולי',
-    run: c => c.d.method !== 'pe' ? SKIP(c.d.method === 'reit' ? 'בקרן נדל״ן הפחת מקטין את הרווח, ולכן ההשוואה לא מתאימה' : 'לא רלוונטי לבנק') : !has(c.d.fcfConv) ? NA : { v: c.d.fcfConv + '%', s: c.d.fcfConv >= 80 ? 'pass' : c.d.fcfConv >= 50 ? 'border' : 'fail' } },
+    run: c => c.d.method !== 'pe' ? SKIP(c.d.method === 'reit' ? 'בקרן נדל״ן הפחת מקטין את הרווח, ולכן ההשוואה לא מתאימה' : 'לא רלוונטי לבנק ולברוקר') : !has(c.d.fcfConv) ? NA : { v: c.d.fcfConv + '%', s: c.d.fcfConv >= 80 ? 'pass' : c.d.fcfConv >= 50 ? 'border' : 'fail' } },
   { id: 'ocfq', name: 'רווח שמגובה בתזרים מפעילות', types: 'vg', why: 'רווח שלא מגיע לקופה כמזומן, למשל כי הוא תקוע בלקוחות שעוד לא שילמו או במלאי, נוטה להתברר כרווח מנופח. בבדיקה לאחור לא נמצא לזה קשר לתשואה, ולכן המשקל שלו בציון רגיל.', thr: () => 'תזרים מפעילות של 100% מהרווח ומעלה, בשלוש השנים האחרונות. מ־80% גבולי',
-    run: c => c.d.method !== 'pe' ? SKIP(c.d.method === 'reit' ? 'בקרן נדל״ן הפחת מקטין את הרווח, ולכן ההשוואה לא מתאימה' : 'לא רלוונטי לבנק') : !has(c.d.ocfConv) ? NA : { v: c.d.ocfConv + '%', s: c.d.ocfConv >= 100 ? 'pass' : c.d.ocfConv >= 80 ? 'border' : 'fail' } },
+    run: c => c.d.method !== 'pe' ? SKIP(c.d.method === 'reit' ? 'בקרן נדל״ן הפחת מקטין את הרווח, ולכן ההשוואה לא מתאימה' : 'לא רלוונטי לבנק ולברוקר') : !has(c.d.ocfConv) ? NA : { v: c.d.ocfConv + '%', s: c.d.ocfConv >= 100 ? 'pass' : c.d.ocfConv >= 80 ? 'border' : 'fail' } },
   { id: 'shares', name: 'רכישה עצמית או הנפקה', types: 'vg', why: 'חברה שמקטינה את מספר המניות מגדילה את החלק של כל משקיע, וחברה שמנפיקה מניות מקטינה אותו. בבדיקה לאחור לא נמצא לזה קשר לתשואה בשנה הבאה, ולאורך חמש שנים הקשר היה חלש.', thr: () => 'מספר המניות לא גדל. עד 2% בשנה גבולי',
     run: c => !has(c.d.dilution) ? NA : { v: (c.d.dilution === 0 ? 'לא השתנה' : c.d.dilution < 0 ? `קטן ב־${-c.d.dilution}% בשנה` : `גדל ב־${c.d.dilution}% בשנה`) + (has(DIL1) && Math.abs(DIL1 - c.d.dilution) >= 1 ? `, בממוצע בשנים האחרונות. בשנה האחרונה ${DIL1 === 0 ? 'לא השתנה' : `${DIL1 < 0 ? 'קטן' : 'גדל'} ב־${Math.abs(DIL1)}%`}` : ''), s: c.d.dilution <= 0 ? 'pass' : c.d.dilution <= 2 ? 'border' : 'fail' } },
   // בדף בקלוד אין מקור לשינוי בגורמי הסיכון (הוא נמדד מהמאגר של רשות ניירות הערך), ולכן השורה לא מוצגת שם
@@ -2489,10 +2493,10 @@ const CHECKS = [
     run: c => !has(c.d.riskChg) ? NA : { v: `שינוי של ${c.d.riskChg}%`, s: c.d.riskChg <= 0.6 ? 'pass' : c.d.riskChg <= 1.2 ? 'border' : 'fail' } },
   { id: 'roic', name: 'תשואה על ההון המושקע', types: 'vg', why: 'חברה שמרוויחה הרבה על כל דולר שהיא משקיעה, שנה אחרי שנה, מחזיקה כנראה יתרון תחרותי אמיתי.', thr: () => '15% ומעלה, חציון השנים. מ־8% גבולי',
     run: c => c.d.method === 'bank' ? SKIP('נמדד לפי ההון העצמי') : c.d.method === 'reit' ? SKIP('בקרן נדל״ן השווי נמדד לפי התזרים מהנכסים') : !has(c.d.roic) ? NA : { v: c.d.roic + '%', s: c.d.roic >= 15 ? 'pass' : c.d.roic >= 8 ? 'border' : 'fail' } },
-  { id: 'roe', name: 'תשואה על ההון העצמי', types: 'vg', when: c => c.d.method === 'bank', why: 'בבנק ובחברת ביטוח זה המדד המרכזי לרווחיות.', thr: () => '12% ומעלה, חציון השנים. מ־8% גבולי',
+  { id: 'roe', name: 'תשואה על ההון העצמי', types: 'vg', when: c => c.d.method === 'bank', why: 'בבנק, בברוקר ובחברת ביטוח זה המדד המרכזי לרווחיות.', thr: () => '12% ומעלה, חציון השנים. מ־8% גבולי',
     run: c => !has(c.d.roe) ? NA : { v: c.d.roe + '%', s: c.d.roe >= 12 ? 'pass' : c.d.roe >= 8 ? 'border' : 'fail' } },
   { id: 'icov', name: 'כיסוי ריבית', types: 'vg', warn: 1, why: 'כמה פעמים הרווח התפעולי מכסה את הוצאות הריבית. כיסוי נמוך מסוכן כשהריבית עולה או כשהרווח יורד.', thr: () => 'פי 8 ומעלה. מפי 3 גבולי',
-    run: c => c.d.method !== 'pe' ? SKIP(c.d.method === 'reit' ? 'בקרן נדל״ן הפחת מקטין את הרווח התפעולי, ולכן הכיסוי נראה נמוך מהמציאות' : 'לא רלוונטי לבנק') : has(c.d.intCov) ? { v: 'פי ' + c.d.intCov, s: c.d.intCov >= 8 ? 'pass' : c.d.intCov >= 3 ? 'border' : 'fail' } : has(c.d.debt) && has(c.d.cash) && c.d.debt <= c.d.cash ? { v: 'אין חוב נטו', s: 'pass' } : NA },
+    run: c => c.d.method !== 'pe' ? SKIP(c.d.method === 'reit' ? 'בקרן נדל״ן הפחת מקטין את הרווח התפעולי, ולכן הכיסוי נראה נמוך מהמציאות' : 'לא רלוונטי לבנק ולברוקר') : has(c.d.intCov) ? { v: 'פי ' + c.d.intCov, s: c.d.intCov >= 8 ? 'pass' : c.d.intCov >= 3 ? 'border' : 'fail' } : has(c.d.debt) && has(c.d.cash) && c.d.debt <= c.d.cash ? { v: 'אין חוב נטו', s: 'pass' } : NA },
   { id: 'liq', name: 'נזילות לשנה הקרובה', types: 'vg', heavy: 1, why: 'נכסים שוטפים מול התחייבויות לשנה הקרובה. יחס נמוך מ־1 אומר שהחברה תלויה במימון חיצוני.', thr: () => 'פי 1.2 ומעלה. מפי 0.9 גבולי',
     run: c => finArm(c.d) ? SKIP('זרוע מימון: הנכסים וההתחייבויות השוטפים כוללים את המימון ללקוחות, ולכן לא נבדק') : c.d.method !== 'pe' ? SKIP('לא רלוונטי לענף הזה') : !has(c.d.curRatio) ? NA : { v: 'פי ' + c.d.curRatio, s: c.d.curRatio >= 1.2 ? 'pass' : c.d.curRatio >= 0.9 ? 'border' : 'fail' } },
   { id: 'dcfgap', name: 'שתי שיטות השווי', types: 'vg', ctx: 1, why: 'שווי לפי תזרים מזומנים בודק את השווי לפי מכפיל מכיוון אחר. פער גדול הוא סימן לבדוק את ההנחות.', thr: () => `פער של עד ${T.dcfGap}%`,
@@ -3075,7 +3079,7 @@ function fairRange(v) {
 }
 // איפה המחיר ביחס לטווח
 // למה אין צמיחה שהמחיר מניח
-const IMPL_WHY = { method: 'בבנק ובקרן נדל״ן השווי לא נמדד לפי תזרים חופשי, ולכן אין חישוב צמיחה', nofcf: 'אין תזרים חופשי חיובי אחרי תגמול במניות לחישוב הצמיחה', cfOld: 'שנת הכספים האחרונה כבר דווחה, אבל התזרים שלה עוד לא נמצא אצל הספק ובדוחות, ולכן אין חישוב צמיחה מתזרים של שנה קודמת', nofcfData: 'לא נמצא נתון של תזרים חופשי, ולכן אין חישוב צמיחה', badFcf: 'התזרים החופשי שווה או גדול מהתזרים מפעילות (כנראה חסר נתון הוצאות השקעה), ולכן אין חישוב צמיחה', cash: 'המחיר נמוך מהמזומן העודף למניה, ולכן אין חישוב צמיחה', rate: 'אי אפשר לחשב את הצמיחה עם התשואה הנדרשת הזו' };
+const IMPL_WHY = { method: 'בבנק, בברוקר ובקרן נדל״ן השווי לא נמדד לפי תזרים חופשי, ולכן אין חישוב צמיחה', nofcf: 'אין תזרים חופשי חיובי אחרי תגמול במניות לחישוב הצמיחה', cfOld: 'שנת הכספים האחרונה כבר דווחה, אבל התזרים שלה עוד לא נמצא אצל הספק ובדוחות, ולכן אין חישוב צמיחה מתזרים של שנה קודמת', nofcfData: 'לא נמצא נתון של תזרים חופשי, ולכן אין חישוב צמיחה', badFcf: 'התזרים החופשי שווה או גדול מהתזרים מפעילות (כנראה חסר נתון הוצאות השקעה), ולכן אין חישוב צמיחה', cash: 'המחיר נמוך מהמזומן העודף למניה, ולכן אין חישוב צמיחה', rate: 'אי אפשר לחשב את הצמיחה עם התשואה הנדרשת הזו' };
 // הפסד ב־12 החודשים האחרונים: הטווח נשען כולו על תחזיות, ולכן המיקום מוצג בצבע ניטרלי עם הסבר. החישוב והכללים לא משתנים
 const lossNow = d => has(d.niTTM) && d.niTTM < 0;
 const posTxt = (p, r) => !r || !pos(p) ? '—' : p < r.lo ? 'מתחת לטווח' : p > r.hi ? 'מעל הטווח' : 'בתוך הטווח';

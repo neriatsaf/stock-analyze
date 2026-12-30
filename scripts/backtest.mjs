@@ -42,6 +42,8 @@ function rowsAt(c, Y) {
 // ואחרת לפי היעדר נכסים שוטפים ורווח תפעולי
 function methodOf(c, L) {
   const sic = Number(c.sic);
+  // מ־30.12.2026 גם בנקי השקעות וברוקרים (6211), בלי מנהלי נכסים שרשומים באותו קוד. ראו data/rule-brokers-v1.md
+  if (sic === 6211 && !['BLK', 'SEIC'].includes(c.t)) return 'bank';
   if (sic) return (sic >= 6020 && sic <= 6099) || (sic >= 6311 && sic <= 6399) || sic === 6162 || sic === 6163 ? 'bank' : sic === 6798 ? 'reit' : 'pe';
   return !has(L.curA) && !has(L.opInc) ? 'bank' : 'pe';
 }

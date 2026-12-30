@@ -154,6 +154,10 @@ ok('entry gate: the debt rule without large one-off items, and nothing else chan
   assert.deepEqual(g(Qy({ ni: -58, ltdNc: 400, oo: [['rd', 200, 158]] }))[1], ['loss']); // ההפסד עצמו עדיין מכשיל, והחוב לא
   assert.deepEqual(g(undefined, { ltdNc: 900, oo: [['imp', 158, 158]] })[0], []); assert.deepEqual(g(undefined, { ltdNc: 900 })[0], ['lev']);
 });
+ok('entry gate: investment banks and brokers like banks, asset managers and other codes not', () => {
+  const g = (t, sic, eq) => { const b = { ...base(undefined), t, sic }; Object.assign(b.years[5], { ltdNc: 90000 }); if (eq) b.years.forEach(y => { y.eq = eq; }); const r = L.rules(L.asOf(b, '2026-12-28', true), null, '2026-12-28'); return [r.fails.includes('lev'), r.tested.includes('roe'), r.fails.includes('roe')]; };
+  assert.deepEqual(g('GS', 6211), [false, true, false]); assert.deepEqual(g('GS', 6211, 1e6), [false, true, true]); assert.deepEqual(g('BLK', 6211), [true, false, false]); assert.deepEqual(g('LPLA', 6200), [true, false, false]);
+});
 ok('entry gate: the same rules on the last four quarters', () => {
   const g = q => { const a = L.asOf(base(q), '2026-12-28', true), an = L.rules(a, null, '2026-12-28'); assert.deepEqual(an.fails, []); return L.rulesQ(a, '2026-12-28', an); };
   assert.deepEqual(g(Qy()).fails, []); assert.deepEqual(g(Qy({ ni: -1 })).fails.includes('loss'), true); assert.deepEqual(g(Qy({ ltdNc: 900 })).fails, ['lev']); assert.deepEqual(g(Qy({ curA: 100 })).fails, ['liq']); assert.deepEqual(g(Qy({ shG: 1.4 })).fails, ['shares']);

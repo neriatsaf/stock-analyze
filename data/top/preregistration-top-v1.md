@@ -148,3 +148,6 @@ Approved by the user on 29.12.2026, after he was told about seven companies wher
 
 ## Data corrections after an outside check, 30.12.2026 (1.2.0)
 Errors in reading the filings were fixed: one-off items, four-quarter figures of a company that was split or reclassified after its annual report, debt due within a year, and the profit of Plains' common unitholders (data/rule-one-off-v1.md, README-v1.2.0.md). The formula, the weights, the entry rules and the thresholds did not change, so the forward record continues. The number of companies that pass (227) and the ten names of the official list were the same before and after.
+
+## Entry rule change: investment banks and brokers like banks, 30.12.2026 (1.2.0)
+Approved by the user on 30.12.2026. The full rule is in data/rule-brokers-v1.md. For nine companies filed under code 6211 the debt, cash flow and invested capital rules are replaced by the return on equity rule that banks already have. The ranking formula v2, its weights and the thresholds do not change. The entry conditions changed, so both lists start a new forward record, and the earlier ones are kept apart. The ten names were known to stay the same when the rule was approved.
