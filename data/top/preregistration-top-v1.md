@@ -145,3 +145,6 @@ Known limit: four quarters can hold a large one-off item (research bought and wr
 
 ## Entry rule change: the debt rule without large one-off items, 29.12.2026 (1.2.0)
 Approved by the user on 29.12.2026, after he was told about seven companies where such an item decides. The full rule is in data/rule-one-off-v1.md and was written before any company was computed with it. It changes only the debt rule among the entry rules, on the annual report and on the last four quarters. The ranking formula v2, its weights and the other entry rules do not change, and profit in the price part is still the reported profit. The entry conditions changed, so both lists start a new forward record; the earlier ones are kept apart. The historical test did not cover it and was not run again.
+
+## Data corrections after an outside check, 30.12.2026 (1.2.0)
+Errors in reading the filings were fixed: one-off items, four-quarter figures of a company that was split or reclassified after its annual report, debt due within a year, and the profit of Plains' common unitholders (data/rule-one-off-v1.md, README-v1.2.0.md). The formula, the weights, the entry rules and the thresholds did not change, so the forward record continues. The number of companies that pass (227) and the ten names of the official list were the same before and after.
